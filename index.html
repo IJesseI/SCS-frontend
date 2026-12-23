@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SCS Platform</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+    }
+    .card {
+      background: #1e293b;
+      padding: 32px;
+      border-radius: 12px;
+      max-width: 480px;
+      width: 90%;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+      text-align: center;
+    }
+    button {
+      background: #6366f1;
+      color: white;
+      border: none;
+      padding: 12px 24px;
+      border-radius: 8px;
+      font-size: 16px;
+      cursor: pointer;
+      margin-top: 16px;
+    }
+    button:hover {
+      background: #4f46e5;
+    }
+    #result {
+      margin-top: 20px;
+      padding: 12px;
+      border-radius: 8px;
+      background: #0f172a;
+      font-family: monospace;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>SCS Platform</h1>
+    <p>Фронтенд работает и готов к разработке.</p>
+    <button onclick="checkBackend()">Проверить связь с бэкендом</button>
+    <div id="result">Нажми кнопку выше для проверки</div>
+  </div>
+
+  <script>
+    const API_URL = "http://gzvvoc1jsoarmywyuzypguci.147.45.75.150.sslip.io";
+
+    async function checkBackend() {
+      const resultEl = document.getElementById("result");
+      resultEl.textContent = "Проверяю...";
+      try {
+        const res = await fetch(`${API_URL}/db-check`);
+        const data = await res.json();
+        resultEl.textContent = JSON.stringify(data);
+      } catch (err) {
+        resultEl.textContent = "Ошибка: " + err.message;
+      }
+    }
+  </script>
+</body>
+</html>
