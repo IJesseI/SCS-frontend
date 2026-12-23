@@ -963,6 +963,7 @@ body {
     min-height: 600px;
   }
 }
+
 /* Визуальный редактор формул MathLive (как в Word) */
 .inline-math-field {
   width: 100%;
