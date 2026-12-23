@@ -963,3 +963,31 @@ body {
     min-height: 600px;
   }
 }
+/* Визуальный редактор формул MathLive (как в Word) */
+.inline-math-field {
+  width: 100%;
+  min-width: 180px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 6px 12px;
+  font-size: 18px;
+  outline: none;
+  --caret-color: var(--accent);
+  --selection-background-color: var(--accent-soft);
+  --contains-highlight-background-color: transparent;
+}
+
+.inline-math-field:focus-within {
+  border-color: var(--accent);
+}
+
+/* Прячем лишнюю иконку виртуальной клавиатуры, если не нужна */
+math-field::part(virtual-keyboard-toggle) {
+  display: none;
+}
+
+math-field::part(menu-toggle) {
+  display: none;
+}
