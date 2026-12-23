@@ -1,0 +1,648 @@
+const STORAGE_DOC_KEY = "scs-editor-doc-v2";
+const STORAGE_PRESETS_KEY = "scs-editor-presets-v1";
+
+const GREEK_VARS = new Set([
+  "\\alpha", "\\beta", "\\gamma", "\\delta", "\\epsilon", "\\varepsilon",
+  "\\zeta", "\\eta", "\\theta", "\\vartheta", "\\iota", "\\kappa",
+  "\\lambda", "\\mu", "\\nu", "\\xi", "\\pi", "\\varpi", "\\rho",
+  "\\varrho", "\\sigma", "\\varsigma", "\\tau", "\\upsilon", "\\phi",
+  "\\varphi", "\\chi", "\\psi", "\\omega",
+  "\\Gamma", "\\Delta", "\\Theta", "\\Lambda", "\\Xi", "\\Pi",
+  "\\Sigma", "\\Upsilon", "\\Phi", "\\Psi", "\\Omega"
+]);
+
+// Состояние редактора
+let presets = [];
+let openTabIds = []; // Список открытых вкладок пресетов
+let activeTabId = "document"; // "document" или id пресета
+let activeFormulaId = null;
+
+// Состояние вставки формулы и курсора
+let savedRange = null;
+let selectedFormulaForModal = null;
+let currentVarSubstitutions = {};
+let editingDocMathEl = null;
+
+// DOM-элементы
+const docTitleEl = document.getElementById("doc-title");
+const docTagEl = document.getElementById("doc-tag");
+const docBodyEl = document.getElementById("doc-body");
+const tabsBarEl = document.getElementById("tabs-bar");
+const documentViewEl = document.getElementById("document-view");
+const presetViewEl = document.getElementById("preset-view");
+const presetNameInputEl = document.getElementById("preset-name-input");
+const formulaLatexInputEl = document.getElementById("formula-latex-input");
+const formulaLivePreviewEl = document.getElementById("formula-live-preview");
+const activeFormulaLabelEl = document.getElementById("active-formula-label");
+const presetFormulasListEl = document.getElementById("preset-formulas-list");
+const presetsFeedEl = document.getElementById("presets-feed");
+const presetsChipsEl = document.getElementById("presets-chips");
+
+// Применение темы с главной страницы
+function applyTheme() {
+  const isLight = localStorage.getItem("scs-theme") === "light";
+  document.body.classList.toggle("light", isLight);
+}
+
+// Безопасный рендер KaTeX
+function renderLatexToHtml(latex) {
+  const trimmed = (latex || "").trim();
+  if (!trimmed) return '<span style="color: var(--text-muted); font-size: 14px;">Пустая формула</span>';
+  if (typeof katex === "undefined") {
+    return escapeHtml(trimmed);
+  }
+  try {
+    return katex.renderToString(trimmed, {
+      throwOnError: false,
+      displayMode: false
+    });
+  } catch {
+    return escapeHtml(trimmed);
+  }
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+// --- Разбор LaTeX на переменные (игнорируя команды вроде \frac, \sum, \text{}) ---
+function tokenizeLatex(latex) {
+  const tokens = [];
+  const regex = /(\\(?:text|mathrm|mathbf|mathbb|mathcal|operatorname)\{[^{}]*\})|(\\[a-zA-Z]+)|([a-zA-Z])|([^\\a-zA-Z]+)/g;
+  let match;
+  while ((match = regex.exec(latex)) !== null) {
+    if (match[1]) {
+      tokens.push({ type: "raw", value: match[1] });
+    } else if (match[2]) {
+      tokens.push({
+        type: GREEK_VARS.has(match[2]) ? "var" : "raw",
+        value: match[2]
+      });
+    } else if (match[3]) {
+      tokens.push({ type: "var", value: match[3] });
+    } else {
+      tokens.push({ type: "raw", value: match[4] });
+    }
+  }
+  return tokens;
+}
+
+function extractVariables(latex) {
+  const seen = new Set();
+  const vars = [];
+  for (const tok of tokenizeLatex(latex)) {
+    if (tok.type === "var" && !seen.has(tok.value)) {
+      seen.add(tok.value);
+      vars.push(tok.value);
+    }
+  }
+  return vars;
+}
+
+function applySubstitutions(latex, map) {
+  const tokens = tokenizeLatex(latex);
+  let out = "";
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (tok.type === "var" && map[tok.value] && map[tok.value].trim() !== "") {
+      const rep = map[tok.value].trim();
+      out += rep;
+      const next = tokens[i + 1];
+      if (/\\[a-zA-Z]+$/.test(rep) && next && /^[a-zA-Z]/.test(next.value)) {
+        out += " ";
+      }
+    } else {
+      out += tok.value;
+    }
+  }
+  return out;
+}
+
+// --- Работа с вкладками-листами ---
+function renderTabs() {
+  const docTabHtml = `
+    <button class="sheet-tab ${activeTabId === "document" ? "active" : ""}" onclick="switchTab('document')">
+      <span>Документ</span>
+    </button>
+  `;
+
+  const presetTabsHtml = openTabIds
+    .map(id => presets.find(p => p.id === id))
+    .filter(Boolean)
+    .map(preset => `
+      <div class="sheet-tab ${activeTabId === preset.id ? "active" : ""}" onclick="switchTab('${preset.id}')">
+        <span>${escapeHtml(preset.name || "Без названия")}</span>
+        <button class="tab-close" onclick="closePresetTab(event, '${preset.id}')" title="Закрыть вкладку">&times;</button>
+      </div>
+    `)
+    .join("");
+
+  tabsBarEl.innerHTML = docTabHtml + presetTabsHtml;
+}
+
+function switchTab(tabId) {
+  activeTabId = tabId;
+  if (tabId === "document") {
+    documentViewEl.classList.remove("hidden");
+    presetViewEl.classList.add("hidden");
+  } else {
+    const preset = presets.find(p => p.id === tabId);
+    if (!preset) {
+      switchTab("document");
+      return;
+    }
+    if (!openTabIds.includes(tabId)) {
+      openTabIds.push(tabId);
+    }
+    documentViewEl.classList.add("hidden");
+    presetViewEl.classList.remove("hidden");
+
+    if (!preset.formulas.length) {
+      preset.formulas.push({ id: makeId(), latex: "" });
+    }
+    if (!preset.formulas.some(f => f.id === activeFormulaId)) {
+      activeFormulaId = preset.formulas[preset.formulas.length - 1].id;
+    }
+    renderActivePresetSheet();
+  }
+  renderTabs();
+}
+
+function closePresetTab(event, presetId) {
+  event.stopPropagation();
+  openTabIds = openTabIds.filter(id => id !== presetId);
+  if (activeTabId === presetId) {
+    activeTabId = openTabIds.length ? openTabIds[openTabIds.length - 1] : "document";
+  }
+  switchTab(activeTabId);
+}
+
+// --- Создание и редактирование пресетов ---
+function makeId() {
+  return "id_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+}
+
+function openAddPresetModal() {
+  document.getElementById("add-preset-modal").classList.remove("hidden");
+}
+
+function loadExistingPresetStub() {
+  closeModal("add-preset-modal");
+  showToast("Загрузка существующих пресетов пока в разработке");
+}
+
+function createNewPreset() {
+  closeModal("add-preset-modal");
+  const index = presets.length + 1;
+  const firstFormulaId = makeId();
+  const newPreset = {
+    id: makeId(),
+    name: `Пресет ${index}`,
+    formulas: [{ id: firstFormulaId, latex: "" }]
+  };
+  presets.push(newPreset);
+  openTabIds.push(newPreset.id);
+  activeFormulaId = firstFormulaId;
+
+  persistPresets();
+  switchTab(newPreset.id);
+  renderPresetsSidebar();
+  formulaLatexInputEl.focus();
+  showToast(`Создан лист «${newPreset.name}»`);
+}
+
+function getActivePreset() {
+  return presets.find(p => p.id === activeTabId) || null;
+}
+
+function renderActivePresetSheet() {
+  const preset = getActivePreset();
+  if (!preset) return;
+
+  presetNameInputEl.value = preset.name;
+
+  const activeIdx = preset.formulas.findIndex(f => f.id === activeFormulaId);
+  const activeFormula = activeIdx >= 0 ? preset.formulas[activeIdx] : preset.formulas[0];
+  activeFormulaId = activeFormula.id;
+
+  activeFormulaLabelEl.textContent = `Формула #${activeIdx >= 0 ? activeIdx + 1 : 1} (LaTeX)`;
+  formulaLatexInputEl.value = activeFormula.latex;
+  formulaLivePreviewEl.innerHTML = renderLatexToHtml(activeFormula.latex);
+
+  presetFormulasListEl.innerHTML = preset.formulas
+    .map((f, idx) => `
+      <div class="preset-formula-item ${f.id === activeFormulaId ? "active" : ""}" onclick="selectPresetFormula('${f.id}')">
+        <div class="formula-item-content">
+          <div class="formula-item-render">${renderLatexToHtml(f.latex)}</div>
+          <div class="formula-item-raw">#${idx + 1} · ${escapeHtml(f.latex || "пусто")}</div>
+        </div>
+        <button class="formula-delete-btn" onclick="deletePresetFormula(event, '${f.id}')" title="Удалить формулу">&times;</button>
+      </div>
+    `)
+    .join("");
+}
+
+function selectPresetFormula(formulaId) {
+  activeFormulaId = formulaId;
+  renderActivePresetSheet();
+  formulaLatexInputEl.focus();
+}
+
+function startNewFormula() {
+  const preset = getActivePreset();
+  if (!preset) return;
+
+  const newFormula = { id: makeId(), latex: "" };
+  preset.formulas.push(newFormula);
+  activeFormulaId = newFormula.id;
+
+  persistPresets();
+  renderActivePresetSheet();
+  renderPresetsSidebar();
+  formulaLatexInputEl.focus();
+}
+
+function deletePresetFormula(event, formulaId) {
+  event.stopPropagation();
+  const preset = getActivePreset();
+  if (!preset) return;
+
+  preset.formulas = preset.formulas.filter(f => f.id !== formulaId);
+  if (!preset.formulas.length) {
+    preset.formulas.push({ id: makeId(), latex: "" });
+  }
+  if (activeFormulaId === formulaId) {
+    activeFormulaId = preset.formulas[preset.formulas.length - 1].id;
+  }
+
+  persistPresets();
+  renderActivePresetSheet();
+  renderPresetsSidebar();
+}
+
+function deleteActivePreset() {
+  const preset = getActivePreset();
+  if (!preset) return;
+
+  presets = presets.filter(p => p.id !== preset.id);
+  openTabIds = openTabIds.filter(id => id !== preset.id);
+  persistPresets();
+  renderPresetsSidebar();
+  switchTab("document");
+  showToast(`Пресет «${preset.name}» удалён`);
+}
+
+function insertSnippet(snippet) {
+  const input = formulaLatexInputEl;
+  const start = input.selectionStart;
+  const end = input.selectionEnd;
+  input.setRangeText(snippet, start, end, "end");
+  input.dispatchEvent(new Event("input"));
+  input.focus();
+}
+
+// Обновление названия пресета
+presetNameInputEl.addEventListener("input", () => {
+  const preset = getActivePreset();
+  if (!preset) return;
+  preset.name = presetNameInputEl.value;
+  persistPresets();
+  renderTabs();
+  renderPresetsSidebar();
+});
+
+// Живое обновление текущей формулы при вводе
+formulaLatexInputEl.addEventListener("input", () => {
+  const preset = getActivePreset();
+  if (!preset) return;
+  const formula = preset.formulas.find(f => f.id === activeFormulaId);
+  if (!formula) return;
+
+  formula.latex = formulaLatexInputEl.value;
+  formulaLivePreviewEl.innerHTML = renderLatexToHtml(formula.latex);
+  persistPresets();
+
+  // Обновляем список на листе и правую объединённую ленту
+  renderActivePresetSheetListOnly(preset);
+  renderPresetsSidebar();
+});
+
+function renderActivePresetSheetListOnly(preset) {
+  presetFormulasListEl.innerHTML = preset.formulas
+    .map((f, idx) => `
+      <div class="preset-formula-item ${f.id === activeFormulaId ? "active" : ""}" onclick="selectPresetFormula('${f.id}')">
+        <div class="formula-item-content">
+          <div class="formula-item-render">${renderLatexToHtml(f.latex)}</div>
+          <div class="formula-item-raw">#${idx + 1} · ${escapeHtml(f.latex || "пусто")}</div>
+        </div>
+        <button class="formula-delete-btn" onclick="deletePresetFormula(event, '${f.id}')" title="Удалить формулу">&times;</button>
+      </div>
+    `)
+    .join("");
+}
+
+// --- Правая панель: суммирование всех пресетов ---
+function renderPresetsSidebar() {
+  // Чипы для быстрого открытия любого пресета
+  presetsChipsEl.innerHTML = presets
+    .map(p => `
+      <button class="preset-chip" onclick="switchTab('${p.id}')" title="Открыть лист пресета">
+        ${escapeHtml(p.name || "Пресет")}
+      </button>
+    `)
+    .join("");
+
+  // Объединяем все непустые формулы из всех пресетов в одну ленту
+  const combined = [];
+  for (const preset of presets) {
+    for (const formula of preset.formulas) {
+      if (formula.latex.trim()) {
+        combined.push({
+          presetName: preset.name || "Пресет",
+          latex: formula.latex.trim()
+        });
+      }
+    }
+  }
+
+  if (!combined.length) {
+    presetsFeedEl.innerHTML = `
+      <div class="empty-state">
+        Пока нет формул. Нажми «Добавить пресет», создай свой набор и введи формулы на LaTeX.
+      </div>
+    `;
+    return;
+  }
+
+  presetsFeedEl.innerHTML = combined
+    .map((item, idx) => `
+      <button class="feed-formula-card" onclick="openVarsModal(${idx})">
+        <div class="feed-formula-source">${escapeHtml(item.presetName)}</div>
+        <div class="feed-formula-render">${renderLatexToHtml(item.latex)}</div>
+      </button>
+    `)
+    .join("");
+
+  presetsFeedEl.dataset.combined = JSON.stringify(combined);
+}
+
+// --- Модальное окно замены букв/переменных ---
+function openVarsModal(index) {
+  saveSelection();
+  const combined = JSON.parse(presetsFeedEl.dataset.combined || "[]");
+  const item = combined[index];
+  if (!item) return;
+
+  selectedFormulaForModal = item.latex;
+  currentVarSubstitutions = {};
+
+  const vars = extractVariables(selectedFormulaForModal);
+  const varsListEl = document.getElementById("vars-list");
+  document.getElementById("vars-modal-preview").innerHTML = renderLatexToHtml(selectedFormulaForModal);
+
+  if (!vars.length) {
+    varsListEl.innerHTML = `<div class="empty-state">В этой формуле нет буквенных обозначений для замены.</div>`;
+  } else {
+    varsListEl.innerHTML = vars
+      .map((v, i) => `
+        <div class="var-row">
+          <div class="var-badge">${renderLatexToHtml(v)}</div>
+          <span class="var-arrow">&rarr;</span>
+          <input
+            type="text"
+            class="var-input"
+            data-var-index="${i}"
+            placeholder="Оставить ${escapeHtml(v)} или введи замену"
+            autocomplete="off"
+          />
+        </div>
+      `)
+      .join("");
+
+    varsListEl.querySelectorAll(".var-input").forEach((input, i) => {
+      const originalVar = vars[i];
+      input.addEventListener("input", () => {
+        currentVarSubstitutions[originalVar] = input.value;
+        const updatedLatex = applySubstitutions(selectedFormulaForModal, currentVarSubstitutions);
+        document.getElementById("vars-modal-preview").innerHTML = renderLatexToHtml(updatedLatex);
+      });
+    });
+  }
+
+  document.getElementById("vars-modal").classList.remove("hidden");
+}
+
+function insertFormulaWithDefault() {
+  if (!selectedFormulaForModal) return;
+  closeModal("vars-modal");
+  insertMathIntoDocument(selectedFormulaForModal);
+}
+
+function insertFormulaWithSubstitutions() {
+  if (!selectedFormulaForModal) return;
+  const finalLatex = applySubstitutions(selectedFormulaForModal, currentVarSubstitutions);
+  closeModal("vars-modal");
+  insertMathIntoDocument(finalLatex);
+}
+
+// --- Вставка и редактирование формулы в документе Word ---
+function saveSelection() {
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount > 0) {
+    const range = sel.getRangeAt(0);
+    if (docBodyEl.contains(range.commonAncestorContainer)) {
+      savedRange = range.cloneRange();
+    }
+  }
+}
+
+docBodyEl.addEventListener("keyup", saveSelection);
+docBodyEl.addEventListener("mouseup", saveSelection);
+docBodyEl.addEventListener("input", updateStats);
+
+function insertMathIntoDocument(latex) {
+  if (activeTabId !== "document") {
+    switchTab("document");
+  }
+  docBodyEl.focus();
+
+  const span = document.createElement("span");
+  span.className = "doc-math";
+  span.contentEditable = "false";
+  span.dataset.latex = latex;
+  span.title = "Двойной клик для редактирования формулы";
+  span.innerHTML = renderLatexToHtml(latex);
+
+  const space = document.createTextNode(" ");
+
+  const sel = window.getSelection();
+  if (savedRange && docBodyEl.contains(savedRange.commonAncestorContainer)) {
+    sel.removeAllRanges();
+    sel.addRange(savedRange);
+    savedRange.deleteContents();
+    savedRange.insertNode(space);
+    savedRange.insertNode(span);
+    const newRange = document.createRange();
+    newRange.setStartAfter(space);
+    newRange.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(newRange);
+    savedRange = newRange.cloneRange();
+  } else {
+    docBodyEl.appendChild(span);
+    docBodyEl.appendChild(space);
+  }
+
+  updateStats();
+  saveDocumentDraft(true);
+}
+
+// Двойной клик по вставленной формуле в тексте для её правки
+docBodyEl.addEventListener("dblclick", (event) => {
+  const mathEl = event.target.closest(".doc-math");
+  if (!mathEl) return;
+  editingDocMathEl = mathEl;
+  openInlineFormulaModal(mathEl.dataset.latex || "");
+});
+
+// --- Быстрая вставка произвольной LaTeX-формулы с панели инструментов ---
+function openInlineFormulaModal(initialLatex = "") {
+  saveSelection();
+  if (typeof initialLatex !== "string") initialLatex = "";
+  if (!initialLatex) editingDocMathEl = null;
+
+  const input = document.getElementById("inline-formula-input");
+  const preview = document.getElementById("inline-formula-preview");
+  const title = document.getElementById("inline-formula-title");
+
+  title.textContent = editingDocMathEl ? "Редактировать формулу LaTeX" : "Вставить формулу LaTeX";
+  input.value = initialLatex;
+  preview.innerHTML = renderLatexToHtml(initialLatex);
+
+  document.getElementById("inline-formula-modal").classList.remove("hidden");
+  input.focus();
+}
+
+document.getElementById("inline-formula-input").addEventListener("input", (e) => {
+  document.getElementById("inline-formula-preview").innerHTML = renderLatexToHtml(e.target.value);
+});
+
+function confirmInlineFormula() {
+  const latex = document.getElementById("inline-formula-input").value.trim();
+  if (!latex) {
+    closeModal("inline-formula-modal");
+    return;
+  }
+  closeModal("inline-formula-modal");
+
+  if (editingDocMathEl) {
+    editingDocMathEl.dataset.latex = latex;
+    editingDocMathEl.innerHTML = renderLatexToHtml(latex);
+    editingDocMathEl = null;
+    saveDocumentDraft(true);
+  } else {
+    insertMathIntoDocument(latex);
+  }
+}
+
+// Форматирование текста в листе документа
+function execFormat(command, value = null) {
+  docBodyEl.focus();
+  document.execCommand(command, false, value);
+  updateStats();
+}
+
+// --- Общие утилиты: модалки, сохранение, статистика ---
+function closeModal(id) {
+  document.getElementById(id).classList.add("hidden");
+}
+
+function closeModalOnBackdrop(event, id) {
+  if (event.target.id === id) {
+    closeModal(id);
+  }
+}
+
+function updateStats() {
+  const text = docBodyEl.innerText || "";
+  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+  document.getElementById("word-count").textContent =
+    `Слов: ${words} · Символов: ${text.length}`;
+}
+
+function persistPresets() {
+  localStorage.setItem(STORAGE_PRESETS_KEY, JSON.stringify(presets));
+}
+
+function saveDocumentDraft(silent = false) {
+  const draft = {
+    title: docTitleEl.value,
+    tag: docTagEl.value,
+    html: docBodyEl.innerHTML,
+    updatedAt: new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
+  };
+  localStorage.setItem(STORAGE_DOC_KEY, JSON.stringify(draft));
+  document.getElementById("save-state").textContent = `Сохранено в ${draft.updatedAt}`;
+  if (!silent) showToast("Документ и пресеты сохранены");
+}
+
+function saveAll() {
+  persistPresets();
+  saveDocumentDraft(false);
+}
+
+function clearDocument() {
+  docTitleEl.value = "";
+  docTagEl.value = "";
+  docBodyEl.innerHTML = "";
+  localStorage.removeItem(STORAGE_DOC_KEY);
+  document.getElementById("save-state").textContent = "Лист очищен";
+  updateStats();
+  showToast("Лист документа очищен");
+}
+
+function loadState() {
+  try {
+    const rawDoc = localStorage.getItem(STORAGE_DOC_KEY);
+    if (rawDoc) {
+      const draft = JSON.parse(rawDoc);
+      docTitleEl.value = draft.title || "";
+      docTagEl.value = draft.tag || "";
+      docBodyEl.innerHTML = draft.html || "";
+      if (draft.updatedAt) {
+        document.getElementById("save-state").textContent = `Загружен черновик от ${draft.updatedAt}`;
+      }
+    }
+  } catch {
+    // Игнорируем повреждённые данные
+  }
+
+  try {
+    const rawPresets = localStorage.getItem(STORAGE_PRESETS_KEY);
+    if (rawPresets) {
+      presets = JSON.parse(rawPresets) || [];
+    }
+  } catch {
+    presets = [];
+  }
+
+  updateStats();
+  renderTabs();
+  renderPresetsSidebar();
+}
+
+let toastTimer;
+function showToast(message) {
+  const toast = document.getElementById("toast");
+  toast.textContent = message;
+  toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("show"), 2300);
+}
+
+applyTheme();
+loadState();
