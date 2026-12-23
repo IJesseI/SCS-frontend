@@ -456,7 +456,7 @@ function insertFormulaWithSubstitutions() {
   insertMathIntoDocument(finalLatex);
 }
 
-// --- Встроенное редактирование и последовательное добавление формул прямо в блоке ---
+// --- Встроенное визуальное редактирование формул (MathLive) ---
 function saveSelection() {
   const sel = window.getSelection();
   if (sel && sel.rangeCount > 0) {
@@ -471,7 +471,7 @@ docBodyEl.addEventListener("keyup", saveSelection);
 docBodyEl.addEventListener("mouseup", saveSelection);
 docBodyEl.addEventListener("input", updateStats);
 
-// Клик по любому блоку формулы открывает его редактирование прямо в документе
+// Клик по любому блоку формулы открывает его визуальное редактирование прямо в документе
 docBodyEl.addEventListener("click", (event) => {
   const mathEl = event.target.closest(".doc-math");
   if (!mathEl) return;
@@ -489,41 +489,39 @@ function openInlineEditor(mathEl) {
 
   mathEl.classList.add("editing");
   mathEl.innerHTML = `
-    <input type="text" class="inline-math-input" value="${escapeHtml(currentLatex)}" autocomplete="off" />
-    <div class="inline-math-preview">${renderLatexToHtml(currentLatex)}</div>
-    <div class="inline-math-hint">Допиши формулу следом или нажми Enter для сохранения</div>
+    <math-field class="inline-math-field"></math-field>
+    <div class="inline-math-hint">Редактируй символы прямо в формуле · Enter — сохранить</div>
   `;
 
-  const input = mathEl.querySelector(".inline-math-input");
-  const preview = mathEl.querySelector(".inline-math-preview");
+  const mf = mathEl.querySelector("math-field");
+  mf.value = currentLatex;
 
-  input.addEventListener("input", () => {
-    mathEl.dataset.latex = input.value;
-    preview.innerHTML = renderLatexToHtml(input.value);
+  mf.addEventListener("input", () => {
+    mathEl.dataset.latex = mf.value;
   });
 
-  input.addEventListener("keydown", (e) => {
+  mf.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === "Escape") {
       e.preventDefault();
       closeInlineEditor(mathEl);
     }
   });
 
-  input.focus();
-  input.setSelectionRange(input.value.length, input.value.length);
+  // Небольшая задержка, чтобы браузер успел инициализировать <math-field>
+  setTimeout(() => mf.focus(), 0);
 }
 
 function closeInlineEditor(mathEl) {
   if (!mathEl) return;
-  const input = mathEl.querySelector(".inline-math-input");
-  const latex = (input ? input.value : mathEl.dataset.latex || "").trim();
+  const mf = mathEl.querySelector("math-field");
+  const latex = (mf ? mf.value : mathEl.dataset.latex || "").trim();
 
   if (!latex) {
     mathEl.remove();
   } else {
     mathEl.classList.remove("editing");
     mathEl.dataset.latex = latex;
-    mathEl.title = "Нажми, чтобы редактировать или дописать формулу внутрь блока";
+    mathEl.title = "Нажми, чтобы редактировать формулу визуально";
     mathEl.innerHTML = renderLatexToHtml(latex);
   }
 
@@ -547,17 +545,13 @@ function insertMathIntoDocument(latex) {
     switchTab("document");
   }
 
-  // Если сейчас открыт блок формулы — дописываем новую формулу прямо внутрь него
+  // Если сейчас открыт визуальный редактор — дописываем формулу прямо внутрь него
   if (activeInlineBlock && docBodyEl.contains(activeInlineBlock)) {
-    const input = activeInlineBlock.querySelector(".inline-math-input");
-    const preview = activeInlineBlock.querySelector(".inline-math-preview");
-    if (input) {
-      const sep = input.value.trim() ? " " : "";
-      input.value = `${input.value}${sep}${latex}`;
-      activeInlineBlock.dataset.latex = input.value;
-      if (preview) preview.innerHTML = renderLatexToHtml(input.value);
-      input.focus();
-      input.setSelectionRange(input.value.length, input.value.length);
+    const mf = activeInlineBlock.querySelector("math-field");
+    if (mf) {
+      mf.executeCommand(["insert", `\\ ${latex}`]);
+      activeInlineBlock.dataset.latex = mf.value;
+      mf.focus();
       saveDocumentDraft(true);
       showToast("Формула добавлена внутрь блока");
       return;
@@ -570,7 +564,7 @@ function insertMathIntoDocument(latex) {
   span.className = "doc-math";
   span.contentEditable = "false";
   span.dataset.latex = latex;
-  span.title = "Нажми, чтобы редактировать или дописать формулу внутрь блока";
+  span.title = "Нажми, чтобы редактировать формулу визуально";
   span.innerHTML = renderLatexToHtml(latex);
 
   const space = document.createTextNode(" ");
