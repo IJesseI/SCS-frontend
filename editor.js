@@ -13,15 +13,15 @@ const GREEK_VARS = new Set([
 
 // Состояние редактора
 let presets = [];
-let openTabIds = []; // Список открытых вкладок пресетов
-let activeTabId = "document"; // "document" или id пресета
+let openTabIds = [];
+let activeTabId = "document";
 let activeFormulaId = null;
 
-// Состояние вставки формулы и курсора
+// Состояние вставки и встроенного редактирования формул
 let savedRange = null;
 let selectedFormulaForModal = null;
 let currentVarSubstitutions = {};
-let editingDocMathEl = null;
+let activeInlineBlock = null; // Блок .doc-math, открытый для правки прямо в тексте
 
 // DOM-элементы
 const docTitleEl = document.getElementById("doc-title");
@@ -69,7 +69,7 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
-// --- Разбор LaTeX на переменные (игнорируя команды вроде \frac, \sum, \text{}) ---
+// --- Разбор LaTeX на переменные ---
 function tokenizeLatex(latex) {
   const tokens = [];
   const regex = /(\\(?:text|mathrm|mathbf|mathbb|mathcal|operatorname)\{[^{}]*\})|(\\[a-zA-Z]+)|([a-zA-Z])|([^\\a-zA-Z]+)/g;
@@ -122,6 +122,28 @@ function applySubstitutions(latex, map) {
   return out;
 }
 
+// --- Левый чат AI-ассистента (заглушка на будущее) ---
+function sendAiStub(event) {
+  event.preventDefault();
+  const input = document.getElementById("ai-input");
+  const text = input.value.trim();
+  if (!text) return;
+
+  const list = document.getElementById("ai-messages");
+  const userMsg = document.createElement("div");
+  userMsg.className = "ai-msg user";
+  userMsg.textContent = text;
+  list.appendChild(userMsg);
+
+  input.value = "";
+
+  const reply = document.createElement("div");
+  reply.className = "ai-msg assistant";
+  reply.textContent = "AI-модуль пока не подключён. Скоро привяжем его к FastAPI-бэкенду.";
+  list.appendChild(reply);
+  list.scrollTop = list.scrollHeight;
+}
+
 // --- Работа с вкладками-листами ---
 function renderTabs() {
   const docTabHtml = `
@@ -145,6 +167,7 @@ function renderTabs() {
 }
 
 function switchTab(tabId) {
+  if (activeInlineBlock) closeInlineEditor(activeInlineBlock);
   activeTabId = tabId;
   if (tabId === "document") {
     documentViewEl.classList.remove("hidden");
@@ -233,6 +256,10 @@ function renderActivePresetSheet() {
   formulaLatexInputEl.value = activeFormula.latex;
   formulaLivePreviewEl.innerHTML = renderLatexToHtml(activeFormula.latex);
 
+  renderActivePresetSheetListOnly(preset);
+}
+
+function renderActivePresetSheetListOnly(preset) {
   presetFormulasListEl.innerHTML = preset.formulas
     .map((f, idx) => `
       <div class="preset-formula-item ${f.id === activeFormulaId ? "active" : ""}" onclick="selectPresetFormula('${f.id}')">
@@ -305,7 +332,6 @@ function insertSnippet(snippet) {
   input.focus();
 }
 
-// Обновление названия пресета
 presetNameInputEl.addEventListener("input", () => {
   const preset = getActivePreset();
   if (!preset) return;
@@ -315,7 +341,6 @@ presetNameInputEl.addEventListener("input", () => {
   renderPresetsSidebar();
 });
 
-// Живое обновление текущей формулы при вводе
 formulaLatexInputEl.addEventListener("input", () => {
   const preset = getActivePreset();
   if (!preset) return;
@@ -325,29 +350,12 @@ formulaLatexInputEl.addEventListener("input", () => {
   formula.latex = formulaLatexInputEl.value;
   formulaLivePreviewEl.innerHTML = renderLatexToHtml(formula.latex);
   persistPresets();
-
-  // Обновляем список на листе и правую объединённую ленту
   renderActivePresetSheetListOnly(preset);
   renderPresetsSidebar();
 });
 
-function renderActivePresetSheetListOnly(preset) {
-  presetFormulasListEl.innerHTML = preset.formulas
-    .map((f, idx) => `
-      <div class="preset-formula-item ${f.id === activeFormulaId ? "active" : ""}" onclick="selectPresetFormula('${f.id}')">
-        <div class="formula-item-content">
-          <div class="formula-item-render">${renderLatexToHtml(f.latex)}</div>
-          <div class="formula-item-raw">#${idx + 1} · ${escapeHtml(f.latex || "пусто")}</div>
-        </div>
-        <button class="formula-delete-btn" onclick="deletePresetFormula(event, '${f.id}')" title="Удалить формулу">&times;</button>
-      </div>
-    `)
-    .join("");
-}
-
 // --- Правая панель: суммирование всех пресетов ---
 function renderPresetsSidebar() {
-  // Чипы для быстрого открытия любого пресета
   presetsChipsEl.innerHTML = presets
     .map(p => `
       <button class="preset-chip" onclick="switchTab('${p.id}')" title="Открыть лист пресета">
@@ -356,7 +364,6 @@ function renderPresetsSidebar() {
     `)
     .join("");
 
-  // Объединяем все непустые формулы из всех пресетов в одну ленту
   const combined = [];
   for (const preset of presets) {
     for (const formula of preset.formulas) {
@@ -449,7 +456,7 @@ function insertFormulaWithSubstitutions() {
   insertMathIntoDocument(finalLatex);
 }
 
-// --- Вставка и редактирование формулы в документе Word ---
+// --- Встроенное редактирование и последовательное добавление формул прямо в блоке ---
 function saveSelection() {
   const sel = window.getSelection();
   if (sel && sel.rangeCount > 0) {
@@ -464,17 +471,106 @@ docBodyEl.addEventListener("keyup", saveSelection);
 docBodyEl.addEventListener("mouseup", saveSelection);
 docBodyEl.addEventListener("input", updateStats);
 
+// Клик по любому блоку формулы открывает его редактирование прямо в документе
+docBodyEl.addEventListener("click", (event) => {
+  const mathEl = event.target.closest(".doc-math");
+  if (!mathEl) return;
+  if (mathEl.classList.contains("editing")) return;
+  event.stopPropagation();
+  openInlineEditor(mathEl);
+});
+
+function openInlineEditor(mathEl) {
+  if (activeInlineBlock && activeInlineBlock !== mathEl) {
+    closeInlineEditor(activeInlineBlock);
+  }
+  activeInlineBlock = mathEl;
+  const currentLatex = mathEl.dataset.latex || "";
+
+  mathEl.classList.add("editing");
+  mathEl.innerHTML = `
+    <input type="text" class="inline-math-input" value="${escapeHtml(currentLatex)}" autocomplete="off" />
+    <div class="inline-math-preview">${renderLatexToHtml(currentLatex)}</div>
+    <div class="inline-math-hint">Допиши формулу следом или нажми Enter для сохранения</div>
+  `;
+
+  const input = mathEl.querySelector(".inline-math-input");
+  const preview = mathEl.querySelector(".inline-math-preview");
+
+  input.addEventListener("input", () => {
+    mathEl.dataset.latex = input.value;
+    preview.innerHTML = renderLatexToHtml(input.value);
+  });
+
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === "Escape") {
+      e.preventDefault();
+      closeInlineEditor(mathEl);
+    }
+  });
+
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+}
+
+function closeInlineEditor(mathEl) {
+  if (!mathEl) return;
+  const input = mathEl.querySelector(".inline-math-input");
+  const latex = (input ? input.value : mathEl.dataset.latex || "").trim();
+
+  if (!latex) {
+    mathEl.remove();
+  } else {
+    mathEl.classList.remove("editing");
+    mathEl.dataset.latex = latex;
+    mathEl.title = "Нажми, чтобы редактировать или дописать формулу внутрь блока";
+    mathEl.innerHTML = renderLatexToHtml(latex);
+  }
+
+  if (activeInlineBlock === mathEl) {
+    activeInlineBlock = null;
+  }
+  updateStats();
+  saveDocumentDraft(true);
+}
+
+// Закрываем встроенный редактор формулы при клике вне него
+document.addEventListener("click", (event) => {
+  if (!activeInlineBlock) return;
+  if (activeInlineBlock.contains(event.target)) return;
+  if (event.target.closest(".feed-formula-card") || event.target.closest(".modal-card")) return;
+  closeInlineEditor(activeInlineBlock);
+});
+
 function insertMathIntoDocument(latex) {
   if (activeTabId !== "document") {
     switchTab("document");
   }
+
+  // Если сейчас открыт блок формулы — дописываем новую формулу прямо внутрь него
+  if (activeInlineBlock && docBodyEl.contains(activeInlineBlock)) {
+    const input = activeInlineBlock.querySelector(".inline-math-input");
+    const preview = activeInlineBlock.querySelector(".inline-math-preview");
+    if (input) {
+      const sep = input.value.trim() ? " " : "";
+      input.value = `${input.value}${sep}${latex}`;
+      activeInlineBlock.dataset.latex = input.value;
+      if (preview) preview.innerHTML = renderLatexToHtml(input.value);
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+      saveDocumentDraft(true);
+      showToast("Формула добавлена внутрь блока");
+      return;
+    }
+  }
+
   docBodyEl.focus();
 
   const span = document.createElement("span");
   span.className = "doc-math";
   span.contentEditable = "false";
   span.dataset.latex = latex;
-  span.title = "Двойной клик для редактирования формулы";
+  span.title = "Нажми, чтобы редактировать или дописать формулу внутрь блока";
   span.innerHTML = renderLatexToHtml(latex);
 
   const space = document.createTextNode(" ");
@@ -501,28 +597,13 @@ function insertMathIntoDocument(latex) {
   saveDocumentDraft(true);
 }
 
-// Двойной клик по вставленной формуле в тексте для её правки
-docBodyEl.addEventListener("dblclick", (event) => {
-  const mathEl = event.target.closest(".doc-math");
-  if (!mathEl) return;
-  editingDocMathEl = mathEl;
-  openInlineFormulaModal(mathEl.dataset.latex || "");
-});
-
-// --- Быстрая вставка произвольной LaTeX-формулы с панели инструментов ---
-function openInlineFormulaModal(initialLatex = "") {
+// --- Быстрая вставка LaTeX через кнопку на панели инструментов ---
+function openInlineFormulaModal() {
   saveSelection();
-  if (typeof initialLatex !== "string") initialLatex = "";
-  if (!initialLatex) editingDocMathEl = null;
-
   const input = document.getElementById("inline-formula-input");
   const preview = document.getElementById("inline-formula-preview");
-  const title = document.getElementById("inline-formula-title");
-
-  title.textContent = editingDocMathEl ? "Редактировать формулу LaTeX" : "Вставить формулу LaTeX";
-  input.value = initialLatex;
-  preview.innerHTML = renderLatexToHtml(initialLatex);
-
+  input.value = "";
+  preview.innerHTML = renderLatexToHtml("");
   document.getElementById("inline-formula-modal").classList.remove("hidden");
   input.focus();
 }
@@ -533,20 +614,9 @@ document.getElementById("inline-formula-input").addEventListener("input", (e) =>
 
 function confirmInlineFormula() {
   const latex = document.getElementById("inline-formula-input").value.trim();
-  if (!latex) {
-    closeModal("inline-formula-modal");
-    return;
-  }
   closeModal("inline-formula-modal");
-
-  if (editingDocMathEl) {
-    editingDocMathEl.dataset.latex = latex;
-    editingDocMathEl.innerHTML = renderLatexToHtml(latex);
-    editingDocMathEl = null;
-    saveDocumentDraft(true);
-  } else {
-    insertMathIntoDocument(latex);
-  }
+  if (!latex) return;
+  insertMathIntoDocument(latex);
 }
 
 // Форматирование текста в листе документа
@@ -556,7 +626,7 @@ function execFormat(command, value = null) {
   updateStats();
 }
 
-// --- Общие утилиты: модалки, сохранение, статистика ---
+// --- Утилиты ---
 function closeModal(id) {
   document.getElementById(id).classList.add("hidden");
 }
@@ -579,6 +649,7 @@ function persistPresets() {
 }
 
 function saveDocumentDraft(silent = false) {
+  if (activeInlineBlock && !silent) closeInlineEditor(activeInlineBlock);
   const draft = {
     title: docTitleEl.value,
     tag: docTagEl.value,
@@ -596,6 +667,7 @@ function saveAll() {
 }
 
 function clearDocument() {
+  activeInlineBlock = null;
   docTitleEl.value = "";
   docTagEl.value = "";
   docBodyEl.innerHTML = "";
