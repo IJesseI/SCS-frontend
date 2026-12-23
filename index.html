@@ -12,10 +12,27 @@
       --border: #334155;
       --text: #f8fafc;
       --text-muted: #94a3b8;
+      --excerpt: #cbd5e1;
       --accent: #6366f1;
       --accent-hover: #4f46e5;
+      --accent-soft: rgba(99, 102, 241, 0.16);
+      --accent-text: #c7d2fe;
       --ok: #22c55e;
       --err: #ef4444;
+    }
+
+    body.light {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-hover: #e2e8f0;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --excerpt: #334155;
+      --accent: #4f46e5;
+      --accent-hover: #4338ca;
+      --accent-soft: rgba(79, 70, 229, 0.12);
+      --accent-text: #4338ca;
     }
 
     * {
@@ -30,6 +47,7 @@
       color: var(--text);
       min-height: 100vh;
       display: flex;
+      transition: background 0.2s, color 0.2s;
     }
 
     /* Левая боковая панель */
@@ -44,15 +62,66 @@
       top: 0;
       bottom: 0;
       left: 0;
+      transition: background 0.2s, border-color 0.2s;
+    }
+
+    /* Отдельный блок профиля сверху */
+    .profile-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 28px;
+      padding: 24px 16px 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      margin-bottom: 24px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .profile-card:hover {
+      border-color: var(--accent);
+    }
+
+    .avatar {
+      width: 88px;
+      height: 88px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      border: 2px solid var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent-text);
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+
+    .avatar svg {
+      width: 44px;
+      height: 44px;
+    }
+
+    .profile-name {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .profile-role {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
     }
 
     .logo {
-      font-size: 20px;
+      font-size: 14px;
       font-weight: 700;
-      letter-spacing: -0.02em;
-      padding: 0 12px 24px;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 20px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      padding: 0 14px 12px;
     }
 
     .logo span {
@@ -62,18 +131,19 @@
     .nav {
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 10px;
       flex: 1;
     }
 
     .nav-btn {
       width: 100%;
       background: transparent;
-      border: 1px solid transparent;
+      border: 1px solid var(--border);
       color: var(--text);
-      padding: 12px 14px;
-      border-radius: 10px;
-      font-size: 15px;
+      padding: 12px 18px;
+      border-radius: 9999px;
+      font-size: 14px;
+      font-weight: 500;
       text-align: left;
       cursor: pointer;
       display: flex;
@@ -82,15 +152,21 @@
       transition: background 0.15s, border-color 0.15s;
     }
 
+    .nav-btn svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      stroke: currentColor;
+    }
+
     .nav-btn:hover {
       background: var(--surface-hover);
-      border-color: var(--border);
     }
 
     .nav-btn.primary {
-      background: rgba(99, 102, 241, 0.15);
-      border-color: rgba(99, 102, 241, 0.35);
-      color: #c7d2fe;
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-text);
     }
 
     .nav-btn.primary:hover {
@@ -100,12 +176,13 @@
     .status-box {
       font-size: 12px;
       color: var(--text-muted);
-      padding: 12px;
+      padding: 10px 14px;
       background: var(--bg);
-      border-radius: 8px;
+      border-radius: 9999px;
       border: 1px solid var(--border);
       display: flex;
       align-items: center;
+      justify-content: center;
       gap: 8px;
     }
 
@@ -119,11 +196,97 @@
     .dot.ok { background: var(--ok); }
     .dot.err { background: var(--err); }
 
+    /* Кнопка настроек справа сверху */
+    .settings-wrap {
+      position: fixed;
+      top: 24px;
+      right: 24px;
+      z-index: 20;
+    }
+
+    .settings-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s, border-color 0.15s, transform 0.2s;
+    }
+
+    .settings-btn:hover {
+      background: var(--surface-hover);
+      border-color: var(--accent);
+      transform: rotate(30deg);
+    }
+
+    .settings-btn svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    .settings-menu {
+      position: absolute;
+      top: 54px;
+      right: 0;
+      width: 230px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 14px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25);
+      display: none;
+    }
+
+    .settings-menu.open {
+      display: block;
+    }
+
+    .settings-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 0 8px 10px;
+    }
+
+    .theme-toggle {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 9999px;
+      font-size: 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: border-color 0.15s;
+    }
+
+    .theme-toggle:hover {
+      border-color: var(--accent);
+    }
+
+    .theme-badge {
+      font-size: 12px;
+      color: var(--accent-text);
+      background: var(--accent-soft);
+      padding: 2px 10px;
+      border-radius: 9999px;
+    }
+
     /* Основная центральная область */
     .main {
       margin-left: 260px;
       flex: 1;
-      padding: 40px 24px;
+      padding: 40px 24px 48px;
       display: flex;
       justify-content: center;
     }
@@ -149,10 +312,10 @@
 
     .archive-btn {
       background: var(--accent);
-      color: white;
+      color: #ffffff;
       border: none;
-      padding: 10px 18px;
-      border-radius: 8px;
+      padding: 10px 22px;
+      border-radius: 9999px;
       font-size: 14px;
       font-weight: 500;
       cursor: pointer;
@@ -179,30 +342,32 @@
     .post-card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 20px 24px;
-      transition: border-color 0.15s, transform 0.15s;
+      border-radius: 28px;
+      padding: 24px 28px;
+      transition: border-color 0.15s, background 0.2s;
     }
 
     .post-card:hover {
-      border-color: #475569;
+      border-color: var(--accent);
     }
 
     .post-meta {
       font-size: 13px;
       color: var(--text-muted);
-      margin-bottom: 8px;
+      margin-bottom: 10px;
       display: flex;
       justify-content: space-between;
+      align-items: center;
       gap: 12px;
     }
 
     .post-tag {
-      background: rgba(99, 102, 241, 0.15);
-      color: #a5b4fc;
-      padding: 2px 8px;
-      border-radius: 6px;
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      padding: 4px 12px;
+      border-radius: 9999px;
       font-size: 12px;
+      font-weight: 500;
     }
 
     .post-title {
@@ -214,22 +379,22 @@
 
     .post-excerpt {
       font-size: 15px;
-      color: #cbd5e1;
+      color: var(--excerpt);
       line-height: 1.55;
     }
 
-    /* Всплывающее уведомление для заглушек */
+    /* Всплывающее уведомление */
     .toast {
       position: fixed;
       bottom: 24px;
       right: 24px;
-      background: #1e293b;
+      background: var(--surface);
       border: 1px solid var(--accent);
       color: var(--text);
-      padding: 12px 18px;
-      border-radius: 10px;
+      padding: 12px 22px;
+      border-radius: 9999px;
       font-size: 14px;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
       opacity: 0;
       transform: translateY(10px);
       pointer-events: none;
@@ -241,7 +406,6 @@
       transform: translateY(0);
     }
 
-    /* Адаптация под узкие экраны */
     @media (max-width: 768px) {
       body { flex-direction: column; }
       .sidebar {
@@ -254,24 +418,65 @@
         margin-left: 0;
         padding: 24px 16px;
       }
+      .settings-wrap {
+        top: 16px;
+        right: 16px;
+      }
     }
   </style>
 </head>
 <body>
+  <!-- Кнопка настроек справа сверху -->
+  <div class="settings-wrap">
+    <button class="settings-btn" id="settings-btn" aria-label="Настройки" onclick="toggleSettings(event)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+      </svg>
+    </button>
+    <div class="settings-menu" id="settings-menu">
+      <div class="settings-title">Настройки</div>
+      <button class="theme-toggle" onclick="toggleTheme()">
+        <span>Тема</span>
+        <span class="theme-badge" id="theme-label">Тёмная</span>
+      </button>
+    </div>
+  </div>
+
   <!-- Левое меню -->
   <aside class="sidebar">
+    <!-- Отдельный блок профиля сверху -->
+    <div class="profile-card" onclick="showStub('Профиль')">
+      <div class="avatar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+          <circle cx="12" cy="7" r="4"></circle>
+        </svg>
+      </div>
+      <div class="profile-name">Профиль</div>
+      <div class="profile-role">Открыть личный кабинет</div>
+    </div>
+
     <div class="logo">SCS <span>Platform</span></div>
+
     <nav class="nav">
       <button class="nav-btn primary" onclick="showStub('Текстовый редактор')">
-        <span>📝</span> Текстовый редактор
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20h9"></path>
+          <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
+        </svg>
+        <span>Текстовый редактор</span>
       </button>
       <button class="nav-btn" onclick="showStub('Редактор презентаций')">
-        <span>📊</span> Редактор презентаций
-      </button>
-      <button class="nav-btn" onclick="showStub('Профиль')">
-        <span>👤</span> Профиль
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+          <line x1="8" y1="21" x2="16" y2="21"></line>
+          <line x1="12" y1="17" x2="12" y2="21"></line>
+        </svg>
+        <span>Редактор презентаций</span>
       </button>
     </nav>
+
     <div class="status-box" id="db-status">
       <span class="dot" id="db-dot"></span>
       <span id="db-text">Проверка базы...</span>
@@ -284,7 +489,7 @@
       <div class="feed-header">
         <h1 id="feed-title">Недавние публикации</h1>
         <button class="archive-btn" id="archive-toggle" onclick="toggleArchive()">
-          📚 Архив всех статей
+          Архив всех статей
         </button>
       </div>
       <div class="feed" id="feed-list"></div>
@@ -296,7 +501,6 @@
   <script>
     const API_URL = "http://aeagbohztksdqiqzuzrpsp3a.147.45.75.150.sslip.io";
 
-    // Демонстрационные публикации (позже будем тянуть их из PostgreSQL)
     const SAMPLE_POSTS = [
       {
         title: "Равновесие в модели пространственной конкуренции",
@@ -344,7 +548,7 @@
         : SAMPLE_POSTS.filter(p => p.recent);
 
       titleEl.textContent = showingArchive ? "Архив всех статей" : "Недавние публикации";
-      btnEl.textContent = showingArchive ? "← К недавним" : "📚 Архив всех статей";
+      btnEl.textContent = showingArchive ? "К недавним" : "Архив всех статей";
       btnEl.classList.toggle("active", showingArchive);
 
       listEl.innerHTML = posts.map(post => `
@@ -362,6 +566,31 @@
     function toggleArchive() {
       showingArchive = !showingArchive;
       renderFeed();
+    }
+
+    // Настройки и тема
+    function toggleSettings(e) {
+      e.stopPropagation();
+      document.getElementById("settings-menu").classList.toggle("open");
+    }
+
+    document.addEventListener("click", (e) => {
+      const menu = document.getElementById("settings-menu");
+      const wrap = document.querySelector(".settings-wrap");
+      if (!wrap.contains(e.target)) {
+        menu.classList.remove("open");
+      }
+    });
+
+    function applyTheme(isLight) {
+      document.body.classList.toggle("light", isLight);
+      document.getElementById("theme-label").textContent = isLight ? "Светлая" : "Тёмная";
+    }
+
+    function toggleTheme() {
+      const isLight = !document.body.classList.contains("light");
+      localStorage.setItem("scs-theme", isLight ? "light" : "dark");
+      applyTheme(isLight);
     }
 
     let toastTimer;
@@ -392,6 +621,7 @@
       }
     }
 
+    applyTheme(localStorage.getItem("scs-theme") === "light");
     renderFeed();
     checkBackend();
   </script>
