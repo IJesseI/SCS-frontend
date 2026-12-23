@@ -4,257 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SCS Platform — Текстовый редактор</title>
-  <style>
-    :root {
-      --bg: #0f172a;
-      --surface: #1e293b;
-      --surface-hover: #273549;
-      --border: #334155;
-      --text: #f8fafc;
-      --text-muted: #94a3b8;
-      --accent: #6366f1;
-      --accent-hover: #4f46e5;
-      --accent-soft: rgba(99, 102, 241, 0.16);
-      --accent-text: #c7d2fe;
-      --ok: #22c55e;
-    }
-
-    body.light {
-      --bg: #f1f5f9;
-      --surface: #ffffff;
-      --surface-hover: #e2e8f0;
-      --border: #cbd5e1;
-      --text: #0f172a;
-      --text-muted: #64748b;
-      --accent: #4f46e5;
-      --accent-hover: #4338ca;
-      --accent-soft: rgba(79, 70, 229, 0.12);
-      --accent-text: #4338ca;
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
-    body {
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      transition: background 0.2s, color 0.2s;
-    }
-
-    /* Верхняя панель редактора */
-    .topbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      padding: 16px 24px;
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      position: sticky;
-      top: 0;
-      z-index: 10;
-    }
-
-    .topbar-left,
-    .topbar-right {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .pill-btn {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 9px 18px;
-      border-radius: 9999px;
-      font-size: 14px;
-      font-weight: 500;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      text-decoration: none;
-      transition: background 0.15s, border-color 0.15s;
-    }
-
-    .pill-btn:hover {
-      background: var(--surface-hover);
-      border-color: var(--accent);
-    }
-
-    .pill-btn.primary {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #ffffff;
-    }
-
-    .pill-btn.primary:hover {
-      background: var(--accent-hover);
-    }
-
-    .pill-btn svg {
-      width: 16px;
-      height: 16px;
-    }
-
-    .page-title {
-      font-size: 16px;
-      font-weight: 600;
-      color: var(--text-muted);
-    }
-
-    /* Рабочая область */
-    .workspace {
-      flex: 1;
-      width: 100%;
-      max-width: 860px;
-      margin: 0 auto;
-      padding: 32px 24px 64px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-
-    .meta-row {
-      display: flex;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-
-    .title-input {
-      flex: 1;
-      min-width: 240px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 14px 22px;
-      border-radius: 9999px;
-      font-size: 20px;
-      font-weight: 600;
-      outline: none;
-      transition: border-color 0.15s;
-    }
-
-    .tag-input {
-      width: 190px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 14px 20px;
-      border-radius: 9999px;
-      font-size: 14px;
-      outline: none;
-      transition: border-color 0.15s;
-    }
-
-    .title-input:focus,
-    .tag-input:focus,
-    .editor-area:focus {
-      border-color: var(--accent);
-    }
-
-    /* Панель форматирования */
-    .toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      padding: 10px 14px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 9999px;
-    }
-
-    .tool-btn {
-      background: transparent;
-      border: 1px solid transparent;
-      color: var(--text);
-      padding: 6px 14px;
-      border-radius: 9999px;
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: background 0.15s, border-color 0.15s;
-    }
-
-    .tool-btn:hover {
-      background: var(--accent-soft);
-      border-color: var(--accent);
-      color: var(--accent-text);
-    }
-
-    /* Поле текста */
-    .editor-area {
-      flex: 1;
-      min-height: 440px;
-      width: 100%;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 24px 28px;
-      border-radius: 28px;
-      font-family: inherit;
-      font-size: 16px;
-      line-height: 1.65;
-      resize: vertical;
-      outline: none;
-      transition: border-color 0.15s;
-    }
-
-    .footer-info {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 13px;
-      color: var(--text-muted);
-      padding: 0 8px;
-    }
-
-    /* Уведомление */
-    .toast {
-      position: fixed;
-      bottom: 24px;
-      right: 24px;
-      background: var(--surface);
-      border: 1px solid var(--accent);
-      color: var(--text);
-      padding: 12px 22px;
-      border-radius: 9999px;
-      font-size: 14px;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
-      opacity: 0;
-      transform: translateY(10px);
-      pointer-events: none;
-      transition: opacity 0.2s, transform 0.2s;
-    }
-
-    .toast.show {
-      opacity: 1;
-      transform: translateY(0);
-    }
-
-    @media (max-width: 640px) {
-      .topbar {
-        flex-wrap: wrap;
-        padding: 12px 16px;
-      }
-      .workspace {
-        padding: 20px 14px 48px;
-      }
-      .toolbar {
-        border-radius: 24px;
-      }
-    }
-  </style>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <link rel="stylesheet" href="editor.css" />
 </head>
 <body>
+  <!-- Верхняя панель -->
   <header class="topbar">
     <div class="topbar-left">
       <a class="pill-btn" href="index.html">
@@ -267,136 +21,186 @@
       <span class="page-title">Текстовый редактор</span>
     </div>
     <div class="topbar-right">
-      <button class="pill-btn" onclick="clearDraft()">Очистить</button>
-      <button class="pill-btn primary" onclick="saveDraft()">Сохранить черновик</button>
+      <button class="pill-btn" onclick="clearDocument()">Очистить лист</button>
+      <button class="pill-btn primary" onclick="saveAll()">Сохранить черновик</button>
     </div>
   </header>
 
-  <main class="workspace">
-    <div class="meta-row">
+  <!-- Панель вкладок-листов (как в блокноте) -->
+  <div class="tabs-bar" id="tabs-bar"></div>
+
+  <!-- Основная сетка: центр (лист документа / пресета) + правая панель пресетов -->
+  <div class="editor-layout">
+    <main class="center-column">
+      <!-- Лист 1: Основной документ -->
+      <section class="sheet-view" id="document-view">
+        <div class="doc-meta-row">
+          <input
+            type="text"
+            id="doc-title"
+            class="title-input"
+            placeholder="Заголовок статьи..."
+          />
+          <input
+            type="text"
+            id="doc-tag"
+            class="tag-input"
+            placeholder="Тег (например, Экономика)"
+          />
+        </div>
+
+        <div class="toolbar">
+          <button class="tool-btn" onmousedown="event.preventDefault()" onclick="execFormat('bold')">Жирный</button>
+          <button class="tool-btn" onmousedown="event.preventDefault()" onclick="execFormat('italic')">Курсив</button>
+          <button class="tool-btn" onmousedown="event.preventDefault()" onclick="execFormat('formatBlock', 'H2')">Подзаголовок</button>
+          <button class="tool-btn" onmousedown="event.preventDefault()" onclick="execFormat('insertUnorderedList')">Список</button>
+          <button class="tool-btn" onmousedown="event.preventDefault()" onclick="execFormat('formatBlock', 'BLOCKQUOTE')">Цитата</button>
+          <button class="tool-btn accent-tool" onmousedown="event.preventDefault()" onclick="openInlineFormulaModal()">Вставить LaTeX</button>
+        </div>
+
+        <!-- Лист формата Word (A4) -->
+        <div class="word-sheet-wrap">
+          <div
+            id="doc-body"
+            class="word-sheet"
+            contenteditable="true"
+            data-placeholder="Начни писать научный текст здесь... Формулы можно вставлять из панели пресетов справа или через кнопку «Вставить LaTeX»."
+          ></div>
+        </div>
+
+        <div class="footer-info">
+          <span id="word-count">Слов: 0 · Символов: 0</span>
+          <span id="save-state">Не сохранено</span>
+        </div>
+      </section>
+
+      <!-- Листы пресетов (динамически отображается активный пресет) -->
+      <section class="sheet-view hidden" id="preset-view">
+        <div class="preset-sheet-header">
+          <input
+            type="text"
+            id="preset-name-input"
+            class="title-input"
+            placeholder="Название пресета..."
+          />
+          <button class="pill-btn danger" onclick="deleteActivePreset()">Удалить пресет</button>
+        </div>
+
+        <!-- Поле ввода и рендера текущей формулы -->
+        <div class="formula-composer">
+          <div class="composer-top">
+            <span class="composer-label" id="active-formula-label">Формула #1 (LaTeX)</span>
+            <button class="pill-btn primary" onclick="startNewFormula()">Начать новую формулу</button>
+          </div>
+
+          <input
+            type="text"
+            id="formula-latex-input"
+            class="latex-input"
+            placeholder="Введи формулу на LaTeX, например: (x_2)^2 или \frac{p_1 x_1}{I}"
+            autocomplete="off"
+          />
+
+          <div class="quick-snippets">
+            <button class="snippet-btn" onclick="insertSnippet('x_1')">x_1</button>
+            <button class="snippet-btn" onclick="insertSnippet('^2')">^2</button>
+            <button class="snippet-btn" onclick="insertSnippet('\\frac{a}{b}')">Дробь</button>
+            <button class="snippet-btn" onclick="insertSnippet('\\sqrt{x}')">Корень</button>
+            <button class="snippet-btn" onclick="insertSnippet('\\sum_{i=1}^{n}')">Сумма</button>
+            <button class="snippet-btn" onclick="insertSnippet('\\int_{a}^{b}')">Интеграл</button>
+            <button class="snippet-btn" onclick="insertSnippet('\\alpha')">alpha</button>
+            <button class="snippet-btn" onclick="insertSnippet('\\beta')">beta</button>
+          </div>
+
+          <div class="live-preview-box">
+            <div class="preview-caption">Предпросмотр текущей формулы</div>
+            <div class="preview-render" id="formula-live-preview">Пустая формула</div>
+          </div>
+        </div>
+
+        <!-- Лист со всеми формулами данного пресета -->
+        <div class="preset-paper">
+          <div class="preset-paper-title">Формулы на этом листе (нажми на блок, чтобы редактировать)</div>
+          <div class="preset-formulas-list" id="preset-formulas-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Правая панель: кнопка добавления и объединённая лента пресетов -->
+    <aside class="presets-sidebar">
+      <div class="presets-header">
+        <button class="pill-btn primary full-width" onclick="openAddPresetModal()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+          <span>Добавить пресет</span>
+        </button>
+      </div>
+
+      <div class="presets-chips" id="presets-chips"></div>
+
+      <div class="presets-feed-title">Лента формул (все пресеты)</div>
+      <div class="presets-feed" id="presets-feed"></div>
+    </aside>
+  </div>
+
+  <!-- Модальное окно 1: Добавить пресет -->
+  <div class="modal-backdrop hidden" id="add-preset-modal" onclick="closeModalOnBackdrop(event, 'add-preset-modal')">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Добавить пресет</h2>
+        <button class="icon-close" onclick="closeModal('add-preset-modal')" aria-label="Закрыть">&times;</button>
+      </div>
+      <p class="modal-desc">Выбери, как добавить набор формул в правую панель:</p>
+      <div class="modal-actions-stack">
+        <button class="pill-btn primary full-width" onclick="createNewPreset()">Создать свой пресет</button>
+        <button class="pill-btn full-width" onclick="loadExistingPresetStub()">Загрузить существующий</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно 2: Замена обозначений при вставке формулы -->
+  <div class="modal-backdrop hidden" id="vars-modal" onclick="closeModalOnBackdrop(event, 'vars-modal')">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2>Настройка обозначений</h2>
+        <button class="icon-close" onclick="closeModal('vars-modal')" aria-label="Закрыть">&times;</button>
+      </div>
+      <div class="modal-preview" id="vars-modal-preview"></div>
+      <div class="vars-list" id="vars-list"></div>
+      <div class="modal-footer">
+        <button class="pill-btn" onclick="insertFormulaWithDefault()">Оставить стандартные</button>
+        <button class="pill-btn primary" onclick="insertFormulaWithSubstitutions()">Вставить с заменой</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно 3: Быстрая вставка/правка формулы прямо в документе -->
+  <div class="modal-backdrop hidden" id="inline-formula-modal" onclick="closeModalOnBackdrop(event, 'inline-formula-modal')">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2 id="inline-formula-title">Вставить формулу LaTeX</h2>
+        <button class="icon-close" onclick="closeModal('inline-formula-modal')" aria-label="Закрыть">&times;</button>
+      </div>
       <input
         type="text"
-        id="doc-title"
-        class="title-input"
-        placeholder="Заголовок статьи..."
+        id="inline-formula-input"
+        class="latex-input"
+        placeholder="Например: U(x_1, x_2) = x_1^\alpha x_2^{1-\alpha}"
+        autocomplete="off"
       />
-      <input
-        type="text"
-        id="doc-tag"
-        class="tag-input"
-        placeholder="Тег (например, Экономика)"
-      />
+      <div class="modal-preview" id="inline-formula-preview">Введи LaTeX выше</div>
+      <div class="modal-footer">
+        <button class="pill-btn" onclick="closeModal('inline-formula-modal')">Отмена</button>
+        <button class="pill-btn primary" onclick="confirmInlineFormula()">Вставить в текст</button>
+      </div>
     </div>
-
-    <div class="toolbar">
-      <button class="tool-btn" onclick="wrapSelection('**', '**')">Жирный</button>
-      <button class="tool-btn" onclick="wrapSelection('*', '*')">Курсив</button>
-      <button class="tool-btn" onclick="insertPrefix('## ')">Подзаголовок</button>
-      <button class="tool-btn" onclick="insertPrefix('- ')">Список</button>
-      <button class="tool-btn" onclick="insertPrefix('> ')">Цитата</button>
-      <button class="tool-btn" onclick="wrapSelection('$', '$')">Формула</button>
-    </div>
-
-    <textarea
-      id="doc-body"
-      class="editor-area"
-      placeholder="Начни писать статью здесь..."
-      oninput="updateStats()"
-    ></textarea>
-
-    <div class="footer-info">
-      <span id="word-count">Слов: 0 · Символов: 0</span>
-      <span id="save-state">Не сохранено</span>
-    </div>
-  </main>
+  </div>
 
   <div class="toast" id="toast"></div>
 
-  <script>
-    const DRAFT_KEY = "scs-editor-draft";
-    const bodyEl = document.getElementById("doc-body");
-    const titleEl = document.getElementById("doc-title");
-    const tagEl = document.getElementById("doc-tag");
-
-    function applyTheme() {
-      const isLight = localStorage.getItem("scs-theme") === "light";
-      document.body.classList.toggle("light", isLight);
-    }
-
-    function wrapSelection(before, after) {
-      const start = bodyEl.selectionStart;
-      const end = bodyEl.selectionEnd;
-      const selected = bodyEl.value.slice(start, end) || "текст";
-      bodyEl.setRangeText(`${before}${selected}${after}`, start, end, "end");
-      bodyEl.focus();
-      updateStats();
-    }
-
-    function insertPrefix(prefix) {
-      const start = bodyEl.selectionStart;
-      const lineStart = bodyEl.value.lastIndexOf("\n", start - 1) + 1;
-      bodyEl.setRangeText(prefix, lineStart, lineStart, "end");
-      bodyEl.focus();
-      updateStats();
-    }
-
-    function updateStats() {
-      const text = bodyEl.value;
-      const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-      document.getElementById("word-count").textContent =
-        `Слов: ${words} · Символов: ${text.length}`;
-    }
-
-    function saveDraft() {
-      const draft = {
-        title: titleEl.value,
-        tag: tagEl.value,
-        body: bodyEl.value,
-        updatedAt: new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
-      };
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-      document.getElementById("save-state").textContent = `Черновик сохранён в ${draft.updatedAt}`;
-      showToast("Черновик сохранён локально");
-    }
-
-    function loadDraft() {
-      const raw = localStorage.getItem(DRAFT_KEY);
-      if (!raw) return;
-      try {
-        const draft = JSON.parse(raw);
-        titleEl.value = draft.title || "";
-        tagEl.value = draft.tag || "";
-        bodyEl.value = draft.body || "";
-        if (draft.updatedAt) {
-          document.getElementById("save-state").textContent = `Загружен черновик от ${draft.updatedAt}`;
-        }
-        updateStats();
-      } catch {
-        // Игнорируем битые данные
-      }
-    }
-
-    function clearDraft() {
-      titleEl.value = "";
-      tagEl.value = "";
-      bodyEl.value = "";
-      localStorage.removeItem(DRAFT_KEY);
-      document.getElementById("save-state").textContent = "Черновик очищен";
-      updateStats();
-      showToast("Поля очищены");
-    }
-
-    let toastTimer;
-    function showToast(message) {
-      const toast = document.getElementById("toast");
-      toast.textContent = message;
-      toast.classList.add("show");
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toast.classList.remove("show"), 2200);
-    }
-
-    applyTheme();
-    loadDraft();
-  </script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script src="editor.js"></script>
 </body>
 </html>
