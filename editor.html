@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SCS Platform — Текстовый редактор</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-hover: #273549;
+      --border: #334155;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --accent-soft: rgba(99, 102, 241, 0.16);
+      --accent-text: #c7d2fe;
+      --ok: #22c55e;
+    }
+
+    body.light {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-hover: #e2e8f0;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --accent: #4f46e5;
+      --accent-hover: #4338ca;
+      --accent-soft: rgba(79, 70, 229, 0.12);
+      --accent-text: #4338ca;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    /* Верхняя панель редактора */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .topbar-left,
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .pill-btn {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 18px;
+      border-radius: 9999px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .pill-btn:hover {
+      background: var(--surface-hover);
+      border-color: var(--accent);
+    }
+
+    .pill-btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .pill-btn.primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .pill-btn svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .page-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    /* Рабочая область */
+    .workspace {
+      flex: 1;
+      width: 100%;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 32px 24px 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .meta-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .title-input {
+      flex: 1;
+      min-width: 240px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 14px 22px;
+      border-radius: 9999px;
+      font-size: 20px;
+      font-weight: 600;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .tag-input {
+      width: 190px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 14px 20px;
+      border-radius: 9999px;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .title-input:focus,
+    .tag-input:focus,
+    .editor-area:focus {
+      border-color: var(--accent);
+    }
+
+    /* Панель форматирования */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 10px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9999px;
+    }
+
+    .tool-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text);
+      padding: 6px 14px;
+      border-radius: 9999px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .tool-btn:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-text);
+    }
+
+    /* Поле текста */
+    .editor-area {
+      flex: 1;
+      min-height: 440px;
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 24px 28px;
+      border-radius: 28px;
+      font-family: inherit;
+      font-size: 16px;
+      line-height: 1.65;
+      resize: vertical;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .footer-info {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      color: var(--text-muted);
+      padding: 0 8px;
+    }
+
+    /* Уведомление */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: var(--surface);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 12px 22px;
+      border-radius: 9999px;
+      font-size: 14px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 640px) {
+      .topbar {
+        flex-wrap: wrap;
+        padding: 12px 16px;
+      }
+      .workspace {
+        padding: 20px 14px 48px;
+      }
+      .toolbar {
+        border-radius: 24px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="pill-btn" href="index.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M19 12H5"></path>
+          <path d="M12 19l-7-7 7-7"></path>
+        </svg>
+        <span>На главную</span>
+      </a>
+      <span class="page-title">Текстовый редактор</span>
+    </div>
+    <div class="topbar-right">
+      <button class="pill-btn" onclick="clearDraft()">Очистить</button>
+      <button class="pill-btn primary" onclick="saveDraft()">Сохранить черновик</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <div class="meta-row">
+      <input
+        type="text"
+        id="doc-title"
+        class="title-input"
+        placeholder="Заголовок статьи..."
+      />
+      <input
+        type="text"
+        id="doc-tag"
+        class="tag-input"
+        placeholder="Тег (например, Экономика)"
+      />
+    </div>
+
+    <div class="toolbar">
+      <button class="tool-btn" onclick="wrapSelection('**', '**')">Жирный</button>
+      <button class="tool-btn" onclick="wrapSelection('*', '*')">Курсив</button>
+      <button class="tool-btn" onclick="insertPrefix('## ')">Подзаголовок</button>
+      <button class="tool-btn" onclick="insertPrefix('- ')">Список</button>
+      <button class="tool-btn" onclick="insertPrefix('> ')">Цитата</button>
+      <button class="tool-btn" onclick="wrapSelection('$', '$')">Формула</button>
+    </div>
+
+    <textarea
+      id="doc-body"
+      class="editor-area"
+      placeholder="Начни писать статью здесь..."
+      oninput="updateStats()"
+    ></textarea>
+
+    <div class="footer-info">
+      <span id="word-count">Слов: 0 · Символов: 0</span>
+      <span id="save-state">Не сохранено</span>
+    </div>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const DRAFT_KEY = "scs-editor-draft";
+    const bodyEl = document.getElementById("doc-body");
+    const titleEl = document.getElementById("doc-title");
+    const tagEl = document.getElementById("doc-tag");
+
+    function applyTheme() {
+      const isLight = localStorage.getItem("scs-theme") === "light";
+      document.body.classList.toggle("light", isLight);
+    }
+
+    function wrapSelection(before, after) {
+      const start = bodyEl.selectionStart;
+      const end = bodyEl.selectionEnd;
+      const selected = bodyEl.value.slice(start, end) || "текст";
+      bodyEl.setRangeText(`${before}${selected}${after}`, start, end, "end");
+      bodyEl.focus();
+      updateStats();
+    }
+
+    function insertPrefix(prefix) {
+      const start = bodyEl.selectionStart;
+      const lineStart = bodyEl.value.lastIndexOf("\n", start - 1) + 1;
+      bodyEl.setRangeText(prefix, lineStart, lineStart, "end");
+      bodyEl.focus();
+      updateStats();
+    }
+
+    function updateStats() {
+      const text = bodyEl.value;
+      const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+      document.getElementById("word-count").textContent =
+        `Слов: ${words} · Символов: ${text.length}`;
+    }
+
+    function saveDraft() {
+      const draft = {
+        title: titleEl.value,
+        tag: tagEl.value,
+        body: bodyEl.value,
+        updatedAt: new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
+      };
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+      document.getElementById("save-state").textContent = `Черновик сохранён в ${draft.updatedAt}`;
+      showToast("Черновик сохранён локально");
+    }
+
+    function loadDraft() {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (!raw) return;
+      try {
+        const draft = JSON.parse(raw);
+        titleEl.value = draft.title || "";
+        tagEl.value = draft.tag || "";
+        bodyEl.value = draft.body || "";
+        if (draft.updatedAt) {
+          document.getElementById("save-state").textContent = `Загружен черновик от ${draft.updatedAt}`;
+        }
+        updateStats();
+      } catch {
+        // Игнорируем битые данные
+      }
+    }
+
+    function clearDraft() {
+      titleEl.value = "";
+      tagEl.value = "";
+      bodyEl.value = "";
+      localStorage.removeItem(DRAFT_KEY);
+      document.getElementById("save-state").textContent = "Черновик очищен";
+      updateStats();
+      showToast("Поля очищены");
+    }
+
+    let toastTimer;
+    function showToast(message) {
+      const toast = document.getElementById("toast");
+      toast.textContent = message;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 2200);
+    }
+
+    applyTheme();
+    loadDraft();
+  </script>
+</body>
+</html>
