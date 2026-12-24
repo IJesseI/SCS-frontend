@@ -13,6 +13,12 @@
   --danger: #ef4444;
   --danger-soft: rgba(239, 68, 68, 0.14);
   --shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+
+  /* Настраиваемые размеры рабочего места */
+  --ai-width: 400px;
+  --presets-width: 380px;
+  --sheet-width: 794px;
+  --sheet-pad: 56px;
 }
 
 body.light {
@@ -138,20 +144,20 @@ body {
   padding: 0 2px;
 }
 
-/* 4-колоночная сетка: панель разработчика + AI + центр + пресеты */
+/* 4-колоночная сетка: AI + панель разработчика + центр + расширенные пресеты */
 .editor-layout {
   flex: 1;
   display: grid;
-  grid-template-columns: 64px 400px minmax(0, 1fr) 300px;
+  grid-template-columns: var(--ai-width) 64px minmax(0, 1fr) var(--presets-width);
   align-items: start;
   gap: 14px;
   padding: 20px;
-  max-width: 1840px;
+  max-width: 1920px;
   width: 100%;
   margin: 0 auto;
 }
 
-/* Вертикальная панель разработчика слева от AI */
+/* Вертикальная панель разработчика справа от AI */
 .dev-toolbar {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -183,22 +189,31 @@ body {
   color: var(--accent-text);
 }
 
-.dev-icon {
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 1;
+.dev-tool-btn.danger-tool:hover {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
-.dev-label {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+.dev-icon { font-size: 16px; font-weight: 700; line-height: 1; }
+.dev-label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-muted); }
+.dev-tool-btn:hover .dev-label { color: inherit; }
+
+/* Настройка рабочего места */
+.workspace-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ws-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
   color: var(--text-muted);
 }
-
-.dev-tool-btn:hover .dev-label {
-  color: var(--accent-text);
-}
+.ws-field strong { color: var(--text); }
+.ws-field input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
 
 /* Левая панель AI */
 .ai-sidebar {
@@ -289,7 +304,7 @@ body {
 
 /* Центральная колонка */
 .center-column { display: flex; flex-direction: column; align-items: center; min-width: 0; }
-.sheet-view { width: 100%; max-width: 820px; display: flex; flex-direction: column; gap: 12px; }
+.sheet-view { width: 100%; max-width: calc(var(--sheet-width) + 26px); display: flex; flex-direction: column; gap: 12px; }
 
 .doc-meta-row, .preset-sheet-header { display: flex; gap: 10px; flex-wrap: wrap; }
 
@@ -366,11 +381,11 @@ body {
 
 .word-sheet {
   width: 100%;
-  max-width: 794px;
+  max-width: var(--sheet-width);
   min-height: 980px;
   background: var(--paper);
   border: 1px solid var(--border);
-  padding: 56px 64px;
+  padding: var(--sheet-pad);
   box-shadow: var(--shadow);
   color: var(--text);
   font-size: 16px;
@@ -384,24 +399,61 @@ body {
 .word-sheet h2 { font-size: 22px; margin: 16px 0 8px; }
 .word-sheet blockquote { border-left: 3px solid var(--accent); padding-left: 14px; margin: 12px 0; color: var(--text-muted); }
 .word-sheet ul { padding-left: 24px; margin: 10px 0; }
-.word-sheet img.doc-image,
-.word-sheet img.doc-graph-img {
-  max-width: 100%;
-  height: auto;
+
+/* Разрыв страницы (вставка нового листа) */
+.doc-page-break {
   display: block;
-  margin: 14px auto;
-  border: 1px solid var(--border);
+  margin: 28px calc(-1 * var(--sheet-pad));
+  height: 22px;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  position: relative;
+  user-select: none;
+}
+.doc-page-break::after {
+  content: "НОВЫЙ ЛИСТ";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  background: var(--bg);
+  padding: 0 10px;
 }
 
-.doc-embed-wrap {
-  margin: 14px 0;
+/* Растягиваемые фото, графики и фреймы Desmos / GeoGebra */
+.resizable-media {
+  display: block;
+  position: relative;
+  resize: both;
+  overflow: hidden;
+  max-width: 100%;
+  min-width: 160px;
+  min-height: 90px;
+  margin: 14px auto;
   border: 1px solid var(--border);
   background: var(--bg);
 }
-
-.doc-embed-frame {
+.resizable-media:hover {
+  border-color: var(--accent);
+}
+.resizable-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+}
+.resizable-media.embed-media {
   width: 100%;
   height: 360px;
+}
+.resizable-media iframe {
+  width: 100%;
+  height: 100%;
   border: none;
   display: block;
 }
@@ -413,26 +465,9 @@ body {
   background: var(--bg);
 }
 
-.graph-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.graph-range-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  font-size: 13px;
-}
-
-.graph-canvas {
-  width: 100%;
-  height: auto;
-  background: #0b1220;
-  border: 1px solid var(--border);
-}
+.graph-pane { display: flex; flex-direction: column; gap: 10px; }
+.graph-range-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; }
+.graph-canvas { width: 100%; height: auto; background: #0b1220; border: 1px solid var(--border); }
 
 /* Блок формулы в документе */
 .doc-math {
@@ -494,7 +529,7 @@ body {
   color: var(--text-muted);
 }
 
-/* Конструктор формул и плашка режимов Индекс / Степень */
+/* Конструктор формул */
 .formula-composer {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -544,10 +579,7 @@ body {
 .mode-status { font-size: 12px; color: var(--text-muted); margin-left: auto; }
 
 /* Палитра символов */
-.symbol-palette {
-  border: 1px solid var(--border);
-  background: var(--bg);
-}
+.symbol-palette { border: 1px solid var(--border); background: var(--bg); }
 
 .symbol-tabs {
   display: flex;
@@ -574,6 +606,8 @@ body {
   flex-wrap: wrap;
   gap: 4px;
   padding: 8px;
+  max-height: 220px;
+  overflow-y: auto;
 }
 
 .symbol-btn {
@@ -645,7 +679,7 @@ body {
 
 .formula-delete-btn:hover { border-color: var(--danger); color: var(--danger); }
 
-/* Правая панель пресетов */
+/* Правая панель пресетов (расширенная) */
 .presets-sidebar {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -732,14 +766,14 @@ body {
   border: 1px solid var(--border);
   padding: 20px;
   width: 100%;
-  max-width: 420px;
+  max-width: 440px;
   box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
-.modal-card.modal-wide { max-width: 560px; }
+.modal-card.modal-wide { max-width: 620px; }
 .modal-header { display: flex; align-items: center; justify-content: space-between; }
 .modal-header h2 { font-size: 16px; font-weight: 600; }
 
@@ -796,26 +830,14 @@ body {
   display: inline;
   line-height: 1.4;
 }
-.scs-math-display {
-  display: block;
-  text-align: center;
-  margin: 10px 0;
-  font-size: 1.15em;
-}
+.scs-math-display { display: block; text-align: center; margin: 10px 0; font-size: 1.15em; }
 .scs-m-var { font-style: italic; padding-right: 1px; }
 .scs-m-op { padding: 0 3px; }
 .scs-m-sym { padding: 0 1px; }
 .scs-m-bold { font-weight: 700; }
 .scs-m-text, .scs-m-rm { font-style: normal; font-family: system-ui, sans-serif; font-size: 0.92em; padding: 0 2px; }
 .scs-m-bb { font-weight: 600; font-style: normal; }
-.scs-m-frac {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  vertical-align: middle;
-  margin: 0 3px;
-  font-size: 0.88em;
-}
+.scs-m-frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 3px; font-size: 0.88em; }
 .scs-m-num { padding: 0 4px 1px; border-bottom: 1px solid currentColor; width: 100%; text-align: center; }
 .scs-m-den { padding: 1px 4px 0; text-align: center; }
 .scs-m-sqrt { display: inline-flex; align-items: stretch; vertical-align: middle; margin: 0 2px; }
@@ -823,88 +845,31 @@ body {
 .scs-m-rad { font-size: 1.15em; line-height: 1; }
 .scs-m-radicand { border-top: 1px solid currentColor; padding: 1px 3px 0; }
 
-.scs-m-base-wrap {
-  display: inline-flex;
-  align-items: baseline;
-  vertical-align: baseline;
-  white-space: nowrap;
-}
-.scs-m-base {
-  display: inline-block;
-  min-width: 0.45em;
-  min-height: 1em;
-  line-height: 1;
-}
+.scs-m-base-wrap { display: inline-flex; align-items: baseline; vertical-align: baseline; white-space: nowrap; }
+.scs-m-base { display: inline-block; min-width: 0.45em; min-height: 1em; line-height: 1; }
 .scs-m-base:empty::before { content: "\200B"; }
-.scs-m-sub {
-  font-size: 0.72em;
-  line-height: 1;
-  transform: translateY(0.28em);
-  margin-left: 1px;
-  display: inline-block;
-  min-width: 0.35em;
-}
-.scs-m-sup {
-  font-size: 0.72em;
-  line-height: 1;
-  transform: translateY(-0.42em);
-  margin-left: 1px;
-  display: inline-block;
-  min-width: 0.35em;
-}
-.scs-m-subsup {
-  display: inline-flex;
-  flex-direction: column;
-  justify-content: center;
-  font-size: 0.68em;
-  line-height: 1.05;
-  margin-left: 1px;
-  vertical-align: middle;
-}
-.scs-m-subsup sup,
-.scs-m-subsup sub {
-  transform: none;
-  vertical-align: baseline;
-  font-size: 1em;
-  line-height: 1.05;
-  display: block;
-}
+.scs-m-sub { font-size: 0.72em; line-height: 1; transform: translateY(0.28em); margin-left: 1px; display: inline-block; min-width: 0.35em; }
+.scs-m-sup { font-size: 0.72em; line-height: 1; transform: translateY(-0.42em); margin-left: 1px; display: inline-block; min-width: 0.35em; }
+.scs-m-subsup { display: inline-flex; flex-direction: column; justify-content: center; font-size: 0.68em; line-height: 1.05; margin-left: 1px; vertical-align: middle; }
+.scs-m-subsup sup, .scs-m-subsup sub { transform: none; vertical-align: baseline; font-size: 1em; line-height: 1.05; display: block; }
 
 .scs-m-bigop { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 3px; line-height: 1; }
 .scs-m-bigsym { font-size: 1.35em; }
 .scs-m-bigfn { font-style: normal; font-size: 0.95em; }
 .scs-m-lim-sup, .scs-m-lim-sub { font-size: 0.68em; }
-.scs-m-matrix {
-  display: inline-flex;
-  align-items: center;
-  vertical-align: middle;
-  margin: 4px 6px;
-}
-.scs-m-delim {
-  font-size: 2.4em;
-  font-weight: 300;
-  line-height: 0.9;
-  padding: 0 4px;
-}
-.scs-m-table {
-  border-collapse: separate;
-  border-spacing: 12px 6px;
-}
-.scs-m-cell {
-  padding: 2px 6px;
-  text-align: center;
-  vertical-align: middle;
-  min-width: 24px;
-}
+.scs-m-matrix { display: inline-flex; align-items: center; vertical-align: middle; margin: 4px 6px; }
+.scs-m-delim { font-size: 2.4em; font-weight: 300; line-height: 0.9; padding: 0 4px; }
+.scs-m-table { border-collapse: separate; border-spacing: 12px 6px; }
+.scs-m-cell { padding: 2px 6px; text-align: center; vertical-align: middle; min-width: 24px; }
 
-@media (max-width: 1320px) {
-  .editor-layout { grid-template-columns: 64px minmax(0, 1fr) 300px; }
+@media (max-width: 1380px) {
+  .editor-layout { grid-template-columns: 64px minmax(0, 1fr) var(--presets-width); }
   .ai-sidebar { grid-column: 1 / -1; position: static; height: auto; max-height: 360px; }
 }
 
 @media (max-width: 900px) {
   .editor-layout { grid-template-columns: 1fr; }
-  .dev-toolbar { flex-direction: row; position: static; justify-content: flex-start; }
+  .dev-toolbar { flex-direction: row; position: static; justify-content: flex-start; flex-wrap: wrap; }
   .presets-sidebar { position: static; max-height: none; }
   .word-sheet { padding: 28px 20px; min-height: 560px; }
 }
