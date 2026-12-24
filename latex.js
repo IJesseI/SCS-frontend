@@ -246,8 +246,6 @@
 
       const scripts = readScripts(src, i);
       i = scripts.next;
-      const scripts = readScripts(src, i);
-      i = scripts.next;
       if (scripts.sub !== null || scripts.sup !== null) {
         const baseSlot = `<span class="scs-m-base"${ce}>${base}</span>`;
         if (scripts.sub !== null && scripts.sup !== null) {
@@ -257,8 +255,6 @@
         } else {
           out += `<span class="scs-m-base-wrap" data-node="scripted"${wrapCe}>${baseSlot}<sub class="scs-m-sub" data-node="sub"${ce}>${parseLatex(scripts.sub, editable)}</sub></span>`;
         }
-      } else {
-        out += base;
       } else {
         out += base;
       }
@@ -298,7 +294,6 @@
     return `<span class="scs-m-bigop" data-node="bigop" data-cmd="${esc(cmd)}"${wrapCe}>${supHtml}<span class="${cls}">${esc(opText)}</span>${subHtml}</span>`;
   }
 
-  // Обратная сериализация отредактированного DOM обратно в LaTeX
   function domToLatex(node) {
     if (!node) return "";
     if (node.nodeType === 3) {
@@ -333,6 +328,17 @@
       if (subEl) res += `_{${domToLatex(subEl).trim()}}`;
       if (supEl) res += `^{${domToLatex(supEl).trim()}}`;
       return res + " ";
+    }
+    if (type === "scripted") {
+      const baseEl = node.querySelector(".scs-m-base");
+      const baseText = baseEl ? domToLatex(baseEl).trim() : "";
+      const subsupEl = node.querySelector('[data-node="subsup"]');
+      if (subsupEl) return `${baseText}${domToLatex(subsupEl)}`;
+      const supEl = node.querySelector('[data-node="sup"]');
+      if (supEl) return `${baseText}${domToLatex(supEl)}`;
+      const subEl = node.querySelector('[data-node="sub"]');
+      if (subEl) return `${baseText}${domToLatex(subEl)}`;
+      return baseText;
     }
     if (type === "subsup") {
       const supEl = node.querySelector("sup");
