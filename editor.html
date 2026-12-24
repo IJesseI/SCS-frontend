@@ -21,6 +21,54 @@
   <div class="tabs-bar" id="tabs-bar"></div>
 
   <div class="editor-layout">
+    <!-- Вертикальная панель разработчика слева от AI -->
+    <aside class="dev-toolbar" aria-label="Панель инструментов">
+      <button
+        type="button"
+        class="dev-tool-btn"
+        title="Загрузить свой шрифт (.ttf, .otf, .woff, .woff2)"
+        onclick="document.getElementById('custom-font-input').click()"
+      >
+        <span class="dev-icon">Aa</span>
+        <span class="dev-label">Шрифт</span>
+      </button>
+      <input type="file" id="custom-font-input" accept=".ttf,.otf,.woff,.woff2" class="hidden" />
+
+      <button
+        type="button"
+        class="dev-tool-btn"
+        title="Вставить математический символ"
+        onmousedown="event.preventDefault()"
+        onclick="openSymbolsModal()"
+      >
+        <span class="dev-icon">Ω</span>
+        <span class="dev-label">Символ</span>
+      </button>
+
+      <button
+        type="button"
+        class="dev-tool-btn"
+        title="Вставить картинку с компьютера"
+        onmousedown="event.preventDefault()"
+        onclick="triggerImageInsert()"
+      >
+        <span class="dev-icon">▣</span>
+        <span class="dev-label">Фото</span>
+      </button>
+      <input type="file" id="doc-image-input" accept="image/*" class="hidden" />
+
+      <button
+        type="button"
+        class="dev-tool-btn"
+        title="Построить график или импортировать из Desmos / GeoGebra"
+        onmousedown="event.preventDefault()"
+        onclick="openGraphModal()"
+      >
+        <span class="dev-icon">ƒ(x)</span>
+        <span class="dev-label">График</span>
+      </button>
+    </aside>
+
     <aside class="ai-sidebar">
       <div class="ai-header">
         <span class="ai-title">AI-ассистент</span>
@@ -139,6 +187,68 @@
       <div class="presets-feed-title">Лента формул (все пресеты)</div>
       <div class="presets-feed" id="presets-feed"></div>
     </aside>
+  </div>
+
+  <!-- Модальное окно символов (из панели слева) -->
+  <div class="modal-backdrop hidden" id="symbols-modal" onclick="closeModalOnBackdrop(event, 'symbols-modal')">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2>Вставить символ</h2>
+        <button class="icon-close" onclick="closeModal('symbols-modal')" aria-label="Закрыть">&times;</button>
+      </div>
+      <div class="symbol-palette">
+        <div class="symbol-tabs" id="modal-symbol-tabs"></div>
+        <div class="symbol-grid" id="modal-symbol-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно графиков (Canvas / Desmos / GeoGebra) -->
+  <div class="modal-backdrop hidden" id="graph-modal" onclick="closeModalOnBackdrop(event, 'graph-modal')">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2>График функции / Импорт</h2>
+        <button class="icon-close" onclick="closeModal('graph-modal')" aria-label="Закрыть">&times;</button>
+      </div>
+
+      <div class="graph-mode-tabs">
+        <button type="button" class="symbol-tab active" id="graph-tab-canvas" onclick="switchGraphTab('canvas')">Встроенный график</button>
+        <button type="button" class="symbol-tab" id="graph-tab-embed" onclick="switchGraphTab('embed')">Импорт Desmos / GeoGebra</button>
+      </div>
+
+      <div id="graph-canvas-pane" class="graph-pane">
+        <label class="composer-label" for="graph-expr-input">Функция y = f(x) (например: Math.sin(x), x**2 - 3, Math.exp(-x*x))</label>
+        <input type="text" id="graph-expr-input" class="latex-input" value="Math.sin(x)" autocomplete="off" />
+        <div class="graph-range-row">
+          <label>x от: <input type="number" id="graph-xmin" class="tag-input small-num" value="-10" step="1" /></label>
+          <label>x до: <input type="number" id="graph-xmax" class="tag-input small-num" value="10" step="1" /></label>
+          <button type="button" class="flat-btn" onclick="drawGraphPreview()">Обновить</button>
+        </div>
+        <canvas id="graph-preview-canvas" width="480" height="240" class="graph-canvas"></canvas>
+        <div class="modal-footer">
+          <button class="flat-btn" onclick="closeModal('graph-modal')">Отмена</button>
+          <button class="flat-btn primary" onclick="insertCanvasGraph()">Вставить график</button>
+        </div>
+      </div>
+
+      <div id="graph-embed-pane" class="graph-pane hidden">
+        <p class="modal-desc">
+          Вставь публичную ссылку на график из <strong>Desmos</strong> (например, <code>https://www.desmos.com/calculator/...</code>)
+          или <strong>GeoGebra</strong> (<code>https://www.geogebra.org/m/...</code>).
+        </p>
+        <input
+          type="url"
+          id="graph-embed-url"
+          class="latex-input"
+          placeholder="https://www.desmos.com/calculator/..."
+          autocomplete="off"
+        />
+        <div class="modal-footer">
+          <button class="flat-btn" onclick="closeModal('graph-modal')">Отмена</button>
+          <button class="flat-btn primary" onclick="insertEmbedGraph()">Вставить интерактивный график</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="modal-backdrop hidden" id="add-preset-modal" onclick="closeModalOnBackdrop(event, 'add-preset-modal')">
