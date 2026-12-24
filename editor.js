@@ -1,3 +1,4 @@
+const API_URL = "http://aeagbohztksdqiqzuzrpsp3a.147.45.75.150.sslip.io";
 const STORAGE_DOC_KEY = "scs-editor-doc-v2";
 const STORAGE_PRESETS_KEY = "scs-editor-presets-v1";
 
@@ -21,7 +22,7 @@ let activeFormulaId = null;
 let savedRange = null;
 let selectedFormulaForModal = null;
 let currentVarSubstitutions = {};
-let activeInlineBlock = null; // Блок .doc-math, открытый для правки прямо в тексте
+let activeInlineBlock = null;
 
 // DOM-элементы
 const docTitleEl = document.getElementById("doc-title");
@@ -38,13 +39,11 @@ const presetFormulasListEl = document.getElementById("preset-formulas-list");
 const presetsFeedEl = document.getElementById("presets-feed");
 const presetsChipsEl = document.getElementById("presets-chips");
 
-// Применение темы с главной страницы
 function applyTheme() {
   const isLight = localStorage.getItem("scs-theme") === "light";
   document.body.classList.toggle("light", isLight);
 }
 
-// Безопасный рендер KaTeX
 function renderLatexToHtml(latex) {
   const trimmed = (latex || "").trim();
   if (!trimmed) return '<span style="color: var(--text-muted); font-size: 14px;">Пустая формула</span>';
@@ -122,26 +121,59 @@ function applySubstitutions(latex, map) {
   return out;
 }
 
-// --- Левый чат AI-ассистента (заглушка на будущее) ---
-function sendAiStub(event) {
+// --- Левый чат AI-ассистента (подключён к Gemini через FastAPI) ---
+async function sendAiStub(event) {
   event.preventDefault();
   const input = document.getElementById("ai-input");
+  const sendBtn = event.target.querySelector(".ai-send-btn");
   const text = input.value.trim();
   if (!text) return;
 
   const list = document.getElementById("ai-messages");
+
   const userMsg = document.createElement("div");
   userMsg.className = "ai-msg user";
   userMsg.textContent = text;
   list.appendChild(userMsg);
 
   input.value = "";
+  input.disabled = true;
+  if (sendBtn) sendBtn.disabled = true;
 
   const reply = document.createElement("div");
   reply.className = "ai-msg assistant";
-  reply.textContent = "AI-модуль пока не подключён. Скоро привяжем его к FastAPI-бэкенду.";
+  reply.textContent = "Думаю...";
   list.appendChild(reply);
   list.scrollTop = list.scrollHeight;
+
+  const docContext = [
+    docTitleEl.value ? `Заголовок: ${docTitleEl.value}` : "",
+    docBodyEl.innerText ? `Текст:\n${docBodyEl.innerText}` : ""
+  ].filter(Boolean).join("\n\n");
+
+  try {
+    const res = await fetch(`${API_URL}/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: text,
+        context: docContext || null
+      })
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.detail || `Ошибка сервера (${res.status})`);
+    }
+    reply.textContent = data.reply || "Пустой ответ от модели.";
+  } catch (err) {
+    reply.textContent = `Ошибка: ${err.message}`;
+  } finally {
+    input.disabled = false;
+    if (sendBtn) sendBtn.disabled = false;
+    input.focus();
+    list.scrollTop = list.scrollHeight;
+  }
 }
 
 // --- Работа с вкладками-листами ---
@@ -471,7 +503,6 @@ docBodyEl.addEventListener("keyup", saveSelection);
 docBodyEl.addEventListener("mouseup", saveSelection);
 docBodyEl.addEventListener("input", updateStats);
 
-// Клик по любому блоку формулы открывает его визуальное редактирование прямо в документе
 docBodyEl.addEventListener("click", (event) => {
   const mathEl = event.target.closest(".doc-math");
   if (!mathEl) return;
@@ -507,7 +538,6 @@ function openInlineEditor(mathEl) {
     }
   });
 
-  // Небольшая задержка, чтобы браузер успел инициализировать <math-field>
   setTimeout(() => mf.focus(), 0);
 }
 
@@ -532,7 +562,6 @@ function closeInlineEditor(mathEl) {
   saveDocumentDraft(true);
 }
 
-// Закрываем встроенный редактор формулы при клике вне него
 document.addEventListener("click", (event) => {
   if (!activeInlineBlock) return;
   if (activeInlineBlock.contains(event.target)) return;
@@ -545,7 +574,6 @@ function insertMathIntoDocument(latex) {
     switchTab("document");
   }
 
-  // Если сейчас открыт визуальный редактор — дописываем формулу прямо внутрь него
   if (activeInlineBlock && docBodyEl.contains(activeInlineBlock)) {
     const mf = activeInlineBlock.querySelector("math-field");
     if (mf) {
@@ -591,7 +619,7 @@ function insertMathIntoDocument(latex) {
   saveDocumentDraft(true);
 }
 
-// --- Быстрая вставка LaTeX через кнопку на панели инструментов ---
+// --- Быстрая вставка LaTeX ---
 function openInlineFormulaModal() {
   saveSelection();
   const input = document.getElementById("inline-formula-input");
@@ -613,7 +641,6 @@ function confirmInlineFormula() {
   insertMathIntoDocument(latex);
 }
 
-// Форматирование текста в листе документа
 function execFormat(command, value = null) {
   docBodyEl.focus();
   document.execCommand(command, false, value);
