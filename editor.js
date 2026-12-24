@@ -171,7 +171,7 @@ formulaLatexInputEl.addEventListener("keydown", (e) => {
 function renderLatexToHtml(latex) {
   const trimmed = (latex || "").trim();
   if (!trimmed) return '<span style="color: var(--text-muted); font-size: 13px;">Пустая формула</span>';
-  return SCSLatex.renderToString(trimmed, false);
+  return SCSLatex.renderToString(trimmed, false, false);
 }
 
 function escapeHtml(str) {
@@ -603,41 +603,37 @@ function openInlineEditor(mathEl) {
 
   mathEl.classList.add("editing");
   mathEl.innerHTML = `
-    <input type="text" class="inline-math-input" value="${escapeHtml(currentLatex)}" autocomplete="off" />
-    <div class="inline-math-preview">${renderLatexToHtml(currentLatex)}</div>
-    <div class="inline-math-hint">Редактируй или допиши формулу · Enter — сохранить</div>
+    <div class="live-math-surface" contenteditable="true">${SCSLatex.renderToString(currentLatex, false, true)}</div>
+    <div class="inline-math-hint">Кликай и меняй символы прямо в формуле · Enter — сохранить</div>
   `;
 
-  const input = mathEl.querySelector(".inline-math-input");
-  const preview = mathEl.querySelector(".inline-math-preview");
+  const surface = mathEl.querySelector(".live-math-surface");
 
-  input.addEventListener("input", () => {
-    mathEl.dataset.latex = input.value;
-    preview.innerHTML = renderLatexToHtml(input.value);
+  surface.addEventListener("input", () => {
+    mathEl.dataset.latex = SCSLatex.domToLatex(surface).trim();
   });
 
-  input.addEventListener("keydown", (e) => {
+  surface.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === "Escape") {
       e.preventDefault();
       closeInlineEditor(mathEl);
     }
   });
 
-  input.focus();
-  input.setSelectionRange(input.value.length, input.value.length);
+  surface.focus();
 }
 
 function closeInlineEditor(mathEl) {
   if (!mathEl) return;
-  const input = mathEl.querySelector(".inline-math-input");
-  const latex = (input ? input.value : mathEl.dataset.latex || "").trim();
+  const surface = mathEl.querySelector(".live-math-surface");
+  const latex = (surface ? SCSLatex.domToLatex(surface) : mathEl.dataset.latex || "").trim();
 
   if (!latex) {
     mathEl.remove();
   } else {
     mathEl.classList.remove("editing");
     mathEl.dataset.latex = latex;
-    mathEl.title = "Нажми, чтобы редактировать или дописать формулу";
+    mathEl.title = "Нажми, чтобы редактировать формулу вживую";
     mathEl.innerHTML = renderLatexToHtml(latex);
   }
 
@@ -657,15 +653,13 @@ function insertMathIntoDocument(latex) {
   if (activeTabId !== "document") switchTab("document");
 
   if (activeInlineBlock && docBodyEl.contains(activeInlineBlock)) {
-    const input = activeInlineBlock.querySelector(".inline-math-input");
-    const preview = activeInlineBlock.querySelector(".inline-math-preview");
-    if (input) {
-      const sep = input.value.trim() ? " " : "";
-      input.value = `${input.value}${sep}${latex}`;
-      activeInlineBlock.dataset.latex = input.value;
-      if (preview) preview.innerHTML = renderLatexToHtml(input.value);
-      input.focus();
-      input.setSelectionRange(input.value.length, input.value.length);
+    const surface = activeInlineBlock.querySelector(".live-math-surface");
+    if (surface) {
+      const current = SCSLatex.domToLatex(surface).trim();
+      const combined = current ? `${current} ${latex}` : latex;
+      activeInlineBlock.dataset.latex = combined;
+      surface.innerHTML = SCSLatex.renderToString(combined, false, true);
+      surface.focus();
       saveDocumentDraft(true);
       showToast("Формула добавлена внутрь блока");
       return;
@@ -678,7 +672,7 @@ function insertMathIntoDocument(latex) {
   span.className = "doc-math";
   span.contentEditable = "false";
   span.dataset.latex = latex;
-  span.title = "Нажми, чтобы редактировать или дописать формулу";
+  span.title = "Нажми, чтобы редактировать формулу вживую";
   span.innerHTML = renderLatexToHtml(latex);
 
   const space = document.createTextNode(" ");
