@@ -138,15 +138,15 @@ body {
   padding: 0 2px;
 }
 
-/* 3-колоночная сетка */
+/* 3-колоночная сетка: расширена левая панель AI */
 .editor-layout {
   flex: 1;
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr) 300px;
+  grid-template-columns: 400px minmax(0, 1fr) 300px;
   align-items: start;
   gap: 16px;
   padding: 20px;
-  max-width: 1680px;
+  max-width: 1760px;
   width: 100%;
   margin: 0 auto;
 }
@@ -180,20 +180,25 @@ body {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   padding-right: 4px;
 }
 
+/* Сообщения растягиваются по высоте текста, без внутреннего вертикального скролла */
 .ai-msg {
+  flex-shrink: 0;
+  height: auto;
   padding: 10px 12px;
   font-size: 13px;
   line-height: 1.5;
   border: 1px solid var(--border);
-  overflow-x: auto;
+  white-space: normal;
+  word-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .ai-msg.assistant { background: var(--bg); color: var(--text); align-self: stretch; }
-.ai-msg.user { background: var(--accent-soft); border-color: var(--accent); color: var(--text); align-self: flex-end; max-width: 92%; }
+.ai-msg.user { background: var(--accent-soft); border-color: var(--accent); color: var(--text); align-self: flex-end; max-width: 90%; }
 .ai-code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: var(--surface); padding: 1px 4px; border: 1px solid var(--border); }
 
 .ai-input-wrap { display: flex; gap: 6px; }
@@ -276,6 +281,12 @@ body {
   color: var(--accent-text);
 }
 
+.tool-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
 /* Лист документа */
 .word-sheet-wrap { width: 100%; display: flex; justify-content: center; }
 
@@ -324,6 +335,19 @@ body {
   background: var(--surface);
   border: 1px solid var(--accent);
   min-width: 240px;
+  max-width: 100%;
+}
+
+/* Режим дописывания LaTeX прямо в блоке формулы */
+.doc-math.latex-mode {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  min-width: 280px;
   max-width: 100%;
 }
 
@@ -772,7 +796,7 @@ body {
 
 @media (max-width: 1220px) {
   .editor-layout { grid-template-columns: minmax(0, 1fr) 300px; }
-  .ai-sidebar { grid-column: 1 / -1; position: static; height: auto; max-height: 320px; }
+  .ai-sidebar { grid-column: 1 / -1; position: static; height: auto; max-height: 360px; }
 }
 
 @media (max-width: 900px) {
