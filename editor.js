@@ -74,6 +74,7 @@ let openTabIds = [];
 let activeTabId = "document";
 let activeFormulaId = null;
 let activeSymbolCat = 0;
+let activeModalSymbolCat = 0;
 let scriptMode = null;
 
 let savedRange = null;
@@ -114,6 +115,285 @@ function loadDocFont() {
     if (select) select.value = saved;
   }
 }
+
+/* === Панель разработчика: загрузка шрифтов, символы, картинки, графики === */
+
+document.getElementById("custom-font-input").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const familyName = file.name.replace(/\.(ttf|otf|woff2?)$/i, "").replace(/[^a-zA-Z0-9а-яА-Я _-]/g, "").trim() || "CustomFont";
+  try {
+    const buffer = await file.arrayBuffer();
+    const fontFace = new FontFace(familyName, buffer);
+    await fontFace.load();
+    document.fonts.add(fontFace);
+
+    const select = document.getElementById("font-select");
+    const optionValue = `"${familyName}", system-ui, sans-serif`;
+    if (select && !Array.from(select.options).some(o => o.value === optionValue)) {
+      const opt = document.createElement("option");
+      opt.value = optionValue;
+      opt.textContent = `${familyName} (свой)`;
+      select.appendChild(opt);
+    }
+    if (select) select.value = optionValue;
+    changeDocFont(optionValue);
+    showToast(`Шрифт «${familyName}» загружен и применён`);
+  } catch (err) {
+    showToast(`Не удалось загрузить шрифт: ${err.message}`);
+  } finally {
+    e.target.value = "";
+  }
+});
+
+function openSymbolsModal() {
+  saveSelection();
+  renderModalSymbolPalette();
+  document.getElementById("symbols-modal").classList.remove("hidden");
+}
+
+function renderModalSymbolPalette() {
+  const tabsEl = document.getElementById("modal-symbol-tabs");
+  const gridEl = document.getElementById("modal-symbol-grid");
+  if (!tabsEl || !gridEl) return;
+
+  tabsEl.innerHTML = SYMBOL_CATEGORIES
+    .map((cat, idx) => `<button type="button" class="symbol-tab ${idx === activeModalSymbolCat ? "active" : ""}" onclick="selectModalSymbolCategory(${idx})">${cat.name}</button>`)
+    .join("");
+
+  const items = SYMBOL_CATEGORIES[activeModalSymbolCat].items;
+  gridEl.innerHTML = items
+    .map(([label, code]) => `<button type="button" class="symbol-btn" data-label="${escapeHtml(label)}" data-code="${escapeHtml(code)}" title="${escapeHtml(code)}">${escapeHtml(label)}</button>`)
+    .join("");
+
+  gridEl.querySelectorAll(".symbol-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      insertSymbolIntoActiveTarget(btn.dataset.label, btn.dataset.code);
+      closeModal("symbols-modal");
+    });
+  });
+}
+
+function selectModalSymbolCategory(idx) {
+  activeModalSymbolCat = idx;
+  renderModalSymbolPalette();
+}
+
+function insertSymbolIntoActiveTarget(label, code) {
+  if (activeTabId !== "document") {
+    insertSnippet(code);
+    return;
+  }
+  if (activeInlineBlock && docBodyEl.contains(activeInlineBlock)) {
+    insertMathIntoDocument(code.trim());
+    return;
+  }
+  insertNodeAtCursor(document.createTextNode(label));
+  updateStats();
+  saveDocumentDraft(true);
+}
+
+function triggerImageInsert() {
+  saveSelection();
+  document.getElementById("doc-image-input").click();
+}
+
+document.getElementById("doc-image-input").addEventListener("change", (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    if (activeTabId !== "document") switchTab("document");
+    const img = document.createElement("img");
+    img.src = reader.result;
+    img.alt = file.name;
+    img.className = "doc-image";
+    insertNodeAtCursor(img);
+    updateStats();
+    saveDocumentDraft(true);
+    showToast("Изображение вставлено в документ");
+  };
+  reader.readAsDataURL(file);
+  e.target.value = "";
+});
+
+function insertNodeAtCursor(node) {
+  docBodyEl.focus();
+  const sel = window.getSelection();
+  if (savedRange && docBodyEl.contains(savedRange.commonAncestorContainer)) {
+    sel.removeAllRanges();
+    sel.addRange(savedRange);
+    savedRange.deleteContents();
+    savedRange.insertNode(node);
+    const newRange = document.createRange();
+    newRange.setStartAfter(node);
+    newRange.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(newRange);
+    savedRange = newRange.cloneRange();
+  } else {
+    docBodyEl.appendChild(node);
+  }
+}
+
+function openGraphModal() {
+  saveSelection();
+  switchGraphTab("canvas");
+  document.getElementById("graph-modal").classList.remove("hidden");
+  drawGraphPreview();
+}
+
+function switchGraphTab(tab) {
+  const isCanvas = tab === "canvas";
+  document.getElementById("graph-tab-canvas").classList.toggle("active", isCanvas);
+  document.getElementById("graph-tab-embed").classList.toggle("active", !isCanvas);
+  document.getElementById("graph-canvas-pane").classList.toggle("hidden", !isCanvas);
+  document.getElementById("graph-embed-pane").classList.toggle("hidden", isCanvas);
+}
+
+function drawGraphPreview() {
+  const canvas = document.getElementById("graph-preview-canvas");
+  const ctx = canvas.getContext("2d");
+  const expr = (document.getElementById("graph-expr-input").value || "").trim();
+  const xmin = parseFloat(document.getElementById("graph-xmin").value) || -10;
+  const xmax = parseFloat(document.getElementById("graph-xmax").value) || 10;
+  const w = canvas.width;
+  const h = canvas.height;
+
+  ctx.fillStyle = "#0b1220";
+  ctx.fillRect(0, 0, w, h);
+
+  if (!expr || xmax <= xmin) return;
+
+  let fn;
+  try {
+    fn = new Function("x", `with (Math) { return (${expr}); }`);
+  } catch {
+    showToast("Ошибка в выражении функции");
+    return;
+  }
+
+  const samples = [];
+  let ymin = Infinity;
+  let ymax = -Infinity;
+  const steps = w;
+  for (let i = 0; i <= steps; i++) {
+    const x = xmin + (i / steps) * (xmax - xmin);
+    let y;
+    try {
+      y = Number(fn(x));
+    } catch {
+      y = NaN;
+    }
+    samples.push({ x, y });
+    if (Number.isFinite(y)) {
+      if (y < ymin) ymin = y;
+      if (y > ymax) ymax = y;
+    }
+  }
+
+  if (!Number.isFinite(ymin) || !Number.isFinite(ymax)) return;
+  if (Math.abs(ymax - ymin) < 1e-9) { ymin -= 1; ymax += 1; }
+  const pad = (ymax - ymin) * 0.1;
+  ymin -= pad;
+  ymax += pad;
+
+  const toX = (x) => ((x - xmin) / (xmax - xmin)) * w;
+  const toY = (y) => h - ((y - ymin) / (ymax - ymin)) * h;
+
+  // Сетка
+  ctx.strokeStyle = "#1e293b";
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 10; i++) {
+    const gx = (i / 10) * w;
+    const gy = (i / 10) * h;
+    ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+  }
+
+  // Оси
+  ctx.strokeStyle = "#64748b";
+  ctx.lineWidth = 1.5;
+  if (xmin <= 0 && xmax >= 0) {
+    const ox = toX(0);
+    ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ox, h); ctx.stroke();
+  }
+  if (ymin <= 0 && ymax >= 0) {
+    const oy = toY(0);
+    ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(w, oy); ctx.stroke();
+  }
+
+  // Кривая
+  ctx.strokeStyle = "#6366f1";
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  let started = false;
+  for (const pt of samples) {
+    if (!Number.isFinite(pt.y)) { started = false; continue; }
+    const px = toX(pt.x);
+    const py = toY(pt.y);
+    if (!started) { ctx.moveTo(px, py); started = true; }
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+}
+
+function insertCanvasGraph() {
+  drawGraphPreview();
+  const canvas = document.getElementById("graph-preview-canvas");
+  const img = document.createElement("img");
+  img.src = canvas.toDataURL("image/png");
+  img.alt = `График: ${document.getElementById("graph-expr-input").value}`;
+  img.className = "doc-graph-img";
+  closeModal("graph-modal");
+  if (activeTabId !== "document") switchTab("document");
+  insertNodeAtCursor(img);
+  updateStats();
+  saveDocumentDraft(true);
+  showToast("График вставлен в документ");
+}
+
+function insertEmbedGraph() {
+  const raw = (document.getElementById("graph-embed-url").value || "").trim();
+  if (!raw) {
+    showToast("Вставь ссылку на Desmos или GeoGebra");
+    return;
+  }
+
+  let embedUrl = raw;
+  try {
+    const u = new URL(raw);
+    if (u.hostname.includes("desmos.com") && !u.searchParams.has("embed")) {
+      u.searchParams.set("embed", "");
+      embedUrl = u.toString();
+    } else if (u.hostname.includes("geogebra.org") && u.pathname.startsWith("/m/")) {
+      const id = u.pathname.split("/m/")[1]?.split("/")[0];
+      if (id) embedUrl = `https://www.geogebra.org/material/iframe/id/${id}`;
+    }
+  } catch {
+    showToast("Некорректный URL");
+    return;
+  }
+
+  const wrap = document.createElement("div");
+  wrap.className = "doc-embed-wrap";
+  wrap.contentEditable = "false";
+
+  const iframe = document.createElement("iframe");
+  iframe.src = embedUrl;
+  iframe.className = "doc-embed-frame";
+  iframe.loading = "lazy";
+  wrap.appendChild(iframe);
+
+  closeModal("graph-modal");
+  if (activeTabId !== "document") switchTab("document");
+  insertNodeAtCursor(wrap);
+  updateStats();
+  saveDocumentDraft(true);
+  showToast("Интерактивный график добавлен");
+}
+
+/* === Существующий функционал редактора === */
 
 function updateScriptModeUI() {
   const subBtn = document.getElementById("btn-mode-sub");
@@ -212,11 +492,6 @@ function selectSymbolCategory(idx) {
   renderSymbolPalette();
 }
 
-/*
- * Токенизатор LaTeX:
- * 1) Не трогает \begin{...}, \end{...}, \text{...}, \mathbb{...}, \mathrm{...} и т.п.
- * 2) Склеивает букву/греческую букву с нижним индексом (a_{11}, a_11, \alpha_{i}) в ОДИН токен переменной.
- */
 function tokenizeLatex(latex) {
   const tokens = [];
   const regex = /(\\(?:begin|end|text|textrm|mathrm|mathbf|mathbb|mathcal|operatorname)\{[^{}]*\})|(\\[a-zA-Z]+(?:_(?:\{[^{}]*\}|[a-zA-Z0-9]+))?)|([a-zA-Z](?:_(?:\{[^{}]*\}|[a-zA-Z0-9]+))?)|(\\\\|\\[^a-zA-Z])|([^\\a-zA-Z]+)/g;
@@ -267,7 +542,6 @@ function applySubstitutions(latex, map) {
   return out;
 }
 
-/* Извлечение формул LaTeX из ответа AI */
 function extractFormulasFromText(raw) {
   const text = String(raw || "");
   const found = [];
@@ -637,7 +911,6 @@ formulaLatexInputEl.addEventListener("input", () => {
   renderPresetsSidebar();
 });
 
-// Живое редактирование формулы прямо в конструкторе пресета
 formulaLivePreviewEl.addEventListener("input", () => {
   const preset = getActivePreset();
   if (!preset) return;
@@ -926,7 +1199,8 @@ document.addEventListener("click", (event) => {
   if (
     event.target.closest(".feed-formula-card") ||
     event.target.closest(".modal-card") ||
-    event.target.closest("#formula-mode-btn")
+    event.target.closest("#formula-mode-btn") ||
+    event.target.closest(".dev-toolbar")
   ) return;
   closeInlineEditor(activeInlineBlock);
 });
