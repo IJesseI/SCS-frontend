@@ -20,9 +20,26 @@
 
   <div class="tabs-bar" id="tabs-bar"></div>
 
-  <div class="editor-layout">
-    <!-- Вертикальная панель разработчика слева от AI -->
-    <aside class="dev-toolbar" aria-label="Панель инструментов">
+  <div class="editor-layout" id="editor-layout">
+    <!-- AI-ассистент (теперь крайний слева) -->
+    <aside class="ai-sidebar">
+      <div class="ai-header">
+        <span class="ai-title">AI-ассистент</span>
+        <span class="ai-badge">Gemini</span>
+      </div>
+      <div class="ai-messages" id="ai-messages">
+        <div class="ai-msg assistant">
+          Готов помочь с научным текстом, логикой и формулами LaTeX. Формулы в ответах сразу отображаются в привычном виде.
+        </div>
+      </div>
+      <form class="ai-input-wrap" onsubmit="sendAiMessage(event)">
+        <input type="text" id="ai-input" class="ai-input" placeholder="Спросить AI..." autocomplete="off" />
+        <button type="submit" class="flat-btn primary ai-send-btn" aria-label="Отправить">&rarr;</button>
+      </form>
+    </aside>
+
+    <!-- Вертикальная панель разработчика СПРАВА от AI -->
+    <aside class="dev-toolbar" aria-label="Панель разработчика">
       <button
         type="button"
         class="dev-tool-btn"
@@ -37,7 +54,7 @@
       <button
         type="button"
         class="dev-tool-btn"
-        title="Вставить математический символ"
+        title="Вставить математический символ или букву"
         onmousedown="event.preventDefault()"
         onclick="openSymbolsModal()"
       >
@@ -48,7 +65,7 @@
       <button
         type="button"
         class="dev-tool-btn"
-        title="Вставить картинку с компьютера"
+        title="Вставить картинку с компьютера (можно растягивать за угол)"
         onmousedown="event.preventDefault()"
         onclick="triggerImageInsert()"
       >
@@ -67,22 +84,37 @@
         <span class="dev-icon">ƒ(x)</span>
         <span class="dev-label">График</span>
       </button>
-    </aside>
 
-    <aside class="ai-sidebar">
-      <div class="ai-header">
-        <span class="ai-title">AI-ассистент</span>
-        <span class="ai-badge">Gemini</span>
-      </div>
-      <div class="ai-messages" id="ai-messages">
-        <div class="ai-msg assistant">
-          Готов помочь с научным текстом, логикой и формулами LaTeX. Формулы в ответах сразу отображаются в привычном виде.
-        </div>
-      </div>
-      <form class="ai-input-wrap" onsubmit="sendAiMessage(event)">
-        <input type="text" id="ai-input" class="ai-input" placeholder="Спросить AI..." autocomplete="off" />
-        <button type="submit" class="flat-btn primary ai-send-btn" aria-label="Отправить">&rarr;</button>
-      </form>
+      <button
+        type="button"
+        class="dev-tool-btn"
+        title="Вставить новый лист (разрыв страницы)"
+        onmousedown="event.preventDefault()"
+        onclick="insertNewSheet()"
+      >
+        <span class="dev-icon">⊞</span>
+        <span class="dev-label">Лист</span>
+      </button>
+
+      <button
+        type="button"
+        class="dev-tool-btn"
+        title="Настроить размеры рабочего места"
+        onclick="openWorkspaceModal()"
+      >
+        <span class="dev-icon">◫</span>
+        <span class="dev-label">Макет</span>
+      </button>
+
+      <button
+        type="button"
+        class="dev-tool-btn danger-tool"
+        title="Сбросить настройки рабочего места по умолчанию"
+        onclick="resetWorkspaceLayout()"
+      >
+        <span class="dev-icon">↺</span>
+        <span class="dev-label">Сброс</span>
+      </button>
     </aside>
 
     <main class="center-column">
@@ -179,6 +211,7 @@
       </section>
     </main>
 
+    <!-- Расширенная панель пресетов -->
     <aside class="presets-sidebar">
       <div class="presets-header">
         <button class="flat-btn primary full-width" onclick="openAddPresetModal()">+ Добавить пресет</button>
@@ -189,16 +222,48 @@
     </aside>
   </div>
 
-  <!-- Модальное окно символов (из панели слева) -->
+  <!-- Модальное окно символов -->
   <div class="modal-backdrop hidden" id="symbols-modal" onclick="closeModalOnBackdrop(event, 'symbols-modal')">
     <div class="modal-card modal-wide">
       <div class="modal-header">
-        <h2>Вставить символ</h2>
+        <h2>Вставить символ / букву</h2>
         <button class="icon-close" onclick="closeModal('symbols-modal')" aria-label="Закрыть">&times;</button>
       </div>
       <div class="symbol-palette">
         <div class="symbol-tabs" id="modal-symbol-tabs"></div>
         <div class="symbol-grid" id="modal-symbol-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно настройки рабочего места -->
+  <div class="modal-backdrop hidden" id="workspace-modal" onclick="closeModalOnBackdrop(event, 'workspace-modal')">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Настройка рабочего места</h2>
+        <button class="icon-close" onclick="closeModal('workspace-modal')" aria-label="Закрыть">&times;</button>
+      </div>
+      <div class="workspace-controls">
+        <label class="ws-field">
+          <span>Ширина панели AI: <strong id="ws-ai-val">400px</strong></span>
+          <input type="range" id="ws-ai-width" min="260" max="600" step="10" value="400" oninput="previewWorkspaceLayout()" />
+        </label>
+        <label class="ws-field">
+          <span>Ширина панели пресетов: <strong id="ws-presets-val">380px</strong></span>
+          <input type="range" id="ws-presets-width" min="260" max="600" step="10" value="380" oninput="previewWorkspaceLayout()" />
+        </label>
+        <label class="ws-field">
+          <span>Ширина листа документа: <strong id="ws-sheet-val">794px</strong></span>
+          <input type="range" id="ws-sheet-width" min="520" max="1200" step="10" value="794" oninput="previewWorkspaceLayout()" />
+        </label>
+        <label class="ws-field">
+          <span>Поля внутри листа: <strong id="ws-pad-val">56px</strong></span>
+          <input type="range" id="ws-sheet-pad" min="20" max="100" step="4" value="56" oninput="previewWorkspaceLayout()" />
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button class="flat-btn danger" onclick="resetWorkspaceLayout()">Сбросить</button>
+        <button class="flat-btn primary" onclick="closeModal('workspace-modal')">Готово</button>
       </div>
     </div>
   </div>
