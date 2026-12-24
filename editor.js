@@ -254,6 +254,103 @@ function applySubstitutions(latex, map) {
   return out;
 }
 
+/* Извлечение формул LaTeX из ответа AI */
+function extractFormulasFromText(raw) {
+  const text = String(raw || "");
+  const found = [];
+  const seen = new Set();
+
+  const add = (expr) => {
+    const clean = expr.trim();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      found.push(clean);
+    }
+  };
+
+  text.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => {
+    add(expr);
+    return "";
+  });
+  text.replace(/\$([^$\n]+?)\$/g, (_, expr) => {
+    add(expr);
+    return "";
+  });
+
+  return found;
+}
+
+function addFormulaToPreset(latex) {
+  let targetPreset = getActivePreset() || presets[0];
+
+  if (!targetPreset) {
+    const firstFormulaId = makeId();
+    targetPreset = {
+      id: makeId(),
+      name: "Пресет 1",
+      formulas: [{ id: firstFormulaId, latex }]
+    };
+    presets.push(targetPreset);
+    openTabIds.push(targetPreset.id);
+    activeFormulaId = firstFormulaId;
+  } else {
+    const emptySlot = targetPreset.formulas.find(f => !f.latex.trim());
+    if (emptySlot) {
+      emptySlot.latex = latex;
+      activeFormulaId = emptySlot.id;
+    } else {
+      const newFormula = { id: makeId(), latex };
+      targetPreset.formulas.push(newFormula);
+      activeFormulaId = newFormula.id;
+    }
+  }
+
+  persistPresets();
+  renderTabs();
+  renderPresetsSidebar();
+  if (activeTabId === targetPreset.id) renderActivePresetSheet();
+  showToast(`Формула добавлена в «${targetPreset.name || "Пресет"}»`);
+}
+
+function appendAiFormulaActions(msgEl, formulas) {
+  if (!formulas.length) return;
+
+  const box = document.createElement("div");
+  box.className = "ai-formula-actions";
+
+  const prompt = document.createElement("div");
+  prompt.className = "ai-formula-prompt";
+  prompt.textContent = formulas.length > 1
+    ? "Хотите добавить эти формулы в пресет или вставить на место курсора?"
+    : "Хотите добавить формулу в пресет или вставить на место курсора?";
+  box.appendChild(prompt);
+
+  const btns = document.createElement("div");
+  btns.className = "ai-formula-btns";
+
+  const insertBtn = document.createElement("button");
+  insertBtn.type = "button";
+  insertBtn.className = "ai-action-btn primary";
+  insertBtn.textContent = "Вставить на место курсора";
+  insertBtn.addEventListener("click", () => {
+    formulas.forEach(f => insertMathIntoDocument(f));
+    showToast(formulas.length > 1 ? "Формулы вставлены в документ" : "Формула вставлена в документ");
+  });
+
+  const presetBtn = document.createElement("button");
+  presetBtn.type = "button";
+  presetBtn.className = "ai-action-btn";
+  presetBtn.textContent = "Добавить в пресет";
+  presetBtn.addEventListener("click", () => {
+    formulas.forEach(f => addFormulaToPreset(f));
+  });
+
+  btns.appendChild(insertBtn);
+  btns.appendChild(presetBtn);
+  box.appendChild(btns);
+  msgEl.appendChild(box);
+}
+
 async function sendAiMessage(event) {
   event.preventDefault();
   const input = document.getElementById("ai-input");
@@ -298,6 +395,9 @@ async function sendAiMessage(event) {
     const replyText = data.reply || "Пустой ответ от модели.";
     reply.innerHTML = SCSLatex.renderRichText(replyText);
 
+    const formulas = extractFormulasFromText(replyText);
+    appendAiFormulaActions(reply, formulas);
+
     aiHistory.push({ role: "user", text });
     aiHistory.push({ role: "model", text: replyText });
     saveDocumentDraft(true);
@@ -326,6 +426,8 @@ function renderAiHistory() {
     } else {
       el.className = "ai-msg assistant";
       el.innerHTML = SCSLatex.renderRichText(item.text);
+      const formulas = extractFormulasFromText(item.text);
+      appendAiFormulaActions(el, formulas);
     }
     list.appendChild(el);
   }
