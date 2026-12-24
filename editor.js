@@ -80,6 +80,8 @@ let savedRange = null;
 let selectedFormulaForModal = null;
 let currentVarSubstitutions = {};
 let activeInlineBlock = null;
+let aiHistory = [];
+let formulaModeActive = false;
 
 const docTitleEl = document.getElementById("doc-title");
 const docTagEl = document.getElementById("doc-tag");
@@ -281,11 +283,20 @@ async function sendAiMessage(event) {
     const res = await fetch(`${API_URL}/ai/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: text, context: docContext || null })
+      body: JSON.stringify({
+        message: text,
+        context: docContext || null,
+        history: aiHistory
+      })
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || `Ошибка сервера (${res.status})`);
-    reply.innerHTML = SCSLatex.renderRichText(data.reply || "Пустой ответ от модели.");
+    const replyText = data.reply || "Пустой ответ от модели.";
+    reply.innerHTML = SCSLatex.renderRichText(replyText);
+
+    aiHistory.push({ role: "user", text });
+    aiHistory.push({ role: "model", text: replyText });
+    saveDocumentDraft(true);
   } catch (err) {
     reply.textContent = `Ошибка: ${err.message}`;
   } finally {
@@ -294,6 +305,27 @@ async function sendAiMessage(event) {
     input.focus();
     list.scrollTop = list.scrollHeight;
   }
+}
+
+function renderAiHistory() {
+  const list = document.getElementById("ai-messages");
+  list.innerHTML = `
+    <div class="ai-msg assistant">
+      Готов помочь с научным текстом, логикой и формулами LaTeX. Формулы в ответах сразу отображаются в привычном виде.
+    </div>
+  `;
+  for (const item of aiHistory) {
+    const el = document.createElement("div");
+    if (item.role === "user") {
+      el.className = "ai-msg user";
+      el.textContent = item.text;
+    } else {
+      el.className = "ai-msg assistant";
+      el.innerHTML = SCSLatex.renderRichText(item.text);
+    }
+    list.appendChild(el);
+  }
+  list.scrollTop = list.scrollHeight;
 }
 
 function renderTabs() {
@@ -590,11 +622,102 @@ docBodyEl.addEventListener("input", updateStats);
 
 docBodyEl.addEventListener("mousedown", (event) => {
   const mathEl = event.target.closest(".doc-math");
-  if (!mathEl || mathEl.classList.contains("editing")) return;
+  if (!mathEl || mathEl.classList.contains("editing") || mathEl.classList.contains("latex-mode")) return;
   event.preventDefault();
   event.stopPropagation();
   openInlineEditor(mathEl);
 });
+
+function updateFormulaModeBtn() {
+  const btn = document.getElementById("formula-mode-btn");
+  if (!btn) return;
+  btn.classList.toggle("active", formulaModeActive);
+  btn.textContent = formulaModeActive ? "Готово (выйти из формулы)" : "Режим формулы";
+}
+
+function toggleFormulaMode() {
+  if (activeTabId !== "document") switchTab("document");
+
+  // Если уже в режиме LaTeX — сохраняем и выходим
+  if (activeInlineBlock && activeInlineBlock.classList.contains("latex-mode")) {
+    closeInlineEditor(activeInlineBlock);
+    return;
+  }
+
+  // Если внутри визуального редактора формулы — переключаем его же в LaTeX-ввод
+  if (activeInlineBlock && docBodyEl.contains(activeInlineBlock)) {
+    const surface = activeInlineBlock.querySelector(".live-math-surface");
+    const currentLatex = (surface ? SCSLatex.domToLatex(surface) : activeInlineBlock.dataset.latex || "").trim();
+    openLatexModeEditor(activeInlineBlock, currentLatex);
+    return;
+  }
+
+  // Если курсор в обычном тексте — проверяем, не стоит ли он внутри/рядом с .doc-math
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount > 0) {
+    const node = sel.anchorNode;
+    const el = node && node.nodeType === 1 ? node : node?.parentElement;
+    const nearbyMath = el?.closest?.(".doc-math");
+    if (nearbyMath && docBodyEl.contains(nearbyMath)) {
+      openLatexModeEditor(nearbyMath, nearbyMath.dataset.latex || "");
+      return;
+    }
+  }
+
+  // Иначе создаём новый блок формулы в текущей позиции и сразу включаем режим LaTeX
+  saveSelection();
+  const span = document.createElement("span");
+  span.className = "doc-math";
+  span.contentEditable = "false";
+  span.dataset.latex = "";
+  const space = document.createTextNode(" ");
+
+  if (savedRange && docBodyEl.contains(savedRange.commonAncestorContainer)) {
+    sel.removeAllRanges();
+    sel.addRange(savedRange);
+    savedRange.deleteContents();
+    savedRange.insertNode(space);
+    savedRange.insertNode(span);
+  } else {
+    docBodyEl.appendChild(span);
+    docBodyEl.appendChild(space);
+  }
+
+  openLatexModeEditor(span, "");
+}
+
+function openLatexModeEditor(mathEl, currentLatex) {
+  activeInlineBlock = mathEl;
+  formulaModeActive = true;
+  updateFormulaModeBtn();
+
+  mathEl.classList.remove("editing");
+  mathEl.classList.add("latex-mode");
+  mathEl.innerHTML = `
+    <input type="text" class="inline-math-input" placeholder="Вводи LaTeX, например: \\frac{a}{b} + x^2" autocomplete="off" />
+    <div class="inline-math-preview">${renderLatexToHtml(currentLatex)}</div>
+    <div class="inline-math-hint">Режим LaTeX · Enter или кнопка сверху — сохранить</div>
+  `;
+
+  const input = mathEl.querySelector(".inline-math-input");
+  const preview = mathEl.querySelector(".inline-math-preview");
+  input.value = currentLatex;
+
+  input.addEventListener("input", () => {
+    mathEl.dataset.latex = input.value;
+    preview.innerHTML = renderLatexToHtml(input.value);
+  });
+
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === "Escape") {
+      e.preventDefault();
+      closeInlineEditor(mathEl);
+    }
+  });
+
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+}
 
 function openInlineEditor(mathEl) {
   if (activeInlineBlock && activeInlineBlock !== mathEl) closeInlineEditor(activeInlineBlock);
@@ -625,19 +748,26 @@ function openInlineEditor(mathEl) {
 
 function closeInlineEditor(mathEl) {
   if (!mathEl) return;
+  const latexInput = mathEl.querySelector(".inline-math-input");
   const surface = mathEl.querySelector(".live-math-surface");
-  const latex = (surface ? SCSLatex.domToLatex(surface) : mathEl.dataset.latex || "").trim();
+  const latex = (
+    latexInput ? latexInput.value :
+    surface ? SCSLatex.domToLatex(surface) :
+    mathEl.dataset.latex || ""
+  ).trim();
 
   if (!latex) {
     mathEl.remove();
   } else {
-    mathEl.classList.remove("editing");
+    mathEl.classList.remove("editing", "latex-mode");
     mathEl.dataset.latex = latex;
     mathEl.title = "Нажми, чтобы редактировать формулу вживую";
     mathEl.innerHTML = renderLatexToHtml(latex);
   }
 
   if (activeInlineBlock === mathEl) activeInlineBlock = null;
+  formulaModeActive = false;
+  updateFormulaModeBtn();
   updateStats();
   saveDocumentDraft(true);
 }
@@ -645,7 +775,11 @@ function closeInlineEditor(mathEl) {
 document.addEventListener("click", (event) => {
   if (!activeInlineBlock) return;
   if (activeInlineBlock.contains(event.target)) return;
-  if (event.target.closest(".feed-formula-card") || event.target.closest(".modal-card")) return;
+  if (
+    event.target.closest(".feed-formula-card") ||
+    event.target.closest(".modal-card") ||
+    event.target.closest("#formula-mode-btn")
+  ) return;
   closeInlineEditor(activeInlineBlock);
 });
 
@@ -653,6 +787,20 @@ function insertMathIntoDocument(latex) {
   if (activeTabId !== "document") switchTab("document");
 
   if (activeInlineBlock && docBodyEl.contains(activeInlineBlock)) {
+    const latexInput = activeInlineBlock.querySelector(".inline-math-input");
+    if (latexInput) {
+      const current = latexInput.value.trim();
+      const combined = current ? `${current} ${latex}` : latex;
+      latexInput.value = combined;
+      activeInlineBlock.dataset.latex = combined;
+      const preview = activeInlineBlock.querySelector(".inline-math-preview");
+      if (preview) preview.innerHTML = renderLatexToHtml(combined);
+      latexInput.focus();
+      saveDocumentDraft(true);
+      showToast("Формула добавлена внутрь блока");
+      return;
+    }
+
     const surface = activeInlineBlock.querySelector(".live-math-surface");
     if (surface) {
       const current = SCSLatex.domToLatex(surface).trim();
@@ -750,6 +898,7 @@ function saveDocumentDraft(silent = false) {
     title: docTitleEl.value,
     tag: docTagEl.value,
     html: docBodyEl.innerHTML,
+    aiHistory,
     updatedAt: new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
   };
   localStorage.setItem(STORAGE_DOC_KEY, JSON.stringify(draft));
@@ -764,9 +913,13 @@ function saveAll() {
 
 function clearDocument() {
   activeInlineBlock = null;
+  formulaModeActive = false;
+  updateFormulaModeBtn();
   docTitleEl.value = "";
   docTagEl.value = "";
   docBodyEl.innerHTML = "";
+  aiHistory = [];
+  renderAiHistory();
   localStorage.removeItem(STORAGE_DOC_KEY);
   document.getElementById("save-state").textContent = "Лист очищен";
   updateStats();
@@ -781,6 +934,7 @@ function loadState() {
       docTitleEl.value = draft.title || "";
       docTagEl.value = draft.tag || "";
       docBodyEl.innerHTML = draft.html || "";
+      aiHistory = Array.isArray(draft.aiHistory) ? draft.aiHistory : [];
       if (draft.updatedAt) {
         document.getElementById("save-state").textContent = `Загружен черновик от ${draft.updatedAt}`;
       }
@@ -793,6 +947,7 @@ function loadState() {
   } catch { presets = []; }
 
   loadDocFont();
+  renderAiHistory();
   updateStats();
   renderSymbolPalette();
   renderTabs();
