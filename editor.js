@@ -12,19 +12,74 @@ const GREEK_VARS = new Set([
   "\\Sigma", "\\Upsilon", "\\Phi", "\\Psi", "\\Omega"
 ]);
 
-// Состояние редактора
+// Категории символов как в Word
+const SYMBOL_CATEGORIES = [
+  {
+    name: "Кванторы",
+    items: [
+      ["∀", "\\forall "], ["∃", "\\exists "], ["∄", "\\nexists "], ["¬", "\\neg "],
+      ["∧", "\\land "], ["∨", "\\lor "], ["⊤", "\\top "], ["⊥", "\\bot "],
+      ["⊢", "\\vdash "], ["⊨", "\\vDash "], ["∴", "\\therefore "], ["∵", "\\because "]
+    ]
+  },
+  {
+    name: "Стрелки",
+    items: [
+      ["→", "\\to "], ["←", "\\leftarrow "], ["↔", "\\leftrightarrow "],
+      ["⇒", "\\Rightarrow "], ["⇐", "\\Leftarrow "], ["⇔", "\\Leftrightarrow "],
+      ["↦", "\\mapsto "], ["⟶", "\\longrightarrow "], ["⟵", "\\longleftarrow "],
+      ["↑", "\\uparrow "], ["↓", "\\downarrow "], ["↗", "\\nearrow "], ["↘", "\\searrow "]
+    ]
+  },
+  {
+    name: "Множества",
+    items: [
+      ["∈", "\\in "], ["∉", "\\notin "], ["⊂", "\\subset "], ["⊆", "\\subseteq "],
+      ["⊃", "\\supset "], ["⊇", "\\supseteq "], ["∪", "\\cup "], ["∩", "\\cap "],
+      ["∅", "\\emptyset "], ["∖", "\\setminus "], ["ℝ", "\\mathbb{R}"], ["ℕ", "\\mathbb{N}"],
+      ["ℤ", "\\mathbb{Z}"], ["ℚ", "\\mathbb{Q}"], ["ℂ", "\\mathbb{C}"]
+    ]
+  },
+  {
+    name: "Отношения",
+    items: [
+      ["=", "="], ["≠", "\\neq "], ["≈", "\\approx "], ["≡", "\\equiv "],
+      ["<", "<"], ["≤", "\\le "], [">", ">"], ["≥", "\\ge "],
+      ["≪", "\\ll "], ["≫", "\\gg "], ["∝", "\\propto "], ["∼", "\\sim "]
+    ]
+  },
+  {
+    name: "Операторы",
+    items: [
+      ["∑", "\\sum_{i=1}^{n}"], ["∏", "\\prod_{i=1}^{n}"], ["∫", "\\int_{a}^{b}"],
+      ["∮", "\\oint "], ["∂", "\\partial "], ["∇", "\\nabla "], ["√", "\\sqrt{x}"],
+      ["a/b", "\\frac{a}{b}"], ["∞", "\\infty "], ["±", "\\pm "], ["×", "\\times "],
+      ["·", "\\cdot "], ["÷", "\\div "], ["⊕", "\\oplus "], ["⊗", "\\otimes "]
+    ]
+  },
+  {
+    name: "Греческие",
+    items: [
+      ["α", "\\alpha "], ["β", "\\beta "], ["γ", "\\gamma "], ["δ", "\\delta "],
+      ["ε", "\\varepsilon "], ["θ", "\\theta "], ["λ", "\\lambda "], ["μ", "\\mu "],
+      ["π", "\\pi "], ["ρ", "\\rho "], ["σ", "\\sigma "], ["φ", "\\varphi "],
+      ["ψ", "\\psi "], ["ω", "\\omega "], ["Δ", "\\Delta "], ["Σ", "\\Sigma "],
+      ["Φ", "\\Phi "], ["Ω", "\\Omega "]
+    ]
+  }
+];
+
 let presets = [];
 let openTabIds = [];
 let activeTabId = "document";
 let activeFormulaId = null;
+let activeSymbolCat = 0;
 
-// Состояние вставки и встроенного редактирования формул
 let savedRange = null;
 let selectedFormulaForModal = null;
 let currentVarSubstitutions = {};
 let activeInlineBlock = null;
 
-// DOM-элементы
 const docTitleEl = document.getElementById("doc-title");
 const docTagEl = document.getElementById("doc-tag");
 const docBodyEl = document.getElementById("doc-body");
@@ -40,24 +95,13 @@ const presetsFeedEl = document.getElementById("presets-feed");
 const presetsChipsEl = document.getElementById("presets-chips");
 
 function applyTheme() {
-  const isLight = localStorage.getItem("scs-theme") === "light";
-  document.body.classList.toggle("light", isLight);
+  document.body.classList.toggle("light", localStorage.getItem("scs-theme") === "light");
 }
 
 function renderLatexToHtml(latex) {
   const trimmed = (latex || "").trim();
-  if (!trimmed) return '<span style="color: var(--text-muted); font-size: 14px;">Пустая формула</span>';
-  if (typeof katex === "undefined") {
-    return escapeHtml(trimmed);
-  }
-  try {
-    return katex.renderToString(trimmed, {
-      throwOnError: false,
-      displayMode: false
-    });
-  } catch {
-    return escapeHtml(trimmed);
-  }
+  if (!trimmed) return '<span style="color: var(--text-muted); font-size: 13px;">Пустая формула</span>';
+  return SCSLatex.renderToString(trimmed, false);
 }
 
 function escapeHtml(str) {
@@ -68,24 +112,41 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
+// --- Палитра символов ---
+function renderSymbolPalette() {
+  const tabsEl = document.getElementById("symbol-tabs");
+  const gridEl = document.getElementById("symbol-grid");
+  if (!tabsEl || !gridEl) return;
+
+  tabsEl.innerHTML = SYMBOL_CATEGORIES
+    .map((cat, idx) => `<button type="button" class="symbol-tab ${idx === activeSymbolCat ? "active" : ""}" onclick="selectSymbolCategory(${idx})">${cat.name}</button>`)
+    .join("");
+
+  const items = SYMBOL_CATEGORIES[activeSymbolCat].items;
+  gridEl.innerHTML = items
+    .map(([label, code]) => `<button type="button" class="symbol-btn" data-code="${escapeHtml(code)}" title="${escapeHtml(code)}">${escapeHtml(label)}</button>`)
+    .join("");
+
+  gridEl.querySelectorAll(".symbol-btn").forEach(btn => {
+    btn.addEventListener("click", () => insertSnippet(btn.dataset.code));
+  });
+}
+
+function selectSymbolCategory(idx) {
+  activeSymbolCat = idx;
+  renderSymbolPalette();
+}
+
 // --- Разбор LaTeX на переменные ---
 function tokenizeLatex(latex) {
   const tokens = [];
   const regex = /(\\(?:text|mathrm|mathbf|mathbb|mathcal|operatorname)\{[^{}]*\})|(\\[a-zA-Z]+)|([a-zA-Z])|([^\\a-zA-Z]+)/g;
   let match;
   while ((match = regex.exec(latex)) !== null) {
-    if (match[1]) {
-      tokens.push({ type: "raw", value: match[1] });
-    } else if (match[2]) {
-      tokens.push({
-        type: GREEK_VARS.has(match[2]) ? "var" : "raw",
-        value: match[2]
-      });
-    } else if (match[3]) {
-      tokens.push({ type: "var", value: match[3] });
-    } else {
-      tokens.push({ type: "raw", value: match[4] });
-    }
+    if (match[1]) tokens.push({ type: "raw", value: match[1] });
+    else if (match[2]) tokens.push({ type: GREEK_VARS.has(match[2]) ? "var" : "raw", value: match[2] });
+    else if (match[3]) tokens.push({ type: "var", value: match[3] });
+    else tokens.push({ type: "raw", value: match[4] });
   }
   return tokens;
 }
@@ -111,9 +172,7 @@ function applySubstitutions(latex, map) {
       const rep = map[tok.value].trim();
       out += rep;
       const next = tokens[i + 1];
-      if (/\\[a-zA-Z]+$/.test(rep) && next && /^[a-zA-Z]/.test(next.value)) {
-        out += " ";
-      }
+      if (/\\[a-zA-Z]+$/.test(rep) && next && /^[a-zA-Z]/.test(next.value)) out += " ";
     } else {
       out += tok.value;
     }
@@ -121,8 +180,8 @@ function applySubstitutions(latex, map) {
   return out;
 }
 
-// --- Левый чат AI-ассистента (подключён к Gemini через FastAPI) ---
-async function sendAiStub(event) {
+// --- Левый чат AI (с локальным рендером формул в ответах) ---
+async function sendAiMessage(event) {
   event.preventDefault();
   const input = document.getElementById("ai-input");
   const sendBtn = event.target.querySelector(".ai-send-btn");
@@ -155,17 +214,11 @@ async function sendAiStub(event) {
     const res = await fetch(`${API_URL}/ai/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        message: text,
-        context: docContext || null
-      })
+      body: JSON.stringify({ message: text, context: docContext || null })
     });
-
     const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.detail || `Ошибка сервера (${res.status})`);
-    }
-    reply.textContent = data.reply || "Пустой ответ от модели.";
+    if (!res.ok) throw new Error(data.detail || `Ошибка сервера (${res.status})`);
+    reply.innerHTML = SCSLatex.renderRichText(data.reply || "Пустой ответ от модели.");
   } catch (err) {
     reply.textContent = `Ошибка: ${err.message}`;
   } finally {
@@ -176,14 +229,9 @@ async function sendAiStub(event) {
   }
 }
 
-// --- Работа с вкладками-листами ---
+// --- Вкладки ---
 function renderTabs() {
-  const docTabHtml = `
-    <button class="sheet-tab ${activeTabId === "document" ? "active" : ""}" onclick="switchTab('document')">
-      <span>Документ</span>
-    </button>
-  `;
-
+  const docTabHtml = `<button class="sheet-tab ${activeTabId === "document" ? "active" : ""}" onclick="switchTab('document')"><span>Документ</span></button>`;
   const presetTabsHtml = openTabIds
     .map(id => presets.find(p => p.id === id))
     .filter(Boolean)
@@ -194,7 +242,6 @@ function renderTabs() {
       </div>
     `)
     .join("");
-
   tabsBarEl.innerHTML = docTabHtml + presetTabsHtml;
 }
 
@@ -206,19 +253,11 @@ function switchTab(tabId) {
     presetViewEl.classList.add("hidden");
   } else {
     const preset = presets.find(p => p.id === tabId);
-    if (!preset) {
-      switchTab("document");
-      return;
-    }
-    if (!openTabIds.includes(tabId)) {
-      openTabIds.push(tabId);
-    }
+    if (!preset) { switchTab("document"); return; }
+    if (!openTabIds.includes(tabId)) openTabIds.push(tabId);
     documentViewEl.classList.add("hidden");
     presetViewEl.classList.remove("hidden");
-
-    if (!preset.formulas.length) {
-      preset.formulas.push({ id: makeId(), latex: "" });
-    }
+    if (!preset.formulas.length) preset.formulas.push({ id: makeId(), latex: "" });
     if (!preset.formulas.some(f => f.id === activeFormulaId)) {
       activeFormulaId = preset.formulas[preset.formulas.length - 1].id;
     }
@@ -236,7 +275,7 @@ function closePresetTab(event, presetId) {
   switchTab(activeTabId);
 }
 
-// --- Создание и редактирование пресетов ---
+// --- Пресеты ---
 function makeId() {
   return "id_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
 }
@@ -254,15 +293,10 @@ function createNewPreset() {
   closeModal("add-preset-modal");
   const index = presets.length + 1;
   const firstFormulaId = makeId();
-  const newPreset = {
-    id: makeId(),
-    name: `Пресет ${index}`,
-    formulas: [{ id: firstFormulaId, latex: "" }]
-  };
+  const newPreset = { id: makeId(), name: `Пресет ${index}`, formulas: [{ id: firstFormulaId, latex: "" }] };
   presets.push(newPreset);
   openTabIds.push(newPreset.id);
   activeFormulaId = firstFormulaId;
-
   persistPresets();
   switchTab(newPreset.id);
   renderPresetsSidebar();
@@ -277,17 +311,13 @@ function getActivePreset() {
 function renderActivePresetSheet() {
   const preset = getActivePreset();
   if (!preset) return;
-
   presetNameInputEl.value = preset.name;
-
   const activeIdx = preset.formulas.findIndex(f => f.id === activeFormulaId);
   const activeFormula = activeIdx >= 0 ? preset.formulas[activeIdx] : preset.formulas[0];
   activeFormulaId = activeFormula.id;
-
   activeFormulaLabelEl.textContent = `Формула #${activeIdx >= 0 ? activeIdx + 1 : 1} (LaTeX)`;
   formulaLatexInputEl.value = activeFormula.latex;
   formulaLivePreviewEl.innerHTML = renderLatexToHtml(activeFormula.latex);
-
   renderActivePresetSheetListOnly(preset);
 }
 
@@ -314,11 +344,9 @@ function selectPresetFormula(formulaId) {
 function startNewFormula() {
   const preset = getActivePreset();
   if (!preset) return;
-
   const newFormula = { id: makeId(), latex: "" };
   preset.formulas.push(newFormula);
   activeFormulaId = newFormula.id;
-
   persistPresets();
   renderActivePresetSheet();
   renderPresetsSidebar();
@@ -329,30 +357,32 @@ function deletePresetFormula(event, formulaId) {
   event.stopPropagation();
   const preset = getActivePreset();
   if (!preset) return;
-
   preset.formulas = preset.formulas.filter(f => f.id !== formulaId);
-  if (!preset.formulas.length) {
-    preset.formulas.push({ id: makeId(), latex: "" });
-  }
-  if (activeFormulaId === formulaId) {
-    activeFormulaId = preset.formulas[preset.formulas.length - 1].id;
-  }
-
+  if (!preset.formulas.length) preset.formulas.push({ id: makeId(), latex: "" });
+  if (activeFormulaId === formulaId) activeFormulaId = preset.formulas[preset.formulas.length - 1].id;
   persistPresets();
   renderActivePresetSheet();
   renderPresetsSidebar();
 }
 
-function deleteActivePreset() {
-  const preset = getActivePreset();
-  if (!preset) return;
-
-  presets = presets.filter(p => p.id !== preset.id);
-  openTabIds = openTabIds.filter(id => id !== preset.id);
+function deletePresetById(presetId) {
+  const target = presets.find(p => p.id === presetId);
+  if (!target) return;
+  presets = presets.filter(p => p.id !== presetId);
+  openTabIds = openTabIds.filter(id => id !== presetId);
   persistPresets();
   renderPresetsSidebar();
-  switchTab("document");
-  showToast(`Пресет «${preset.name}» удалён`);
+  if (activeTabId === presetId) {
+    switchTab(openTabIds.length ? openTabIds[openTabIds.length - 1] : "document");
+  } else {
+    renderTabs();
+  }
+  showToast(`Пресет «${target.name}» удалён`);
+}
+
+function deleteActivePreset() {
+  const preset = getActivePreset();
+  if (preset) deletePresetById(preset.id);
 }
 
 function insertSnippet(snippet) {
@@ -378,7 +408,6 @@ formulaLatexInputEl.addEventListener("input", () => {
   if (!preset) return;
   const formula = preset.formulas.find(f => f.id === activeFormulaId);
   if (!formula) return;
-
   formula.latex = formulaLatexInputEl.value;
   formulaLivePreviewEl.innerHTML = renderLatexToHtml(formula.latex);
   persistPresets();
@@ -386,13 +415,13 @@ formulaLatexInputEl.addEventListener("input", () => {
   renderPresetsSidebar();
 });
 
-// --- Правая панель: суммирование всех пресетов ---
 function renderPresetsSidebar() {
   presetsChipsEl.innerHTML = presets
     .map(p => `
-      <button class="preset-chip" onclick="switchTab('${p.id}')" title="Открыть лист пресета">
-        ${escapeHtml(p.name || "Пресет")}
-      </button>
+      <div class="preset-chip-wrap">
+        <button class="preset-chip" onclick="switchTab('${p.id}')" title="Открыть лист пресета">${escapeHtml(p.name || "Пресет")}</button>
+        <button class="preset-chip-del" onclick="deletePresetById('${p.id}')" title="Удалить пресет">&times;</button>
+      </div>
     `)
     .join("");
 
@@ -400,20 +429,13 @@ function renderPresetsSidebar() {
   for (const preset of presets) {
     for (const formula of preset.formulas) {
       if (formula.latex.trim()) {
-        combined.push({
-          presetName: preset.name || "Пресет",
-          latex: formula.latex.trim()
-        });
+        combined.push({ presetName: preset.name || "Пресет", latex: formula.latex.trim() });
       }
     }
   }
 
   if (!combined.length) {
-    presetsFeedEl.innerHTML = `
-      <div class="empty-state">
-        Пока нет формул. Нажми «Добавить пресет», создай свой набор и введи формулы на LaTeX.
-      </div>
-    `;
+    presetsFeedEl.innerHTML = `<div class="empty-state">Пока нет формул. Нажми «+ Добавить пресет», создай набор и введи формулы.</div>`;
     return;
   }
 
@@ -429,7 +451,7 @@ function renderPresetsSidebar() {
   presetsFeedEl.dataset.combined = JSON.stringify(combined);
 }
 
-// --- Модальное окно замены букв/переменных ---
+// --- Замена переменных ---
 function openVarsModal(index) {
   saveSelection();
   const combined = JSON.parse(presetsFeedEl.dataset.combined || "[]");
@@ -451,13 +473,7 @@ function openVarsModal(index) {
         <div class="var-row">
           <div class="var-badge">${renderLatexToHtml(v)}</div>
           <span class="var-arrow">&rarr;</span>
-          <input
-            type="text"
-            class="var-input"
-            data-var-index="${i}"
-            placeholder="Оставить ${escapeHtml(v)} или введи замену"
-            autocomplete="off"
-          />
+          <input type="text" class="var-input" data-var-index="${i}" placeholder="Оставить ${escapeHtml(v)} или введи замену" autocomplete="off" />
         </div>
       `)
       .join("");
@@ -488,7 +504,7 @@ function insertFormulaWithSubstitutions() {
   insertMathIntoDocument(finalLatex);
 }
 
-// --- Встроенное визуальное редактирование формул (MathLive) ---
+// --- Встроенное редактирование формулы прямо в документе ---
 function saveSelection() {
   const sel = window.getSelection();
   if (sel && sel.rangeCount > 0) {
@@ -505,59 +521,57 @@ docBodyEl.addEventListener("input", updateStats);
 
 docBodyEl.addEventListener("click", (event) => {
   const mathEl = event.target.closest(".doc-math");
-  if (!mathEl) return;
-  if (mathEl.classList.contains("editing")) return;
+  if (!mathEl || mathEl.classList.contains("editing")) return;
   event.stopPropagation();
   openInlineEditor(mathEl);
 });
 
 function openInlineEditor(mathEl) {
-  if (activeInlineBlock && activeInlineBlock !== mathEl) {
-    closeInlineEditor(activeInlineBlock);
-  }
+  if (activeInlineBlock && activeInlineBlock !== mathEl) closeInlineEditor(activeInlineBlock);
   activeInlineBlock = mathEl;
   const currentLatex = mathEl.dataset.latex || "";
 
   mathEl.classList.add("editing");
   mathEl.innerHTML = `
-    <math-field class="inline-math-field"></math-field>
-    <div class="inline-math-hint">Редактируй символы прямо в формуле · Enter — сохранить</div>
+    <input type="text" class="inline-math-input" value="${escapeHtml(currentLatex)}" autocomplete="off" />
+    <div class="inline-math-preview">${renderLatexToHtml(currentLatex)}</div>
+    <div class="inline-math-hint">Редактируй или допиши формулу · Enter — сохранить</div>
   `;
 
-  const mf = mathEl.querySelector("math-field");
-  mf.value = currentLatex;
+  const input = mathEl.querySelector(".inline-math-input");
+  const preview = mathEl.querySelector(".inline-math-preview");
 
-  mf.addEventListener("input", () => {
-    mathEl.dataset.latex = mf.value;
+  input.addEventListener("input", () => {
+    mathEl.dataset.latex = input.value;
+    preview.innerHTML = renderLatexToHtml(input.value);
   });
 
-  mf.addEventListener("keydown", (e) => {
+  input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === "Escape") {
       e.preventDefault();
       closeInlineEditor(mathEl);
     }
   });
 
-  setTimeout(() => mf.focus(), 0);
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
 }
 
 function closeInlineEditor(mathEl) {
   if (!mathEl) return;
-  const mf = mathEl.querySelector("math-field");
-  const latex = (mf ? mf.value : mathEl.dataset.latex || "").trim();
+  const input = mathEl.querySelector(".inline-math-input");
+  const latex = (input ? input.value : mathEl.dataset.latex || "").trim();
 
   if (!latex) {
     mathEl.remove();
   } else {
     mathEl.classList.remove("editing");
     mathEl.dataset.latex = latex;
-    mathEl.title = "Нажми, чтобы редактировать формулу визуально";
+    mathEl.title = "Нажми, чтобы редактировать или дописать формулу";
     mathEl.innerHTML = renderLatexToHtml(latex);
   }
 
-  if (activeInlineBlock === mathEl) {
-    activeInlineBlock = null;
-  }
+  if (activeInlineBlock === mathEl) activeInlineBlock = null;
   updateStats();
   saveDocumentDraft(true);
 }
@@ -570,16 +584,18 @@ document.addEventListener("click", (event) => {
 });
 
 function insertMathIntoDocument(latex) {
-  if (activeTabId !== "document") {
-    switchTab("document");
-  }
+  if (activeTabId !== "document") switchTab("document");
 
   if (activeInlineBlock && docBodyEl.contains(activeInlineBlock)) {
-    const mf = activeInlineBlock.querySelector("math-field");
-    if (mf) {
-      mf.executeCommand(["insert", `\\ ${latex}`]);
-      activeInlineBlock.dataset.latex = mf.value;
-      mf.focus();
+    const input = activeInlineBlock.querySelector(".inline-math-input");
+    const preview = activeInlineBlock.querySelector(".inline-math-preview");
+    if (input) {
+      const sep = input.value.trim() ? " " : "";
+      input.value = `${input.value}${sep}${latex}`;
+      activeInlineBlock.dataset.latex = input.value;
+      if (preview) preview.innerHTML = renderLatexToHtml(input.value);
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
       saveDocumentDraft(true);
       showToast("Формула добавлена внутрь блока");
       return;
@@ -592,7 +608,7 @@ function insertMathIntoDocument(latex) {
   span.className = "doc-math";
   span.contentEditable = "false";
   span.dataset.latex = latex;
-  span.title = "Нажми, чтобы редактировать формулу визуально";
+  span.title = "Нажми, чтобы редактировать или дописать формулу";
   span.innerHTML = renderLatexToHtml(latex);
 
   const space = document.createTextNode(" ");
@@ -653,16 +669,13 @@ function closeModal(id) {
 }
 
 function closeModalOnBackdrop(event, id) {
-  if (event.target.id === id) {
-    closeModal(id);
-  }
+  if (event.target.id === id) closeModal(id);
 }
 
 function updateStats() {
   const text = docBodyEl.innerText || "";
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-  document.getElementById("word-count").textContent =
-    `Слов: ${words} · Символов: ${text.length}`;
+  document.getElementById("word-count").textContent = `Слов: ${words} · Символов: ${text.length}`;
 }
 
 function persistPresets() {
@@ -710,20 +723,15 @@ function loadState() {
         document.getElementById("save-state").textContent = `Загружен черновик от ${draft.updatedAt}`;
       }
     }
-  } catch {
-    // Игнорируем повреждённые данные
-  }
+  } catch {}
 
   try {
     const rawPresets = localStorage.getItem(STORAGE_PRESETS_KEY);
-    if (rawPresets) {
-      presets = JSON.parse(rawPresets) || [];
-    }
-  } catch {
-    presets = [];
-  }
+    if (rawPresets) presets = JSON.parse(rawPresets) || [];
+  } catch { presets = []; }
 
   updateStats();
+  renderSymbolPalette();
   renderTabs();
   renderPresetsSidebar();
 }
