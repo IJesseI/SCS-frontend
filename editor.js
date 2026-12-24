@@ -170,10 +170,14 @@ formulaLatexInputEl.addEventListener("keydown", (e) => {
   }
 });
 
-function renderLatexToHtml(latex) {
+function renderLatexToHtml(latex, editable = false) {
   const trimmed = (latex || "").trim();
-  if (!trimmed) return '<span style="color: var(--text-muted); font-size: 13px;">Пустая формула</span>';
-  return SCSLatex.renderToString(trimmed, false, false);
+  if (!trimmed) {
+    return editable
+      ? ""
+      : '<span style="color: var(--text-muted); font-size: 13px;">Пустая формула</span>';
+  }
+  return SCSLatex.renderToString(trimmed, false, editable);
 }
 
 function escapeHtml(str) {
@@ -416,7 +420,7 @@ function renderActivePresetSheet() {
   activeFormulaId = activeFormula.id;
   activeFormulaLabelEl.textContent = `Формула #${activeIdx >= 0 ? activeIdx + 1 : 1} (LaTeX)`;
   formulaLatexInputEl.value = activeFormula.latex;
-  formulaLivePreviewEl.innerHTML = renderLatexToHtml(activeFormula.latex);
+  formulaLivePreviewEl.innerHTML = renderLatexToHtml(activeFormula.latex, true);
   renderActivePresetSheetListOnly(preset);
 }
 
@@ -512,7 +516,21 @@ formulaLatexInputEl.addEventListener("input", () => {
   const formula = preset.formulas.find(f => f.id === activeFormulaId);
   if (!formula) return;
   formula.latex = formulaLatexInputEl.value;
-  formulaLivePreviewEl.innerHTML = renderLatexToHtml(formula.latex);
+  formulaLivePreviewEl.innerHTML = renderLatexToHtml(formula.latex, true);
+  persistPresets();
+  renderActivePresetSheetListOnly(preset);
+  renderPresetsSidebar();
+});
+
+// Живое редактирование формулы прямо в конструкторе пресета
+formulaLivePreviewEl.addEventListener("input", () => {
+  const preset = getActivePreset();
+  if (!preset) return;
+  const formula = preset.formulas.find(f => f.id === activeFormulaId);
+  if (!formula) return;
+  const updatedLatex = SCSLatex.domToLatex(formulaLivePreviewEl).trim();
+  formula.latex = updatedLatex;
+  formulaLatexInputEl.value = updatedLatex;
   persistPresets();
   renderActivePresetSheetListOnly(preset);
   renderPresetsSidebar();
