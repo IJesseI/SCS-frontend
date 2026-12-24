@@ -93,6 +93,22 @@
     return { content: str[i], next: i + 1 };
   }
 
+  function readScriptArg(str, i) {
+    i = skipSpaces(str, i);
+    if (i >= str.length) return { content: "", next: i };
+    if (str[i] === "{") {
+      return readGroup(str, i);
+    }
+    if (str[i] === "\\") {
+      return readGroup(str, i);
+    }
+    const m = str.slice(i).match(/^[a-zA-Z0-9]+/);
+    if (m) {
+      return { content: m[0], next: i + m[0].length };
+    }
+    return { content: str[i], next: i + 1 };
+  }
+
   function readOptionalBracket(str, i) {
     i = skipSpaces(str, i);
     if (str[i] !== "[") return null;
@@ -136,7 +152,6 @@
         continue;
       }
 
-      // Окружения \begin{...}...\end{...}
       if (ch === "\\" && src.startsWith("\\begin{", i)) {
         const endName = src.indexOf("}", i + 7);
         if (endName !== -1) {
@@ -156,7 +171,6 @@
         }
       }
 
-      // Обычная команда \cmd
       if (ch === "\\") {
         const m = src.slice(i + 1).match(/^[a-zA-Z]+|./);
         const cmd = m ? m[0] : "";
@@ -231,7 +245,6 @@
         continue;
       }
 
-      // Группа { ... }
       let base = "";
       if (ch === "{") {
         const g = readGroup(src, i);
@@ -249,7 +262,6 @@
         i++;
       }
 
-      // Проверяем последующие индексы _ и степени ^
       const scripts = readScripts(src, i);
       i = scripts.next;
       if (scripts.sub !== null || scripts.sup !== null) {
@@ -274,11 +286,11 @@
     while (true) {
       const p = skipSpaces(src, i);
       if (src[p] === "_" && sub === null) {
-        const g = readGroup(src, p + 1);
+        const g = readScriptArg(src, p + 1);
         sub = g.content;
         i = g.next;
       } else if (src[p] === "^" && sup === null) {
-        const g = readGroup(src, p + 1);
+        const g = readScriptArg(src, p + 1);
         sup = g.content;
         i = g.next;
       } else {
@@ -306,7 +318,6 @@
     return `<span class="${cls}">${inner}</span>`;
   }
 
-  // Рендер текста с формулами $$...$$ и $...$ (для ответов AI)
   function renderRichText(raw) {
     let text = String(raw || "");
     const blocks = [];
