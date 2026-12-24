@@ -2,13 +2,11 @@ const API_URL = "http://aeagbohztksdqiqzuzrpsp3a.147.45.75.150.sslip.io";
 const STORAGE_DOC_KEY = "scs-editor-doc-v2";
 const STORAGE_PRESETS_KEY = "scs-editor-presets-v1";
 const STORAGE_FONT_KEY = "scs-editor-font-v1";
-const STORAGE_LAYOUT_KEY = "scs-editor-layout-v1";
+const STORAGE_LAYOUT_KEY = "scs-editor-layout-v2";
 
 const DEFAULT_LAYOUT = {
   aiWidth: 400,
-  presetsWidth: 380,
-  sheetWidth: 794,
-  sheetPad: 56
+  presetsWidth: 380
 };
 
 const GREEK_VARS = new Set([
@@ -102,17 +100,21 @@ const SYMBOL_CATEGORIES = [
       ["ℛ", "\\mathcal{R}"], ["𝒮", "\\mathcal{S}"], ["𝒯", "\\mathcal{T}"], ["𝒰", "\\mathcal{U}"],
       ["𝒱", "\\mathcal{V}"], ["𝒲", "\\mathcal{W}"], ["𝒳", "\\mathcal{X}"], ["𝒴", "\\mathcal{Y}"], ["𝒵", "\\mathcal{Z}"],
       ["𝔤", "\\mathfrak{g}"], ["𝔥", "\\mathfrak{h}"], ["𝔭", "\\mathfrak{p}"], ["𝔮", "\\mathfrak{q}"],
-      ["ℓ", "\\ell "], ["ℏ", "\\hbar "], ["℘", "\\wp "], ["ℜ", "\\Re "], ["ℑ", "\\Im "]
+      ["ℓ", "\\ell "], ["ℏ", "\\hbar "], ["℘", "\\wp "], ["Re", "\\Re "], ["Im", "\\Im "]
     ]
   },
   {
-    name: "Скобки / Топология",
+    name: "Скобки / Системы",
     items: [
-      ["⟨", "\\langle "], ["⟩", "\\rangle "], ["⌊", "\\lfloor "], ["⌋", "\\rfloor "],
-      ["⌈", "\\lceil "], ["⌉", "\\rceil "], ["‖", "\\| "], ["⟦", "[["], ["⟧", "]]"],
+      ["{⋮", "\\begin{cases} a_1 x + b_1 y = c_1 \\\\ a_2 x + b_2 y = c_2 \\end{cases}"],
+      ["(∶)", "\\begin{pmatrix} a_{11} & a_{12} \\\\ a_{21} & a_{22} \\end{pmatrix}"],
+      ["[∶]", "\\begin{bmatrix} a_{11} & a_{12} \\\\ a_{21} & a_{22} \\end{bmatrix}"],
+      ["( )", "\\left( x \\right)"], ["[ ]", "\\left[ x \\right]"], ["{ }", "\\left\\{ x \\right\\}"],
+      ["| |", "\\left| x \\right|"], ["‖ ‖", "\\left\\| x \\right\\|"],
+      ["⟨ ⟩", "\\left\\langle x, y \\right\\rangle"], ["⌊ ⌋", "\\left\\lfloor x \\right\\rfloor"],
+      ["⌈ ⌉", "\\left\\lceil x \\right\\rceil"], ["→x", "\\vec{x}"],
       ["…", "\\ldots "], ["⋯", "\\cdots "], ["⋮", "\\vdots "], ["⋱", "\\ddots "],
-      ["′", "\\prime "], ["°", "\\degree "], ["∠", "\\angle "], ["△", "\\triangle "],
-      ["∩", "\\cap "], ["∪", "\\cup "], ["∂", "\\partial "], ["∅", "\\emptyset "]
+      ["′", "\\prime "], ["°", "\\degree "], ["∠", "\\angle "], ["△", "\\triangle "]
     ]
   }
 ];
@@ -129,12 +131,19 @@ let savedRange = null;
 let selectedFormulaForModal = null;
 let currentVarSubstitutions = {};
 let activeInlineBlock = null;
+let activeCaseRow = null;
+let presetActiveCaseRow = null;
 let aiHistory = [];
 let formulaModeActive = false;
+let layoutEditMode = false;
+let currentLayout = { ...DEFAULT_LAYOUT };
+let currentDocFont = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+let activePageEl = null;
 
 const docTitleEl = document.getElementById("doc-title");
 const docTagEl = document.getElementById("doc-tag");
-const docBodyEl = document.getElementById("doc-body");
+const pagesViewportEl = document.getElementById("pages-viewport");
+const pagesStackEl = document.getElementById("pages-stack");
 const tabsBarEl = document.getElementById("tabs-bar");
 const documentViewEl = document.getElementById("document-view");
 const presetViewEl = document.getElementById("preset-view");
@@ -150,8 +159,125 @@ function applyTheme() {
   document.body.classList.toggle("light", localStorage.getItem("scs-theme") === "light");
 }
 
+/* === Управление страницами (как в Word) === */
+
+function getPages() {
+  return Array.from(pagesStackEl.querySelectorAll(".word-sheet"));
+}
+
+function getActivePage() {
+  if (activePageEl && pagesStackEl.contains(activePageEl)) return activePageEl;
+  const pages = getPages();
+  return pages[0] || createPageElement("");
+}
+
+function getAllPagesText() {
+  return getPages().map(p => p.innerText || "").join("\n\n");
+}
+
+function createPageElement(initialHtml = "") {
+  const frame = document.createElement("div");
+  frame.className = "page-frame";
+
+  const caption = document.createElement("div");
+  caption.className = "page-caption";
+  caption.innerHTML = `<span class="page-num-label">Лист 1</span><button type="button" class="page-del-btn" title="Удалить этот лист">Удалить лист</button>`;
+
+  const sheet = document.createElement("div");
+  sheet.className = "word-sheet";
+  sheet.contentEditable = "true";
+  sheet.style.fontFamily = currentDocFont;
+  sheet.dataset.placeholder = "Начни писать научный текст здесь... Нажми на любую формулу, чтобы редактировать её вживую.";
+  sheet.innerHTML = initialHtml;
+
+  caption.querySelector(".page-del-btn").addEventListener("click", () => {
+    if (getPages().length <= 1) {
+      showToast("Нельзя удалить последний лист");
+      return;
+    }
+    if (activeInlineBlock && sheet.contains(activeInlineBlock)) {
+      activeInlineBlock = null;
+      formulaModeActive = false;
+      updateFormulaModeBtn();
+    }
+    frame.remove();
+    refreshPageNumbers();
+    activePageEl = getPages()[0] || null;
+    updateStats();
+    saveDocumentDraft(true);
+    showToast("Лист удалён");
+  });
+
+  sheet.addEventListener("focus", () => { activePageEl = sheet; });
+  sheet.addEventListener("keyup", () => { activePageEl = sheet; saveSelection(); });
+  sheet.addEventListener("mouseup", () => { activePageEl = sheet; saveSelection(); });
+  sheet.addEventListener("input", () => {
+    activePageEl = sheet;
+    normalizePageMedia(sheet);
+    updateStats();
+  });
+
+  // Перехват вставки картинок (Ctrl+V) — сразу в растягиваемый блок, не выходящий за поля
+  sheet.addEventListener("paste", (event) => {
+    const items = event.clipboardData?.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.type && item.type.startsWith("image/")) {
+        event.preventDefault();
+        const file = item.getAsFile();
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          activePageEl = sheet;
+          saveSelection();
+          const wrap = buildResizableImage(reader.result, "Вставленное изображение");
+          insertNodeAtCursor(wrap);
+          updateStats();
+          saveDocumentDraft(true);
+          showToast("Картинка вставлена (тяните за правый нижний угол для масштаба)");
+        };
+        reader.readAsDataURL(file);
+        return;
+      }
+    }
+    setTimeout(() => {
+      normalizePageMedia(sheet);
+      updateStats();
+    }, 30);
+  });
+
+  frame.appendChild(caption);
+  frame.appendChild(sheet);
+  pagesStackEl.appendChild(frame);
+  normalizePageMedia(sheet);
+  refreshPageNumbers();
+  return sheet;
+}
+
+function refreshPageNumbers() {
+  const frames = Array.from(pagesStackEl.querySelectorAll(".page-frame"));
+  frames.forEach((frame, idx) => {
+    const label = frame.querySelector(".page-num-label");
+    const delBtn = frame.querySelector(".page-del-btn");
+    if (label) label.textContent = `Лист ${idx + 1}`;
+    if (delBtn) delBtn.classList.toggle("hidden", frames.length <= 1);
+  });
+}
+
+function insertNewSheet() {
+  if (activeTabId !== "document") switchTab("document");
+  const newSheet = createPageElement("");
+  activePageEl = newSheet;
+  newSheet.focus();
+  pagesViewportEl.scrollTo({ top: pagesViewportEl.scrollHeight, behavior: "smooth" });
+  updateStats();
+  saveDocumentDraft(true);
+  showToast(`Добавлен лист ${getPages().length}`);
+}
+
 function changeDocFont(fontValue) {
-  docBodyEl.style.fontFamily = fontValue;
+  currentDocFont = fontValue;
+  getPages().forEach(p => { p.style.fontFamily = fontValue; });
   localStorage.setItem(STORAGE_FONT_KEY, fontValue);
 }
 
@@ -159,30 +285,27 @@ function loadDocFont() {
   const saved = localStorage.getItem(STORAGE_FONT_KEY);
   const select = document.getElementById("font-select");
   if (saved) {
-    docBodyEl.style.fontFamily = saved;
+    currentDocFont = saved;
+    getPages().forEach(p => { p.style.fontFamily = saved; });
     if (select) select.value = saved;
   }
 }
 
-/* === Настройка и сброс рабочего места === */
+/* === Интерактивный режим макета (растягивание боковых панелей без ползунков) === */
 
 function applyWorkspaceLayout(cfg) {
-  const root = document.documentElement;
-  root.style.setProperty("--ai-width", `${cfg.aiWidth}px`);
-  root.style.setProperty("--presets-width", `${cfg.presetsWidth}px`);
-  root.style.setProperty("--sheet-width", `${cfg.sheetWidth}px`);
-  root.style.setProperty("--sheet-pad", `${cfg.sheetPad}px`);
-
-  const setVal = (id, val, labelId) => {
-    const el = document.getElementById(id);
-    const lbl = document.getElementById(labelId);
-    if (el) el.value = val;
-    if (lbl) lbl.textContent = `${val}px`;
+  currentLayout = {
+    aiWidth: Math.max(260, Math.min(640, Number(cfg.aiWidth) || DEFAULT_LAYOUT.aiWidth)),
+    presetsWidth: Math.max(260, Math.min(640, Number(cfg.presetsWidth) || DEFAULT_LAYOUT.presetsWidth))
   };
-  setVal("ws-ai-width", cfg.aiWidth, "ws-ai-val");
-  setVal("ws-presets-width", cfg.presetsWidth, "ws-presets-val");
-  setVal("ws-sheet-width", cfg.sheetWidth, "ws-sheet-val");
-  setVal("ws-sheet-pad", cfg.sheetPad, "ws-pad-val");
+  const root = document.documentElement;
+  root.style.setProperty("--ai-width", `${currentLayout.aiWidth}px`);
+  root.style.setProperty("--presets-width", `${currentLayout.presetsWidth}px`);
+
+  const aiBadge = document.getElementById("badge-ai-width");
+  const prBadge = document.getElementById("badge-presets-width");
+  if (aiBadge) aiBadge.textContent = `${Math.round(currentLayout.aiWidth)}px`;
+  if (prBadge) prBadge.textContent = `${Math.round(currentLayout.presetsWidth)}px`;
 }
 
 function loadWorkspaceLayout() {
@@ -194,19 +317,14 @@ function loadWorkspaceLayout() {
   }
 }
 
-function openWorkspaceModal() {
-  document.getElementById("workspace-modal").classList.remove("hidden");
-}
-
-function previewWorkspaceLayout() {
-  const cfg = {
-    aiWidth: Number(document.getElementById("ws-ai-width").value),
-    presetsWidth: Number(document.getElementById("ws-presets-width").value),
-    sheetWidth: Number(document.getElementById("ws-sheet-width").value),
-    sheetPad: Number(document.getElementById("ws-sheet-pad").value)
-  };
-  applyWorkspaceLayout(cfg);
-  localStorage.setItem(STORAGE_LAYOUT_KEY, JSON.stringify(cfg));
+function toggleLayoutEditMode(forceState) {
+  layoutEditMode = typeof forceState === "boolean" ? forceState : !layoutEditMode;
+  document.body.classList.toggle("layout-edit-mode", layoutEditMode);
+  document.getElementById("layout-mode-banner").classList.toggle("hidden", !layoutEditMode);
+  document.getElementById("btn-layout-mode").classList.toggle("active", layoutEditMode);
+  if (layoutEditMode) {
+    showToast("Режим макета: перетаскивайте края панели AI или пресетов");
+  }
 }
 
 function resetWorkspaceLayout() {
@@ -215,7 +333,339 @@ function resetWorkspaceLayout() {
   showToast("Рабочее место сброшено по умолчанию");
 }
 
-/* === Панель разработчика: шрифты, символы, фото, графики, новый лист === */
+// Перетаскивание границ панелей в режиме макета
+let activePanelDrag = null;
+
+document.querySelectorAll(".panel-resize-handle").forEach(handle => {
+  handle.addEventListener("mousedown", (e) => {
+    if (!layoutEditMode) return;
+    e.preventDefault();
+    const panel = handle.dataset.panel;
+    activePanelDrag = {
+      panel,
+      handle,
+      startX: e.clientX,
+      startWidth: panel === "ai" ? currentLayout.aiWidth : currentLayout.presetsWidth
+    };
+    handle.classList.add("dragging");
+    document.body.classList.add("is-resizing-panel");
+  });
+});
+
+document.addEventListener("mousemove", (e) => {
+  if (activePanelDrag) {
+    const dx = e.clientX - activePanelDrag.startX;
+    if (activePanelDrag.panel === "ai") {
+      applyWorkspaceLayout({ ...currentLayout, aiWidth: activePanelDrag.startWidth + dx });
+    } else if (activePanelDrag.panel === "presets") {
+      applyWorkspaceLayout({ ...currentLayout, presetsWidth: activePanelDrag.startWidth - dx });
+    }
+    return;
+  }
+
+  if (activeMediaDrag) {
+    const dx = e.clientX - activeMediaDrag.startX;
+    const dy = e.clientY - activeMediaDrag.startY;
+    const newW = Math.max(120, Math.min(activeMediaDrag.maxWidth, activeMediaDrag.startWidth + dx));
+    activeMediaDrag.wrap.style.width = `${Math.round(newW)}px`;
+    if (activeMediaDrag.isEmbed) {
+      const newH = Math.max(180, Math.min(820, activeMediaDrag.startHeight + dy));
+      activeMediaDrag.wrap.style.height = `${Math.round(newH)}px`;
+    }
+  }
+});
+
+document.addEventListener("mouseup", () => {
+  if (activePanelDrag) {
+    activePanelDrag.handle.classList.remove("dragging");
+    document.body.classList.remove("is-resizing-panel");
+    localStorage.setItem(STORAGE_LAYOUT_KEY, JSON.stringify(currentLayout));
+    activePanelDrag = null;
+  }
+
+  if (activeMediaDrag) {
+    activeMediaDrag.wrap.classList.remove("resizing");
+    activeMediaDrag = null;
+    saveDocumentDraft(true);
+  }
+});
+
+/* === Растягивание фото и графиков строго в пределах полей листа === */
+
+let activeMediaDrag = null;
+
+function buildResizableImage(src, alt = "Изображение", initialWidth = 460) {
+  const wrap = document.createElement("div");
+  wrap.className = "resizable-media";
+  wrap.contentEditable = "false";
+  wrap.style.width = `${initialWidth}px`;
+
+  const img = document.createElement("img");
+  img.src = src;
+  img.alt = alt;
+
+  const delBtn = document.createElement("button");
+  delBtn.type = "button";
+  delBtn.className = "media-delete-btn";
+  delBtn.title = "Удалить";
+  delBtn.innerHTML = "&times;";
+
+  const handle = document.createElement("div");
+  handle.className = "media-resize-handle";
+  handle.title = "Потяните, чтобы изменить размер";
+
+  wrap.appendChild(img);
+  wrap.appendChild(delBtn);
+  wrap.appendChild(handle);
+  return wrap;
+}
+
+function normalizePageMedia(sheet) {
+  // Оборачиваем любые "голые" <img>, чтобы они не выходили за поля и растягивались
+  const looseImgs = Array.from(sheet.querySelectorAll("img")).filter(img => !img.closest(".resizable-media"));
+  for (const img of looseImgs) {
+    const wrap = buildResizableImage(img.src, img.alt || "Изображение", 460);
+    img.replaceWith(wrap);
+  }
+
+  // Восстанавливаем кнопки/ручки у загруженных из localStorage блоков
+  sheet.querySelectorAll(".resizable-media").forEach(wrap => {
+    wrap.contentEditable = "false";
+    if (!wrap.querySelector(".media-delete-btn")) {
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "media-delete-btn";
+      delBtn.title = "Удалить";
+      delBtn.innerHTML = "&times;";
+      wrap.appendChild(delBtn);
+    }
+    if (!wrap.querySelector(".media-resize-handle")) {
+      const handle = document.createElement("div");
+      handle.className = "media-resize-handle";
+      handle.title = "Потяните, чтобы изменить размер";
+      wrap.appendChild(handle);
+    }
+  });
+}
+
+pagesStackEl.addEventListener("mousedown", (e) => {
+  const handle = e.target.closest(".media-resize-handle");
+  if (handle) {
+    e.preventDefault();
+    e.stopPropagation();
+    const wrap = handle.closest(".resizable-media");
+    const sheet = wrap?.closest(".word-sheet");
+    if (!wrap || !sheet) return;
+    const cs = window.getComputedStyle(sheet);
+    const maxWidth = sheet.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    wrap.classList.add("resizing");
+    activeMediaDrag = {
+      wrap,
+      startX: e.clientX,
+      startY: e.clientY,
+      startWidth: wrap.getBoundingClientRect().width,
+      startHeight: wrap.getBoundingClientRect().height,
+      maxWidth: Math.max(160, maxWidth),
+      isEmbed: wrap.classList.contains("embed-media")
+    };
+    return;
+  }
+
+  const mathEl = e.target.closest(".doc-math");
+  if (mathEl && !mathEl.classList.contains("editing") && !mathEl.classList.contains("latex-mode")) {
+    e.preventDefault();
+    e.stopPropagation();
+    activePageEl = mathEl.closest(".word-sheet") || activePageEl;
+    openInlineEditor(mathEl);
+  }
+});
+
+pagesStackEl.addEventListener("click", (e) => {
+  const delMedia = e.target.closest(".media-delete-btn");
+  if (delMedia) {
+    e.preventDefault();
+    e.stopPropagation();
+    delMedia.closest(".resizable-media")?.remove();
+    updateStats();
+    saveDocumentDraft(true);
+    return;
+  }
+
+  const tblBtn = e.target.closest("[data-tbl-act]");
+  if (tblBtn) {
+    e.preventDefault();
+    e.stopPropagation();
+    handleTableAction(tblBtn.closest(".doc-table-wrap"), tblBtn.dataset.tblAct);
+  }
+});
+
+/* === Таблицы: вставка, удобное заполнение и Tab-навигация === */
+
+function openTableModal() {
+  saveSelection();
+  document.getElementById("table-modal").classList.remove("hidden");
+}
+
+function confirmInsertTable() {
+  const rows = Math.max(1, Math.min(20, parseInt(document.getElementById("table-rows-input").value, 10) || 3));
+  const cols = Math.max(1, Math.min(10, parseInt(document.getElementById("table-cols-input").value, 10) || 3));
+  const withHeader = document.getElementById("table-header-check").checked;
+  closeModal("table-modal");
+
+  if (activeTabId !== "document") switchTab("document");
+
+  const wrap = document.createElement("div");
+  wrap.className = "doc-table-wrap";
+  wrap.contentEditable = "false";
+
+  let theadHtml = "";
+  if (withHeader) {
+    const ths = Array.from({ length: cols }, (_, c) => `<th contenteditable="true">Колонка ${c + 1}</th>`).join("");
+    theadHtml = `<thead><tr>${ths}</tr></thead>`;
+  }
+
+  const bodyRows = Array.from({ length: rows }, () => {
+    const tds = Array.from({ length: cols }, () => `<td contenteditable="true"></td>`).join("");
+    return `<tr>${tds}</tr>`;
+  }).join("");
+
+  wrap.innerHTML = `
+    <div class="doc-table-tools">
+      <button type="button" data-tbl-act="add-row">+ Строка</button>
+      <button type="button" data-tbl-act="del-row">− Строка</button>
+      <button type="button" data-tbl-act="add-col">+ Столбец</button>
+      <button type="button" data-tbl-act="del-col">− Столбец</button>
+      <button type="button" data-tbl-act="del-tbl" class="danger">Удалить</button>
+    </div>
+    <table class="doc-table">${theadHtml}<tbody>${bodyRows}</tbody></table>
+  `;
+
+  insertNodeAtCursor(wrap);
+  const firstCell = wrap.querySelector("tbody td, thead th");
+  if (firstCell) firstCell.focus();
+  updateStats();
+  saveDocumentDraft(true);
+  showToast("Таблица вставлена (переход по ячейкам: Tab / Shift+Tab)");
+}
+
+function handleTableAction(wrap, act) {
+  if (!wrap) return;
+  const table = wrap.querySelector(".doc-table");
+  if (!table) return;
+  const tbody = table.querySelector("tbody");
+  const theadRow = table.querySelector("thead tr");
+
+  if (act === "del-tbl") {
+    wrap.remove();
+  } else if (act === "add-row" && tbody) {
+    const colCount = tbody.rows[0]?.cells.length || theadRow?.cells.length || 3;
+    const tr = document.createElement("tr");
+    for (let i = 0; i < colCount; i++) {
+      const td = document.createElement("td");
+      td.contentEditable = "true";
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+    tr.cells[0]?.focus();
+  } else if (act === "del-row" && tbody && tbody.rows.length > 1) {
+    tbody.deleteRow(tbody.rows.length - 1);
+  } else if (act === "add-col") {
+    if (theadRow) {
+      const th = document.createElement("th");
+      th.contentEditable = "true";
+      th.textContent = `Колонка ${theadRow.cells.length + 1}`;
+      theadRow.appendChild(th);
+    }
+    Array.from(tbody.rows).forEach(row => {
+      const td = document.createElement("td");
+      td.contentEditable = "true";
+      row.appendChild(td);
+    });
+  } else if (act === "del-col") {
+    const colCount = tbody.rows[0]?.cells.length || 0;
+    if (colCount > 1) {
+      if (theadRow && theadRow.cells.length > 1) theadRow.deleteCell(theadRow.cells.length - 1);
+      Array.from(tbody.rows).forEach(row => {
+        if (row.cells.length > 1) row.deleteCell(row.cells.length - 1);
+      });
+    }
+  }
+
+  updateStats();
+  saveDocumentDraft(true);
+}
+
+// Удобная навигация Tab / Shift+Tab внутри ячеек таблицы
+pagesStackEl.addEventListener("keydown", (e) => {
+  if (e.key !== "Tab") return;
+  const cell = e.target.closest(".doc-table td, .doc-table th");
+  if (!cell) return;
+  e.preventDefault();
+  const table = cell.closest(".doc-table");
+  const cells = Array.from(table.querySelectorAll("th, td"));
+  const idx = cells.indexOf(cell);
+  if (idx === -1) return;
+
+  if (e.shiftKey) {
+    if (idx > 0) cells[idx - 1].focus();
+  } else if (idx + 1 < cells.length) {
+    cells[idx + 1].focus();
+  } else {
+    handleTableAction(table.closest(".doc-table-wrap"), "add-row");
+  }
+});
+
+/* === Конструкции: системы, общие матрицы, скобки === */
+
+function openConstructsModal() {
+  saveSelection();
+  const modal = document.getElementById("constructs-modal");
+  modal.querySelectorAll(".construct-preview[data-latex]").forEach(el => {
+    el.innerHTML = renderLatexToHtml(el.dataset.latex);
+  });
+  switchConstructTab("systems");
+  modal.classList.remove("hidden");
+}
+
+function switchConstructTab(tab) {
+  ["systems", "matrices", "brackets"].forEach(name => {
+    document.getElementById(`construct-tab-${name}`).classList.toggle("active", name === tab);
+    document.getElementById(`construct-pane-${name}`).classList.toggle("hidden", name !== tab);
+  });
+}
+
+function insertConstructLatex(latex) {
+  closeModal("constructs-modal");
+  if (activeTabId !== "document") {
+    insertSnippet(latex);
+    return;
+  }
+  insertMathIntoDocument(latex);
+}
+
+function insertCustomMatrix() {
+  const env = document.getElementById("matrix-env-select").value || "pmatrix";
+  const rows = Math.max(1, Math.min(8, parseInt(document.getElementById("matrix-rows-input").value, 10) || 3));
+  const cols = Math.max(1, Math.min(8, parseInt(document.getElementById("matrix-cols-input").value, 10) || 3));
+  const rowStrs = [];
+  for (let r = 1; r <= rows; r++) {
+    const colStrs = [];
+    for (let c = 1; c <= cols; c++) {
+      colStrs.push(`a_{${r}${c}}`);
+    }
+    rowStrs.push(colStrs.join(" & "));
+  }
+  const latex = `\\begin{${env}} ${rowStrs.join(" \\\\ ")} \\end{${env}}`;
+  insertConstructLatex(latex);
+}
+
+function insertGeneralMatrix() {
+  const env = document.getElementById("matrix-env-select").value || "pmatrix";
+  const latex = `A = \\begin{${env}} a_{11} & a_{12} & \\cdots & a_{1n} \\\\ a_{21} & a_{22} & \\cdots & a_{2n} \\\\ \\vdots & \\vdots & \\ddots & \\vdots \\\\ a_{m1} & a_{m2} & \\cdots & a_{mn} \\end{${env}}`;
+  insertConstructLatex(latex);
+}
+
+/* === Загрузка пользовательских шрифтов === */
 
 document.getElementById("custom-font-input").addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
@@ -245,20 +695,7 @@ document.getElementById("custom-font-input").addEventListener("change", async (e
   }
 });
 
-function insertNewSheet() {
-  saveSelection();
-  if (activeTabId !== "document") switchTab("document");
-  const br = document.createElement("div");
-  br.className = "doc-page-break";
-  br.contentEditable = "false";
-  const p = document.createElement("p");
-  p.innerHTML = "<br>";
-  insertNodeAtCursor(br);
-  br.after(p);
-  updateStats();
-  saveDocumentDraft(true);
-  showToast("Добавлен новый лист");
-}
+/* === Модалка символов === */
 
 function openSymbolsModal() {
   saveSelection();
@@ -298,7 +735,11 @@ function insertSymbolIntoActiveTarget(label, code) {
     insertSnippet(code);
     return;
   }
-  if (activeInlineBlock && docBodyEl.contains(activeInlineBlock)) {
+  if (activeInlineBlock && pagesStackEl.contains(activeInlineBlock)) {
+    insertMathIntoDocument(code.trim());
+    return;
+  }
+  if (code.includes("\\begin{") || code.includes("\\left") || code.includes("\\vec")) {
     insertMathIntoDocument(code.trim());
     return;
   }
@@ -306,6 +747,8 @@ function insertSymbolIntoActiveTarget(label, code) {
   updateStats();
   saveDocumentDraft(true);
 }
+
+/* === Вставка картинок === */
 
 function triggerImageInsert() {
   saveSelection();
@@ -318,30 +761,21 @@ document.getElementById("doc-image-input").addEventListener("change", (e) => {
   const reader = new FileReader();
   reader.onload = () => {
     if (activeTabId !== "document") switchTab("document");
-    const wrap = document.createElement("div");
-    wrap.className = "resizable-media";
-    wrap.contentEditable = "false";
-    wrap.style.width = "420px";
-    wrap.style.height = "auto";
-
-    const img = document.createElement("img");
-    img.src = reader.result;
-    img.alt = file.name;
-    wrap.appendChild(img);
-
+    const wrap = buildResizableImage(reader.result, file.name, 460);
     insertNodeAtCursor(wrap);
     updateStats();
     saveDocumentDraft(true);
-    showToast("Фото вставлено (можно растягивать за правый нижний угол)");
+    showToast("Фото вставлено (тяните за правый нижний угол для масштаба)");
   };
   reader.readAsDataURL(file);
   e.target.value = "";
 });
 
 function insertNodeAtCursor(node) {
-  docBodyEl.focus();
+  const page = getActivePage();
+  page.focus();
   const sel = window.getSelection();
-  if (savedRange && docBodyEl.contains(savedRange.commonAncestorContainer)) {
+  if (savedRange && page.contains(savedRange.commonAncestorContainer)) {
     sel.removeAllRanges();
     sel.addRange(savedRange);
     savedRange.deleteContents();
@@ -353,9 +787,11 @@ function insertNodeAtCursor(node) {
     sel.addRange(newRange);
     savedRange = newRange.cloneRange();
   } else {
-    docBodyEl.appendChild(node);
+    page.appendChild(node);
   }
 }
+
+/* === Графики (Canvas + Desmos / GeoGebra) === */
 
 function openGraphModal() {
   saveSelection();
@@ -397,9 +833,8 @@ function drawGraphPreview() {
   const samples = [];
   let ymin = Infinity;
   let ymax = -Infinity;
-  const steps = w;
-  for (let i = 0; i <= steps; i++) {
-    const x = xmin + (i / steps) * (xmax - xmin);
+  for (let i = 0; i <= w; i++) {
+    const x = xmin + (i / w) * (xmax - xmin);
     let y;
     try { y = Number(fn(x)); } catch { y = NaN; }
     samples.push({ x, y });
@@ -455,24 +890,17 @@ function drawGraphPreview() {
 function insertCanvasGraph() {
   drawGraphPreview();
   const canvas = document.getElementById("graph-preview-canvas");
-
-  const wrap = document.createElement("div");
-  wrap.className = "resizable-media";
-  wrap.contentEditable = "false";
-  wrap.style.width = "480px";
-  wrap.style.height = "240px";
-
-  const img = document.createElement("img");
-  img.src = canvas.toDataURL("image/png");
-  img.alt = `График: ${document.getElementById("graph-expr-input").value}`;
-  wrap.appendChild(img);
-
+  const wrap = buildResizableImage(
+    canvas.toDataURL("image/png"),
+    `График: ${document.getElementById("graph-expr-input").value}`,
+    480
+  );
   closeModal("graph-modal");
   if (activeTabId !== "document") switchTab("document");
   insertNodeAtCursor(wrap);
   updateStats();
   saveDocumentDraft(true);
-  showToast("График вставлен (можно растягивать за правый нижний угол)");
+  showToast("График вставлен (тяните за правый нижний угол для масштаба)");
 }
 
 function insertEmbedGraph() {
@@ -500,11 +928,26 @@ function insertEmbedGraph() {
   const wrap = document.createElement("div");
   wrap.className = "resizable-media embed-media";
   wrap.contentEditable = "false";
+  wrap.style.width = "100%";
+  wrap.style.height = "360px";
 
   const iframe = document.createElement("iframe");
   iframe.src = embedUrl;
   iframe.loading = "lazy";
+
+  const delBtn = document.createElement("button");
+  delBtn.type = "button";
+  delBtn.className = "media-delete-btn";
+  delBtn.title = "Удалить";
+  delBtn.innerHTML = "&times;";
+
+  const handle = document.createElement("div");
+  handle.className = "media-resize-handle";
+  handle.title = "Потяните, чтобы изменить размер";
+
   wrap.appendChild(iframe);
+  wrap.appendChild(delBtn);
+  wrap.appendChild(handle);
 
   closeModal("graph-modal");
   if (activeTabId !== "document") switchTab("document");
@@ -514,7 +957,7 @@ function insertEmbedGraph() {
   showToast("Интерактивный график добавлен");
 }
 
-/* === Существующий функционал редактора === */
+/* === Конструктор пресетов и индексы/степени === */
 
 function updateScriptModeUI() {
   const subBtn = document.getElementById("btn-mode-sub");
@@ -615,7 +1058,7 @@ function selectSymbolCategory(idx) {
 
 function tokenizeLatex(latex) {
   const tokens = [];
-  const regex = /(\\(?:begin|end|text|textrm|mathrm|mathbf|mathbb|mathcal|operatorname)\{[^{}]*\})|(\\[a-zA-Z]+(?:_(?:\{[^{}]*\}|[a-zA-Z0-9]+))?)|([a-zA-Z](?:_(?:\{[^{}]*\}|[a-zA-Z0-9]+))?)|(\\\\|\\[^a-zA-Z])|([^\\a-zA-Z]+)/g;
+  const regex = /(\\(?:begin|end|text|textrm|mathrm|mathbf|mathbb|mathcal|mathfrak|operatorname)\{[^{}]*\})|(\\[a-zA-Z]+(?:_(?:\{[^{}]*\}|[a-zA-Z0-9]+))?)|([a-zA-Z](?:_(?:\{[^{}]*\}|[a-zA-Z0-9]+))?)|(\\\\|\\[^a-zA-Z])|([^\\a-zA-Z]+)/g;
   let match;
   while ((match = regex.exec(latex)) !== null) {
     if (match[1]) {
@@ -663,23 +1106,31 @@ function applySubstitutions(latex, map) {
   return out;
 }
 
+/* Извлечение формул из ответа AI (приоритет крупным формулам $$...$$ / \[...\], без спама одиночных букв) */
 function extractFormulasFromText(raw) {
   const text = String(raw || "");
-  const found = [];
-  const seen = new Set();
+  const displayFound = [];
+  const inlineFound = [];
+  const seenDisplay = new Set();
+  const seenInline = new Set();
 
-  const add = (expr) => {
+  const add = (list, set, expr) => {
     const clean = expr.trim();
-    if (clean && !seen.has(clean)) {
-      seen.add(clean);
-      found.push(clean);
+    if (clean && !set.has(clean)) {
+      set.add(clean);
+      list.push(clean);
     }
   };
 
-  text.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => { add(expr); return ""; });
-  text.replace(/\$([^$\n]+?)\$/g, (_, expr) => { add(expr); return ""; });
+  text.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => { add(displayFound, seenDisplay, expr); return ""; });
+  text.replace(/\\\[([\s\S]+?)\\\]/g, (_, expr) => { add(displayFound, seenDisplay, expr); return ""; });
+  if (displayFound.length) return displayFound;
 
-  return found;
+  text.replace(/\$([^$\n]+?)\$/g, (_, expr) => { add(inlineFound, seenInline, expr); return ""; });
+  text.replace(/\\\(([^)\n]+?)\\\)/g, (_, expr) => { add(inlineFound, seenInline, expr); return ""; });
+
+  const substantive = inlineFound.filter(f => f.length > 2 && /[=+\-*/^_\\]/.test(f));
+  return substantive.length ? substantive : inlineFound;
 }
 
 function addFormulaToPreset(latex) {
@@ -777,9 +1228,10 @@ async function sendAiMessage(event) {
   list.appendChild(reply);
   list.scrollTop = list.scrollHeight;
 
+  const allText = getAllPagesText().trim();
   const docContext = [
     docTitleEl.value ? `Заголовок: ${docTitleEl.value}` : "",
-    docBodyEl.innerText ? `Текст:\n${docBodyEl.innerText}` : ""
+    allText ? `Текст:\n${allText}` : ""
   ].filter(Boolean).join("\n\n");
 
   try {
@@ -835,6 +1287,8 @@ function renderAiHistory() {
   }
   list.scrollTop = list.scrollHeight;
 }
+
+/* === Вкладки и пресеты === */
 
 function renderTabs() {
   const docTabHtml = `<button class="sheet-tab ${activeTabId === "document" ? "active" : ""}" onclick="switchTab('document')"><span>Документ</span></button>`;
@@ -925,6 +1379,8 @@ function renderActivePresetSheet() {
   activeFormulaLabelEl.textContent = `Формула #${activeIdx >= 0 ? activeIdx + 1 : 1} (LaTeX)`;
   formulaLatexInputEl.value = activeFormula.latex;
   formulaLivePreviewEl.innerHTML = renderLatexToHtml(activeFormula.latex, true);
+  presetActiveCaseRow = null;
+  document.getElementById("preset-add-case-row-btn")?.classList.add("hidden");
   renderActivePresetSheetListOnly(preset);
 }
 
@@ -1039,6 +1495,28 @@ formulaLivePreviewEl.addEventListener("input", () => {
   renderPresetsSidebar();
 });
 
+// Отслеживание ячейки системы в живом редакторе пресета
+["focusin", "mouseup", "keyup"].forEach(evt => {
+  formulaLivePreviewEl.addEventListener(evt, () => {
+    const cell = findFocusedCaseCell(formulaLivePreviewEl);
+    const btn = document.getElementById("preset-add-case-row-btn");
+    if (cell) {
+      presetActiveCaseRow = cell.closest("tr");
+      if (btn) btn.classList.remove("hidden");
+    } else {
+      presetActiveCaseRow = null;
+      if (btn) btn.classList.add("hidden");
+    }
+  });
+});
+
+function addCaseRowInPreset() {
+  if (!presetActiveCaseRow || !formulaLivePreviewEl.contains(presetActiveCaseRow)) return;
+  const newCell = appendSystemRowAfter(presetActiveCaseRow);
+  formulaLivePreviewEl.dispatchEvent(new Event("input"));
+  if (newCell) newCell.focus();
+}
+
 function renderPresetsSidebar() {
   presetsChipsEl.innerHTML = presets
     .map(p => `
@@ -1127,27 +1605,43 @@ function insertFormulaWithSubstitutions() {
   insertMathIntoDocument(finalLatex);
 }
 
+/* === Встроенное редактирование формул + шрифт LaTeX/Обычный + строка системы === */
+
+function findFocusedCaseCell(container) {
+  const sel = window.getSelection();
+  let node = sel && sel.rangeCount > 0 ? sel.anchorNode : document.activeElement;
+  if (!node) return null;
+  if (node.nodeType === 3) node = node.parentElement;
+  const cell = node?.closest?.(".scs-m-case-cell");
+  return cell && container.contains(cell) ? cell : null;
+}
+
+function appendSystemRowAfter(tr) {
+  const colCount = Math.max(1, tr.cells.length);
+  const newRow = document.createElement("tr");
+  for (let i = 0; i < colCount; i++) {
+    const td = document.createElement("td");
+    td.className = "scs-m-case-cell";
+    td.contentEditable = "true";
+    newRow.appendChild(td);
+  }
+  tr.after(newRow);
+  return newRow.cells[0];
+}
+
 function saveSelection() {
   const sel = window.getSelection();
   if (sel && sel.rangeCount > 0) {
     const range = sel.getRangeAt(0);
-    if (docBodyEl.contains(range.commonAncestorContainer)) {
+    const page = (range.commonAncestorContainer.nodeType === 1
+      ? range.commonAncestorContainer
+      : range.commonAncestorContainer.parentElement)?.closest?.(".word-sheet");
+    if (page && pagesStackEl.contains(page)) {
+      activePageEl = page;
       savedRange = range.cloneRange();
     }
   }
 }
-
-docBodyEl.addEventListener("keyup", saveSelection);
-docBodyEl.addEventListener("mouseup", saveSelection);
-docBodyEl.addEventListener("input", updateStats);
-
-docBodyEl.addEventListener("mousedown", (event) => {
-  const mathEl = event.target.closest(".doc-math");
-  if (!mathEl || mathEl.classList.contains("editing") || mathEl.classList.contains("latex-mode")) return;
-  event.preventDefault();
-  event.stopPropagation();
-  openInlineEditor(mathEl);
-});
 
 function updateFormulaModeBtn() {
   const btn = document.getElementById("formula-mode-btn");
@@ -1159,7 +1653,7 @@ function updateFormulaModeBtn() {
 function toggleFormulaMode() {
   if (activeTabId !== "document") switchTab("document");
 
-  if (activeInlineBlock && docBodyEl.contains(activeInlineBlock)) {
+  if (activeInlineBlock && pagesStackEl.contains(activeInlineBlock)) {
     closeInlineEditor(activeInlineBlock);
     return;
   }
@@ -1169,7 +1663,7 @@ function toggleFormulaMode() {
     const node = sel.anchorNode;
     const el = node && node.nodeType === 1 ? node : node?.parentElement;
     const nearbyMath = el?.closest?.(".doc-math");
-    if (nearbyMath && docBodyEl.contains(nearbyMath)) {
+    if (nearbyMath && pagesStackEl.contains(nearbyMath)) {
       openInlineEditor(nearbyMath);
       return;
     }
@@ -1180,42 +1674,58 @@ function toggleFormulaMode() {
   span.className = "doc-math";
   span.contentEditable = "false";
   span.dataset.latex = "";
+  span.dataset.font = "latex";
   const space = document.createTextNode(" ");
 
-  if (savedRange && docBodyEl.contains(savedRange.commonAncestorContainer)) {
+  const page = getActivePage();
+  if (savedRange && page.contains(savedRange.commonAncestorContainer)) {
     sel.removeAllRanges();
     sel.addRange(savedRange);
     savedRange.deleteContents();
     savedRange.insertNode(space);
     savedRange.insertNode(span);
   } else {
-    docBodyEl.appendChild(span);
-    docBodyEl.appendChild(space);
+    page.appendChild(span);
+    page.appendChild(space);
   }
 
   openInlineEditor(span);
 }
 
+function applyMathFontClass(mathEl) {
+  const isPlain = mathEl.dataset.font === "plain";
+  mathEl.classList.toggle("plain-font", isPlain);
+  const btn = mathEl.querySelector("[data-toggle-font]");
+  if (btn) btn.textContent = isPlain ? "Шрифт: Обычный" : "Шрифт: LaTeX";
+}
+
 function openLatexModeEditor(mathEl, currentLatex) {
   activeInlineBlock = mathEl;
+  activeCaseRow = null;
   formulaModeActive = true;
   updateFormulaModeBtn();
 
+  const isPlain = mathEl.dataset.font === "plain";
   mathEl.removeAttribute("title");
   mathEl.classList.remove("editing");
   mathEl.classList.add("latex-mode");
+  mathEl.classList.toggle("plain-font", isPlain);
   mathEl.innerHTML = `
     <input type="text" class="inline-math-input" placeholder="Вводи LaTeX, например: \\frac{a}{b} + x^2" autocomplete="off" />
     <div class="inline-math-preview">${renderLatexToHtml(currentLatex)}</div>
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+    <div class="inline-math-bar">
       <span class="inline-math-hint">Режим LaTeX · Enter — сохранить</span>
-      <button type="button" class="tool-btn" data-switch="visual" style="padding:2px 8px; font-size:11px;">Визуально</button>
+      <div class="inline-math-actions">
+        <button type="button" class="inline-mini-btn" data-toggle-font>${isPlain ? "Шрифт: Обычный" : "Шрифт: LaTeX"}</button>
+        <button type="button" class="inline-mini-btn" data-switch="visual">Визуально</button>
+      </div>
     </div>
   `;
 
   const input = mathEl.querySelector(".inline-math-input");
   const preview = mathEl.querySelector(".inline-math-preview");
   const switchBtn = mathEl.querySelector('[data-switch="visual"]');
+  const fontBtn = mathEl.querySelector("[data-toggle-font]");
   input.value = currentLatex;
 
   input.addEventListener("input", () => {
@@ -1228,6 +1738,12 @@ function openLatexModeEditor(mathEl, currentLatex) {
       e.preventDefault();
       closeInlineEditor(mathEl);
     }
+  });
+
+  fontBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    mathEl.dataset.font = mathEl.dataset.font === "plain" ? "latex" : "plain";
+    applyMathFontClass(mathEl);
   });
 
   switchBtn.addEventListener("click", (e) => {
@@ -1243,23 +1759,63 @@ function openLatexModeEditor(mathEl, currentLatex) {
 function openInlineEditor(mathEl) {
   if (activeInlineBlock && activeInlineBlock !== mathEl) closeInlineEditor(activeInlineBlock);
   activeInlineBlock = mathEl;
+  activeCaseRow = null;
   formulaModeActive = true;
   updateFormulaModeBtn();
 
   const currentLatex = mathEl.dataset.latex || "";
+  const isPlain = mathEl.dataset.font === "plain";
   mathEl.removeAttribute("title");
   mathEl.classList.remove("latex-mode");
   mathEl.classList.add("editing");
+  mathEl.classList.toggle("plain-font", isPlain);
   mathEl.innerHTML = `
     <div class="live-math-surface" contenteditable="true">${SCSLatex.renderToString(currentLatex, false, true)}</div>
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-      <span class="inline-math-hint">Кликай и меняй символы вживую · Enter — сохранить</span>
-      <button type="button" class="tool-btn" data-switch="latex" style="padding:2px 8px; font-size:11px;">LaTeX</button>
+    <div class="inline-math-bar">
+      <span class="inline-math-hint">Редактируй вживую · Enter — сохранить</span>
+      <div class="inline-math-actions">
+        <button type="button" class="inline-mini-btn accent hidden" data-add-case-row>+ Строка системы</button>
+        <button type="button" class="inline-mini-btn" data-toggle-font>${isPlain ? "Шрифт: Обычный" : "Шрифт: LaTeX"}</button>
+        <button type="button" class="inline-mini-btn" data-switch="latex">LaTeX</button>
+      </div>
     </div>
   `;
 
   const surface = mathEl.querySelector(".live-math-surface");
   const switchBtn = mathEl.querySelector('[data-switch="latex"]');
+  const fontBtn = mathEl.querySelector("[data-toggle-font]");
+  const addCaseRowBtn = mathEl.querySelector("[data-add-case-row]");
+
+  const updateCaseButtonVisibility = () => {
+    const cell = findFocusedCaseCell(surface);
+    if (cell) {
+      activeCaseRow = cell.closest("tr");
+      addCaseRowBtn.classList.remove("hidden");
+    } else {
+      activeCaseRow = null;
+      addCaseRowBtn.classList.add("hidden");
+    }
+  };
+
+  ["focusin", "mouseup", "keyup"].forEach(evt => {
+    surface.addEventListener(evt, updateCaseButtonVisibility);
+  });
+
+  addCaseRowBtn.addEventListener("mousedown", (e) => e.preventDefault());
+  addCaseRowBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const targetRow = (activeCaseRow && surface.contains(activeCaseRow))
+      ? activeCaseRow
+      : surface.querySelector(".scs-m-cases-table tbody tr:last-child");
+    if (!targetRow) return;
+    const newCell = appendSystemRowAfter(targetRow);
+    mathEl.dataset.latex = SCSLatex.domToLatex(surface).trim();
+    if (newCell) {
+      newCell.focus();
+      activeCaseRow = newCell.closest("tr");
+    }
+    saveDocumentDraft(true);
+  });
 
   surface.addEventListener("input", () => {
     mathEl.dataset.latex = SCSLatex.domToLatex(surface).trim();
@@ -1272,6 +1828,12 @@ function openInlineEditor(mathEl) {
     }
   });
 
+  fontBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    mathEl.dataset.font = mathEl.dataset.font === "plain" ? "latex" : "plain";
+    applyMathFontClass(mathEl);
+  });
+
   switchBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     const latex = SCSLatex.domToLatex(surface).trim();
@@ -1279,7 +1841,14 @@ function openInlineEditor(mathEl) {
     openLatexModeEditor(mathEl, latex);
   });
 
-  surface.focus();
+  // Если внутри есть система, сразу сфокусируем первую ячейку, чтобы кнопка "+ Строка системы" была под рукой
+  const firstCaseCell = surface.querySelector(".scs-m-case-cell");
+  if (firstCaseCell) {
+    firstCaseCell.focus();
+    updateCaseButtonVisibility();
+  } else {
+    surface.focus();
+  }
 }
 
 function closeInlineEditor(mathEl) {
@@ -1299,9 +1868,11 @@ function closeInlineEditor(mathEl) {
     mathEl.dataset.latex = latex;
     mathEl.title = "Нажми, чтобы редактировать формулу вживую";
     mathEl.innerHTML = renderLatexToHtml(latex);
+    applyMathFontClass(mathEl);
   }
 
   if (activeInlineBlock === mathEl) activeInlineBlock = null;
+  activeCaseRow = null;
   formulaModeActive = false;
   updateFormulaModeBtn();
   updateStats();
@@ -1323,7 +1894,7 @@ document.addEventListener("click", (event) => {
 function insertMathIntoDocument(latex) {
   if (activeTabId !== "document") switchTab("document");
 
-  if (activeInlineBlock && docBodyEl.contains(activeInlineBlock)) {
+  if (activeInlineBlock && pagesStackEl.contains(activeInlineBlock)) {
     const latexInput = activeInlineBlock.querySelector(".inline-math-input");
     if (latexInput) {
       const current = latexInput.value.trim();
@@ -1351,19 +1922,21 @@ function insertMathIntoDocument(latex) {
     }
   }
 
-  docBodyEl.focus();
+  const page = getActivePage();
+  page.focus();
 
   const span = document.createElement("span");
   span.className = "doc-math";
   span.contentEditable = "false";
   span.dataset.latex = latex;
+  span.dataset.font = "latex";
   span.title = "Нажми, чтобы редактировать формулу вживую";
   span.innerHTML = renderLatexToHtml(latex);
 
   const space = document.createTextNode(" ");
 
   const sel = window.getSelection();
-  if (savedRange && docBodyEl.contains(savedRange.commonAncestorContainer)) {
+  if (savedRange && page.contains(savedRange.commonAncestorContainer)) {
     sel.removeAllRanges();
     sel.addRange(savedRange);
     savedRange.deleteContents();
@@ -1376,37 +1949,16 @@ function insertMathIntoDocument(latex) {
     sel.addRange(newRange);
     savedRange = newRange.cloneRange();
   } else {
-    docBodyEl.appendChild(span);
-    docBodyEl.appendChild(space);
+    page.appendChild(span);
+    page.appendChild(space);
   }
 
   updateStats();
   saveDocumentDraft(true);
 }
 
-function openInlineFormulaModal() {
-  saveSelection();
-  const input = document.getElementById("inline-formula-input");
-  const preview = document.getElementById("inline-formula-preview");
-  input.value = "";
-  preview.innerHTML = renderLatexToHtml("");
-  document.getElementById("inline-formula-modal").classList.remove("hidden");
-  input.focus();
-}
-
-document.getElementById("inline-formula-input").addEventListener("input", (e) => {
-  document.getElementById("inline-formula-preview").innerHTML = renderLatexToHtml(e.target.value);
-});
-
-function confirmInlineFormula() {
-  const latex = document.getElementById("inline-formula-input").value.trim();
-  closeModal("inline-formula-modal");
-  if (!latex) return;
-  insertMathIntoDocument(latex);
-}
-
 function execFormat(command, value = null) {
-  docBodyEl.focus();
+  getActivePage().focus();
   document.execCommand(command, false, value);
   updateStats();
 }
@@ -1420,9 +1972,10 @@ function closeModalOnBackdrop(event, id) {
 }
 
 function updateStats() {
-  const text = docBodyEl.innerText || "";
+  const pages = getPages();
+  const text = getAllPagesText();
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-  document.getElementById("word-count").textContent = `Слов: ${words} · Символов: ${text.length}`;
+  document.getElementById("word-count").textContent = `Листов: ${pages.length} · Слов: ${words} · Символов: ${text.length}`;
 }
 
 function persistPresets() {
@@ -1431,10 +1984,12 @@ function persistPresets() {
 
 function saveDocumentDraft(silent = false) {
   if (activeInlineBlock && !silent) closeInlineEditor(activeInlineBlock);
+  const pagesHtml = getPages().map(p => p.innerHTML);
   const draft = {
     title: docTitleEl.value,
     tag: docTagEl.value,
-    html: docBodyEl.innerHTML,
+    pages: pagesHtml,
+    html: pagesHtml[0] || "",
     aiHistory,
     updatedAt: new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
   };
@@ -1450,11 +2005,13 @@ function saveAll() {
 
 function clearDocument() {
   activeInlineBlock = null;
+  activeCaseRow = null;
   formulaModeActive = false;
   updateFormulaModeBtn();
   docTitleEl.value = "";
   docTagEl.value = "";
-  docBodyEl.innerHTML = "";
+  pagesStackEl.innerHTML = "";
+  activePageEl = createPageElement("");
   aiHistory = [];
   renderAiHistory();
   localStorage.removeItem(STORAGE_DOC_KEY);
@@ -1464,19 +2021,30 @@ function clearDocument() {
 }
 
 function loadState() {
+  pagesStackEl.innerHTML = "";
+  let loadedPages = [];
+
   try {
     const rawDoc = localStorage.getItem(STORAGE_DOC_KEY);
     if (rawDoc) {
       const draft = JSON.parse(rawDoc);
       docTitleEl.value = draft.title || "";
       docTagEl.value = draft.tag || "";
-      docBodyEl.innerHTML = draft.html || "";
+      if (Array.isArray(draft.pages) && draft.pages.length) {
+        loadedPages = draft.pages;
+      } else if (draft.html) {
+        loadedPages = [draft.html];
+      }
       aiHistory = Array.isArray(draft.aiHistory) ? draft.aiHistory : [];
       if (draft.updatedAt) {
         document.getElementById("save-state").textContent = `Загружен черновик от ${draft.updatedAt}`;
       }
     }
   } catch {}
+
+  if (!loadedPages.length) loadedPages = [""];
+  loadedPages.forEach(html => createPageElement(html));
+  activePageEl = getPages()[0] || null;
 
   try {
     const rawPresets = localStorage.getItem(STORAGE_PRESETS_KEY);
