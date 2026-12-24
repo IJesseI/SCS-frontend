@@ -9,35 +9,61 @@
     Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Xi: "Ξ", Pi: "Π",
     Sigma: "Σ", Upsilon: "Υ", Phi: "Φ", Psi: "Ψ", Omega: "Ω",
     forall: "∀", exists: "∃", nexists: "∄", neg: "¬", lnot: "¬",
-    land: "∧", wedge: "∧", lor: "∨", vee: "∨",
-    vdash: "⊢", vDash: "⊨", top: "⊤", bot: "⊥", therefore: "∴", because: "∵",
+    land: "∧", wedge: "∧", lor: "∨", vee: "∨", veebar: "⊻",
+    vdash: "⊢", vDash: "⊨", nvDash: "⊭", top: "⊤", bot: "⊥",
+    therefore: "∴", because: "∵", blacksquare: "∎", square: "□",
     to: "→", rightarrow: "→", leftarrow: "←", gets: "←", leftrightarrow: "↔",
     Rightarrow: "⇒", implies: "⇒", Leftarrow: "⇐", Leftrightarrow: "⇔", iff: "⇔",
     mapsto: "↦", longrightarrow: "⟶", longleftarrow: "⟵", longleftrightarrow: "⟷",
     Longrightarrow: "⟹", Longleftarrow: "⟸", Longleftrightarrow: "⟺",
     uparrow: "↑", downarrow: "↓", updownarrow: "↕",
     nearrow: "↗", searrow: "↘", swarrow: "↙", nwarrow: "↖",
+    hookrightarrow: "↪", hookleftarrow: "↩", twoheadrightarrow: "↠",
     in: "∈", notin: "∉", ni: "∋", subset: "⊂", subseteq: "⊆", supset: "⊃",
     supseteq: "⊇", subsetneq: "⊊", supsetneq: "⊋", cup: "∪", cap: "∩",
-    setminus: "∖", emptyset: "∅", varnothing: "∅",
+    bigcup: "⋃", bigcap: "⋂",
+    setminus: "∖", emptyset: "∅", varnothing: "∅", aleph: "ℵ",
     neq: "≠", ne: "≠", approx: "≈", equiv: "≡", sim: "∼", simeq: "≃",
     cong: "≅", leq: "≤", le: "≤", geq: "≥", ge: "≥", ll: "≪", gg: "≫",
-    propto: "∝", perp: "⊥", parallel: "∥",
+    prec: "≺", preceq: "⪯", succ: "≻", succeq: "⪰", triangleq: "≜",
+    propto: "∝", perp: "⊥", parallel: "∥", mid: "∣", nmid: "∤",
     sum: "∑", prod: "∏", coprod: "∐", int: "∫", iint: "∬", iiint: "∭", oint: "∮",
     partial: "∂", nabla: "∇", infty: "∞", pm: "±", mp: "∓",
-    times: "×", cdot: "·", div: "÷", oplus: "⊕", otimes: "⊗",
+    times: "×", cdot: "·", div: "÷", circ: "∘", bullet: "•", ast: "∗",
+    oplus: "⊕", otimes: "⊗", ominus: "⊖", odot: "⊙",
+    dagger: "†", ddagger: "‡", star: "★",
     dots: "…", ldots: "…", cdots: "⋯", vdots: "⋮", ddots: "⋱",
     prime: "′", degree: "°", angle: "∠", triangle: "△",
+    ell: "ℓ", hbar: "ℏ", wp: "℘", Re: "Re", Im: "Im",
     langle: "⟨", rangle: "⟩", lfloor: "⌊", rfloor: "⌋", lceil: "⌈", rceil: "⌉",
+    "|": "‖",
     quad: " ", qquad: "  ", ",": " ", ";": " ", ":": " ", "!": "", " ": " ",
     "{": "{", "}": "}", "%": "%", "$": "$", "&": "&", "_": "_", "#": "#"
   };
 
   const BLACKBOARD = {
-    R: "ℝ", N: "ℕ", Z: "ℤ", Q: "ℚ", C: "ℂ", P: "ℙ", E: "𝔼", F: "𝔽", I: "𝕀"
+    R: "ℝ", N: "ℕ", Z: "ℤ", Q: "ℚ", C: "ℂ", P: "ℙ", E: "𝔼", F: "𝔽", I: "𝕀", K: "𝕂"
   };
 
-  const BIG_OPS = new Set(["sum", "prod", "coprod", "int", "iint", "iiint", "oint", "lim", "sup", "inf", "max", "min"]);
+  const MATH_FUNCS = new Set([
+    "sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan",
+    "sinh", "cosh", "tanh", "ln", "log", "exp", "det", "dim", "ker", "gcd",
+    "arg", "deg", "Pr", "hom", "sgn"
+  ]);
+
+  const ACCENTS = {
+    vec: "→",
+    hat: "^",
+    tilde: "~",
+    dot: "˙",
+    ddot: "¨",
+    bar: "¯"
+  };
+
+  const BIG_OPS = new Set([
+    "sum", "prod", "coprod", "int", "iint", "iiint", "oint",
+    "bigcup", "bigcap", "lim", "sup", "inf", "max", "min"
+  ]);
 
   const MATRIX_DELIMS = {
     pmatrix: ["(", ")"],
@@ -45,8 +71,15 @@
     Bmatrix: ["{", "}"],
     vmatrix: ["|", "|"],
     Vmatrix: ["‖", "‖"],
-    matrix: ["", ""]
+    matrix: ["", ""],
+    aligned: ["", ""]
   };
+
+  const CASES_BRACE_SVG =
+    '<svg class="scs-m-cases-brace-svg" viewBox="0 0 14 100" preserveAspectRatio="none" aria-hidden="true">' +
+    '<path d="M12,2 C6,2 7,12 7,26 L7,42 C7,48 4,50 2,50 C4,50 7,52 7,58 L7,74 C7,88 6,98 12,98" ' +
+    'fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/>' +
+    '</svg>';
 
   function esc(s) {
     return String(s)
@@ -104,12 +137,12 @@
   }
 
   function splitMatrixRows(body) {
-    return body
-      .trim()
-      .split(/\\\\/)
+    const rawRows = body.trim().split(/\\\\/);
+    const rows = rawRows
       .map(r => r.trim())
-      .filter(Boolean)
+      .filter((r, idx, arr) => r.length > 0 || (arr.length === 1))
       .map(row => row.split("&").map(cell => cell.trim()));
+    return rows.length ? rows : [[""]];
   }
 
   function parseMatrix(env, body, editable) {
@@ -124,124 +157,127 @@
       .join("");
     const lHtml = left ? `<span class="scs-m-delim">${esc(left)}</span>` : "";
     const rHtml = right ? `<span class="scs-m-delim">${esc(right)}</span>` : "";
-    return `<span class="scs-m-matrix" data-node="matrix" data-env="${esc(env)}"${wrapCe}>${lHtml}<table class="scs-m-table"><tbody>${rowsHtml}</tbody></table>${rHtml}</span>`;
-  }
-
-  function parseLatex(src, editable) {
-    let i = 0;
-    let out = "";
-    const n = src.length;
-    const ce = editable ? ' contenteditable="true"' : "";
-    const wrapCe = editable ? ' contenteditable="false"' : "";
-
-    while (i < n) {
-      const ch = src[i];
-      if (/\s/.test(ch)) { i++; continue; }
-
-      if (ch === "\\" && src.startsWith("\\begin{", i)) {
-        const endName = src.indexOf("}", i + 7);
-        if (endName !== -1) {
-          const env = src.slice(i + 7, endName);
-          const closeTag = `\\end{${env}}`;
+    return `<span class="scs-m-matrix" data-node="matrix" data-env="${esc(env)}"${wrapCe}>${lHtml}<table class="scs-m-table"><tbody>${rowsHtml}</tbody></table>${rHtml}</span>`; }  function parseCases(body, editable) { const rows = splitMatrixRows(body); const ce = editable ? ' contenteditable="true"' : ""; const wrapCe = editable ? ' contenteditable="false"' : ""; const rowsHtml = rows .map(cols => `<tr>${cols.map(c => `<td class="scs-m-case-cell"${ce}>${parseLatex(c, editable)}</td>`).join("")}</tr>`
+      )
+      .join("");
+    return `<span class="scs-m-cases" data-node="cases" data-env="cases"${wrapCe}><span class="scs-m-cases-brace">${CASES_BRACE_SVG}</span><table class="scs-m-cases-table"><tbody>${rowsHtml}</tbody></table></span>`; }  function parseLatex(src, editable) { let i = 0; let out = ""; const n = src.length; const ce = editable ? ' contenteditable="true"' : ""; const wrapCe = editable ? ' contenteditable="false"' : "";  while (i < n) { const ch = src[i]; if (/\s/.test(ch)) { i++; continue; }  let base = "";  if (ch === "\\" && src.startsWith("\\begin{", i)) { const endName = src.indexOf("}", i + 7); if (endName !== -1) { const env = src.slice(i + 7, endName); const closeTag = `\\end{${env}}`;
           const endEnv = src.indexOf(closeTag, endName + 1);
           if (endEnv !== -1) {
             const body = src.slice(endName + 1, endEnv);
-            out += MATRIX_DELIMS[env] ? parseMatrix(env, body, editable) : parseLatex(body, editable);
+            if (env === "cases") {
+              base = parseCases(body, editable);
+            } else if (MATRIX_DELIMS[env]) {
+              base = parseMatrix(env, body, editable);
+            } else {
+              base = parseLatex(body, editable);
+            }
             i = endEnv + closeTag.length;
-            continue;
           }
         }
       }
 
-      if (ch === "\\") {
+      if (!base && ch === "\\") {
         const m = src.slice(i + 1).match(/^[a-zA-Z]+|./);
         const cmd = m ? m[0] : "";
         i += 1 + cmd.length;
 
-        if (cmd === "frac" || cmd === "dfrac" || cmd === "tfrac") {
+        if (cmd === "\\") {
+          out += "<br>";
+          continue;
+        }
+        if (cmd === "left") {
+          const g = readGroup(src, i);
+          i = g.next;
+          if (g.content !== ".") {
+            const sym = g.content.startsWith("\\") ? (SYMBOLS[g.content.slice(1)] || g.content.slice(1)) : g.content;
+            out += `<span class="scs-m-delim-inline" data-node="left" data-raw="${esc(g.content)}">${esc(sym)}</span>`;
+          }
+          continue;
+        }
+        if (cmd === "right") {
+          const g = readGroup(src, i);
+          i = g.next;
+          if (g.content !== ".") {
+            const sym = g.content.startsWith("\\") ? (SYMBOLS[g.content.slice(1)] || g.content.slice(1)) : g.content;
+            base = `<span class="scs-m-delim-inline" data-node="right" data-raw="${esc(g.content)}">${esc(sym)}</span>`;
+          } else {
+            continue;
+          }
+        } else if (cmd === "frac" || cmd === "dfrac" || cmd === "tfrac") {
           const num = readGroup(src, i);
           const den = readGroup(src, num.next);
           i = den.next;
-          out += `<span class="scs-m-frac" data-node="frac"${wrapCe}><span class="scs-m-num"${ce}>${parseLatex(num.content, editable)}</span><span class="scs-m-den"${ce}>${parseLatex(den.content, editable)}</span></span>`;
-          continue;
-        }
-        if (cmd === "sqrt") {
+          base = `<span class="scs-m-frac" data-node="frac"${wrapCe}><span class="scs-m-num"${ce}>${parseLatex(num.content, editable)}</span><span class="scs-m-den"${ce}>${parseLatex(den.content, editable)}</span></span>`;
+        } else if (cmd === "sqrt") {
           const deg = readOptionalBracket(src, i);
           const body = readGroup(src, deg ? deg.next : i);
           i = body.next;
           const degHtml = deg ? `<sup class="scs-m-root-deg"${ce}>${parseLatex(deg.content, editable)}</sup>` : "";
-          out += `<span class="scs-m-sqrt" data-node="sqrt"${wrapCe}>${degHtml}<span class="scs-m-rad">&radic;</span><span class="scs-m-radicand"${ce}>${parseLatex(body.content, editable)}</span></span>`;
-          continue;
-        }
-        if (cmd === "text" || cmd === "textrm" || cmd === "operatorname") {
+          base = `<span class="scs-m-sqrt" data-node="sqrt"${wrapCe}>${degHtml}<span class="scs-m-rad">&radic;</span><span class="scs-m-radicand"${ce}>${parseLatex(body.content, editable)}</span></span>`;
+        } else if (cmd === "text" || cmd === "textrm" || cmd === "operatorname") {
           const g = readGroup(src, i);
           i = g.next;
-          out += `<span class="scs-m-text" data-node="text">${esc(g.content)}</span>`;
-          continue;
-        }
-        if (cmd === "mathbf" || cmd === "bf") {
+          base = `<span class="scs-m-text" data-node="text" data-cmd="${esc(cmd)}">${esc(g.content)}</span>`;
+        } else if (cmd === "mathbf" || cmd === "bf" || cmd === "boldsymbol") {
           const g = readGroup(src, i);
           i = g.next;
-          out += `<span class="scs-m-bold" data-node="bold">${parseLatex(g.content, editable)}</span>`;
-          continue;
-        }
-        if (cmd === "mathbb") {
+          base = `<span class="scs-m-bold" data-node="bold" data-cmd="${esc(cmd)}">${parseLatex(g.content, editable)}</span>`;
+        } else if (cmd === "mathbb") {
           const g = readGroup(src, i);
           i = g.next;
           const mapped = g.content.split("").map(c => BLACKBOARD[c] || c).join("");
-          out += `<span class="scs-m-bb" data-node="bb" data-raw="${esc(g.content)}">${esc(mapped)}</span>`;
-          continue;
-        }
-        if (cmd === "mathrm" || cmd === "mathcal") {
+          base = `<span class="scs-m-bb" data-node="bb" data-raw="${esc(g.content)}">${esc(mapped)}</span>`;
+        } else if (cmd === "mathrm" || cmd === "mathcal" || cmd === "mathfrak") {
           const g = readGroup(src, i);
           i = g.next;
-          out += `<span class="scs-m-rm">${parseLatex(g.content, editable)}</span>`;
-          continue;
-        }
-        if (cmd === "left" || cmd === "right") {
+          base = `<span class="scs-m-rm" data-node="styled" data-cmd="${esc(cmd)}">${parseLatex(g.content, editable)}</span>`;
+        } else if (cmd === "overline") {
           const g = readGroup(src, i);
           i = g.next;
-          if (g.content !== ".") {
-            const sym = g.content.startsWith("\\") ? (SYMBOLS[g.content.slice(1)] || g.content) : g.content;
-            out += `<span class="scs-m-delim-inline">${esc(sym)}</span>`;
-          }
-          continue;
-        }
-        if (cmd === "lim" || cmd === "sup" || cmd === "inf" || cmd === "max" || cmd === "min") {
+          base = `<span class="scs-m-overline" data-node="overline">${parseLatex(g.content, editable)}</span>`;
+        } else if (cmd === "underline") {
+          const g = readGroup(src, i);
+          i = g.next;
+          base = `<span class="scs-m-underline" data-node="underline">${parseLatex(g.content, editable)}</span>`;
+        } else if (Object.prototype.hasOwnProperty.call(ACCENTS, cmd)) {
+          const g = readGroup(src, i);
+          i = g.next;
+          base = `<span class="scs-m-accent" data-node="accent" data-cmd="${esc(cmd)}"${wrapCe}><span class="scs-m-accent-mark">${esc(ACCENTS[cmd])}</span><span class="scs-m-accent-body"${ce}>${parseLatex(g.content, editable)}</span></span>`;
+        } else if (cmd === "lim" || cmd === "sup" || cmd === "inf" || cmd === "max" || cmd === "min") {
           const res = readScripts(src, i);
           i = res.next;
           out += buildBigOp(cmd, cmd, res.sub, res.sup, false, editable);
           continue;
-        }
-        if (BIG_OPS.has(cmd)) {
+        } else if (BIG_OPS.has(cmd)) {
           const res = readScripts(src, i);
           i = res.next;
           out += buildBigOp(cmd, SYMBOLS[cmd] || cmd, res.sub, res.sup, true, editable);
           continue;
+        } else if (MATH_FUNCS.has(cmd)) {
+          base = `<span class="scs-m-rm" data-cmd="${esc(cmd)}">${esc(cmd)}</span>`;
+        } else if (Object.prototype.hasOwnProperty.call(SYMBOLS, cmd)) {
+          base = `<span class="scs-m-sym" data-cmd="${esc(cmd)}">${esc(SYMBOLS[cmd])}</span>`;
+        } else {
+          base = `<span class="scs-m-rm" data-cmd="${esc(cmd)}">${esc(cmd)}</span>`;
         }
-        if (Object.prototype.hasOwnProperty.call(SYMBOLS, cmd)) {
-          out += `<span class="scs-m-sym" data-cmd="${esc(cmd)}">${esc(SYMBOLS[cmd])}</span>`;
-          continue;
-        }
-        out += `<span class="scs-m-rm">${esc(cmd)}</span>`;
-        continue;
       }
 
-      let base = "";
-      if (ch === "{") {
-        const g = readGroup(src, i);
-        i = g.next;
-        base = parseLatex(g.content, editable);
-      } else if (/[a-zA-Z]/.test(ch)) {
-        base = `<var class="scs-m-var">${esc(ch)}</var>`;
-        i++;
-      } else if (/[0-9]/.test(ch)) {
-        base = `<span class="scs-m-num-lit">${esc(ch)}</span>`;
-        i++;
-      } else {
-        const sym = ch === "-" ? "−" : ch;
-        base = `<span class="scs-m-op">${esc(sym)}</span>`;
-        i++;
+      if (!base) {
+        if (ch === "{") {
+          const g = readGroup(src, i);
+          i = g.next;
+          base = parseLatex(g.content, editable);
+        } else if (/[a-zA-Z]/.test(ch)) {
+          base = `<var class="scs-m-var">${esc(ch)}</var>`;
+          i++;
+        } else if (/[0-9]/.test(ch)) {
+          base = `<span class="scs-m-num-lit">${esc(ch)}</span>`;
+          i++;
+        } else {
+          const sym = ch === "-" ? "−" : ch;
+          base = `<span class="scs-m-op">${esc(sym)}</span>`;
+          i++;
+        }
       }
 
       const scripts = readScripts(src, i);
@@ -297,9 +333,10 @@
   function domToLatex(node) {
     if (!node) return "";
     if (node.nodeType === 3) {
-      return node.nodeValue.replace(/−/g, "-").replace(/\u00A0/g, " ");
+      return node.nodeValue.replace(/−/g, "-").replace(/\u00A0/g, " ").replace(/\u200B/g, "");
     }
     if (node.nodeType !== 1) return "";
+    if (node.tagName === "BR") return "";
 
     const type = node.dataset ? node.dataset.node : null;
 
@@ -311,53 +348,45 @@
     if (type === "sqrt") {
       const degEl = node.querySelector(".scs-m-root-deg");
       const rad = domToLatex(node.querySelector(".scs-m-radicand")).trim();
-      return degEl ? `\\sqrt[${domToLatex(degEl).trim()}]{${rad}}` : `\\sqrt{${rad}}`;
+      return degEl ? `\\sqrt[${domToLatex(degEl).trim()}]{${rad}}` : `\\sqrt{${rad}}`; } if (type === "matrix") { const env = node.dataset.env \vert{}\vert{} "pmatrix"; const rows = Array.from(node.querySelectorAll(":scope > table > tbody > tr")).map(tr => Array.from(tr.querySelectorAll(":scope > td")).map(td => domToLatex(td).trim()).join(" & ") ); return `\\begin{${env}} ${rows.join(" \\\\ ")} \\end{${env}}`;
     }
-    if (type === "matrix") {
-      const env = node.dataset.env || "pmatrix";
-      const rows = Array.from(node.querySelectorAll("tr")).map(tr =>
-        Array.from(tr.querySelectorAll("td")).map(td => domToLatex(td).trim()).join(" & ")
+    if (type === "cases") {
+      const rows = Array.from(node.querySelectorAll(":scope > table > tbody > tr")).map(tr =>
+        Array.from(tr.querySelectorAll(":scope > td")).map(td => domToLatex(td).trim()).join(" & ")
       );
-      return `\\begin{${env}} ${rows.join(" \\\\ ")} \\end{${env}}`;
+      return `\\begin{cases} ${rows.join(" \\\\ ")} \\end{cases}`; } if (type === "accent") { const cmd = node.dataset.cmd \vert{}\vert{} "vec"; const bodyEl = node.querySelector(".scs-m-accent-body"); return `\\${cmd}{${domToLatex(bodyEl).trim()}}`; } if (type === "overline") { return `\\overline{${Array.from(node.childNodes).map(domToLatex).join("").trim()}}`;
     }
-    if (type === "bigop") {
-      const cmd = node.dataset.cmd || "sum";
-      const supEl = node.querySelector(".scs-m-lim-sup");
-      const subEl = node.querySelector(".scs-m-lim-sub");
-      let res = `\\${cmd}`;
-      if (subEl) res += `_{${domToLatex(subEl).trim()}}`;
-      if (supEl) res += `^{${domToLatex(supEl).trim()}}`;
+    if (type === "underline") {
+      return `\\underline{${Array.from(node.childNodes).map(domToLatex).join("").trim()}}`; } if (type === "text") { const cmd = node.dataset.cmd \vert{}\vert{} "text"; return `\\${cmd}{${Array.from(node.childNodes).map(domToLatex).join("")}}`; } if (type === "bold") { const cmd = node.dataset.cmd \vert{}\vert{} "mathbf"; return `\\${cmd}{${Array.from(node.childNodes).map(domToLatex).join("").trim()}}`; } if (type === "styled") { const cmd = node.dataset.cmd \vert{}\vert{} "mathrm"; return `\\${cmd}{${Array.from(node.childNodes).map(domToLatex).join("").trim()}}`; } if (type === "left" && node.dataset.raw) { return `\\left${node.dataset.raw} `;
+    }
+    if (type === "right" && node.dataset.raw) {
+      return `\\right${node.dataset.raw}`; } if (type === "bigop") { const cmd = node.dataset.cmd \vert{}\vert{} "sum"; const supEl = node.querySelector(".scs-m-lim-sup"); const subEl = node.querySelector(".scs-m-lim-sub"); let res = `\\${cmd}`;
+      if (subEl) res += `_{${domToLatex(subEl).trim()}}`; if (supEl) res += `^{${domToLatex(supEl).trim()}}`;
       return res + " ";
     }
     if (type === "scripted") {
-      const baseEl = node.querySelector(".scs-m-base");
+      const baseEl = node.querySelector(":scope > .scs-m-base");
       const baseText = baseEl ? domToLatex(baseEl).trim() : "";
-      const subsupEl = node.querySelector('[data-node="subsup"]');
+      const subsupEl = node.querySelector(':scope > [data-node="subsup"]');
       if (subsupEl) return `${baseText}${domToLatex(subsupEl)}`;
-      const supEl = node.querySelector('[data-node="sup"]');
+      const supEl = node.querySelector(':scope > [data-node="sup"]');
       if (supEl) return `${baseText}${domToLatex(supEl)}`;
-      const subEl = node.querySelector('[data-node="sub"]');
+      const subEl = node.querySelector(':scope > [data-node="sub"]');
       if (subEl) return `${baseText}${domToLatex(subEl)}`;
       return baseText;
     }
     if (type === "subsup") {
-      const supEl = node.querySelector("sup");
-      const subEl = node.querySelector("sub");
+      const supEl = node.querySelector(":scope > sup");
+      const subEl = node.querySelector(":scope > sub");
       return `_{${domToLatex(subEl).trim()}}^{${domToLatex(supEl).trim()}}`;
     }
     if (type === "sub") {
       const val = Array.from(node.childNodes).map(domToLatex).join("").trim();
-      return val ? `_{${val}}` : "";
-    }
-    if (type === "sup") {
-      const val = Array.from(node.childNodes).map(domToLatex).join("").trim();
-      return val ? `^{${val}}` : "";
+      return val ? `_{${val}}` : ""; } if (type === "sup") { const val = Array.from(node.childNodes).map(domToLatex).join("").trim(); return val ? `^{${val}}` : "";
     }
     if (type === "bb" && node.dataset.raw) {
-      return `\\mathbb{${node.dataset.raw}}`;
-    }
-    if (node.dataset && node.dataset.cmd && node.textContent.trim() === (SYMBOLS[node.dataset.cmd] || node.dataset.cmd)) {
-      return `\\${node.dataset.cmd} `;
+      return `\\mathbb{${node.dataset.raw}}`; } if (node.dataset && node.dataset.cmd) { const expected = SYMBOLS[node.dataset.cmd] \vert{}\vert{} node.dataset.cmd; if (node.textContent.trim() === expected) { return `\\${node.dataset.cmd} `;
+      }
     }
 
     return Array.from(node.childNodes).map(domToLatex).join("");
@@ -368,23 +397,19 @@
     if (!trimmed) return "";
     const inner = parseLatex(trimmed, Boolean(editable));
     const cls = displayMode ? "scs-math scs-math-display" : "scs-math";
-    return `<span class="${cls}">${inner}</span>`;
-  }
+    return `<span class="${cls}">${inner}</span>`; }  function renderRichText(raw) { let text = String(raw \vert{}\vert{} ""); const blocks = []; const pushBlock = (expr, display) => { blocks.push(renderToString(expr, display, false)); return `\u0000B${blocks.length - 1}\u0000`;
+    };
 
-  function renderRichText(raw) {
-    let text = String(raw || "");
-    const blocks = [];
-    text = text.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => {
-      blocks.push(renderToString(expr, true, false));
-      return `\u0000B${blocks.length - 1}\u0000`;
-    });
-    text = text.replace(/\$([^$\n]+?)\$/g, (_, expr) => {
-      blocks.push(renderToString(expr, false, false));
-      return `\u0000B${blocks.length - 1}\u0000`;
-    });
+    text = text.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => pushBlock(expr, true));
+    text = text.replace(/\\\[([\s\S]+?)\\\]/g, (_, expr) => pushBlock(expr, true));
+    text = text.replace(/\$([^$\n]+?)\$/g, (_, expr) => pushBlock(expr, false));
+    text = text.replace(/\\\(([^)\n]+?)\\\)/g, (_, expr) => pushBlock(expr, false));
+
     text = esc(text)
       .replace(/`([^`]+)`/g, `<code class="ai-code">$1</code>`)
       .replace(/\*\*([^*]+)\*\*/g, `<strong>$1</strong>`)
+      .replace(/^###\s+(.+)$/gm, `<strong>$1</strong>`)
+      .replace(/^##\s+(.+)$/gm, `<strong>$1</strong>`)
       .replace(/\n/g, "<br>");
     return text.replace(/\u0000B(\d+)\u0000/g, (_, idx) => blocks[Number(idx)]);
   }
