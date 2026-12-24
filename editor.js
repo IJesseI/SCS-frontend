@@ -638,33 +638,25 @@ function updateFormulaModeBtn() {
 function toggleFormulaMode() {
   if (activeTabId !== "document") switchTab("document");
 
-  // Если уже в режиме LaTeX — сохраняем и выходим
-  if (activeInlineBlock && activeInlineBlock.classList.contains("latex-mode")) {
+  // Если уже внутри редактируемой формулы — сохраняем и выходим
+  if (activeInlineBlock && docBodyEl.contains(activeInlineBlock)) {
     closeInlineEditor(activeInlineBlock);
     return;
   }
 
-  // Если внутри визуального редактора формулы — переключаем его же в LaTeX-ввод
-  if (activeInlineBlock && docBodyEl.contains(activeInlineBlock)) {
-    const surface = activeInlineBlock.querySelector(".live-math-surface");
-    const currentLatex = (surface ? SCSLatex.domToLatex(surface) : activeInlineBlock.dataset.latex || "").trim();
-    openLatexModeEditor(activeInlineBlock, currentLatex);
-    return;
-  }
-
-  // Если курсор в обычном тексте — проверяем, не стоит ли он внутри/рядом с .doc-math
+  // Если курсор стоит внутри/рядом с существующей формулой — открываем её в живом режиме
   const sel = window.getSelection();
   if (sel && sel.rangeCount > 0) {
     const node = sel.anchorNode;
     const el = node && node.nodeType === 1 ? node : node?.parentElement;
     const nearbyMath = el?.closest?.(".doc-math");
     if (nearbyMath && docBodyEl.contains(nearbyMath)) {
-      openLatexModeEditor(nearbyMath, nearbyMath.dataset.latex || "");
+      openInlineEditor(nearbyMath);
       return;
     }
   }
 
-  // Иначе создаём новый блок формулы в текущей позиции и сразу включаем режим LaTeX
+  // Иначе создаём новый блок формулы в текущей позиции и открываем живой визуальный режим
   saveSelection();
   const span = document.createElement("span");
   span.className = "doc-math";
@@ -683,7 +675,7 @@ function toggleFormulaMode() {
     docBodyEl.appendChild(space);
   }
 
-  openLatexModeEditor(span, "");
+  openInlineEditor(span);
 }
 
 function openLatexModeEditor(mathEl, currentLatex) {
@@ -691,16 +683,21 @@ function openLatexModeEditor(mathEl, currentLatex) {
   formulaModeActive = true;
   updateFormulaModeBtn();
 
+  mathEl.removeAttribute("title");
   mathEl.classList.remove("editing");
   mathEl.classList.add("latex-mode");
   mathEl.innerHTML = `
     <input type="text" class="inline-math-input" placeholder="Вводи LaTeX, например: \\frac{a}{b} + x^2" autocomplete="off" />
     <div class="inline-math-preview">${renderLatexToHtml(currentLatex)}</div>
-    <div class="inline-math-hint">Режим LaTeX · Enter или кнопка сверху — сохранить</div>
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+      <span class="inline-math-hint">Режим LaTeX · Enter — сохранить</span>
+      <button type="button" class="tool-btn" data-switch="visual" style="padding:2px 8px; font-size:11px;">Визуально</button>
+    </div>
   `;
 
   const input = mathEl.querySelector(".inline-math-input");
   const preview = mathEl.querySelector(".inline-math-preview");
+  const switchBtn = mathEl.querySelector('[data-switch="visual"]');
   input.value = currentLatex;
 
   input.addEventListener("input", () => {
@@ -715,6 +712,12 @@ function openLatexModeEditor(mathEl, currentLatex) {
     }
   });
 
+  switchBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    mathEl.dataset.latex = input.value;
+    openInlineEditor(mathEl);
+  });
+
   input.focus();
   input.setSelectionRange(input.value.length, input.value.length);
 }
@@ -722,15 +725,23 @@ function openLatexModeEditor(mathEl, currentLatex) {
 function openInlineEditor(mathEl) {
   if (activeInlineBlock && activeInlineBlock !== mathEl) closeInlineEditor(activeInlineBlock);
   activeInlineBlock = mathEl;
-  const currentLatex = mathEl.dataset.latex || "";
+  formulaModeActive = true;
+  updateFormulaModeBtn();
 
+  const currentLatex = mathEl.dataset.latex || "";
+  mathEl.removeAttribute("title");
+  mathEl.classList.remove("latex-mode");
   mathEl.classList.add("editing");
   mathEl.innerHTML = `
     <div class="live-math-surface" contenteditable="true">${SCSLatex.renderToString(currentLatex, false, true)}</div>
-    <div class="inline-math-hint">Кликай и меняй символы прямо в формуле · Enter — сохранить</div>
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+      <span class="inline-math-hint">Кликай и меняй символы вживую · Enter — сохранить</span>
+      <button type="button" class="tool-btn" data-switch="latex" style="padding:2px 8px; font-size:11px;">LaTeX</button>
+    </div>
   `;
 
   const surface = mathEl.querySelector(".live-math-surface");
+  const switchBtn = mathEl.querySelector('[data-switch="latex"]');
 
   surface.addEventListener("input", () => {
     mathEl.dataset.latex = SCSLatex.domToLatex(surface).trim();
@@ -741,6 +752,13 @@ function openInlineEditor(mathEl) {
       e.preventDefault();
       closeInlineEditor(mathEl);
     }
+  });
+
+  switchBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const latex = SCSLatex.domToLatex(surface).trim();
+    mathEl.dataset.latex = latex;
+    openLatexModeEditor(mathEl, latex);
   });
 
   surface.focus();
