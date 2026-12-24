@@ -2,6 +2,14 @@ const API_URL = "http://aeagbohztksdqiqzuzrpsp3a.147.45.75.150.sslip.io";
 const STORAGE_DOC_KEY = "scs-editor-doc-v2";
 const STORAGE_PRESETS_KEY = "scs-editor-presets-v1";
 const STORAGE_FONT_KEY = "scs-editor-font-v1";
+const STORAGE_LAYOUT_KEY = "scs-editor-layout-v1";
+
+const DEFAULT_LAYOUT = {
+  aiWidth: 400,
+  presetsWidth: 380,
+  sheetWidth: 794,
+  sheetPad: 56
+};
 
 const GREEK_VARS = new Set([
   "\\alpha", "\\beta", "\\gamma", "\\delta", "\\epsilon", "\\varepsilon",
@@ -18,8 +26,9 @@ const SYMBOL_CATEGORIES = [
     name: "Кванторы",
     items: [
       ["∀", "\\forall "], ["∃", "\\exists "], ["∄", "\\nexists "], ["¬", "\\neg "],
-      ["∧", "\\land "], ["∨", "\\lor "], ["⊤", "\\top "], ["⊥", "\\bot "],
-      ["⊢", "\\vdash "], ["⊨", "\\vDash "], ["∴", "\\therefore "], ["∵", "\\because "]
+      ["∧", "\\land "], ["∨", "\\lor "], ["⊻", "\\veebar "], ["⊤", "\\top "], ["⊥", "\\bot "],
+      ["⊢", "\\vdash "], ["⊨", "\\vDash "], ["⊭", "\\nvDash "], ["≡", "\\equiv "],
+      ["∴", "\\therefore "], ["∵", "\\because "], ["∎", "\\blacksquare "], ["□", "\\square "]
     ]
   },
   {
@@ -28,43 +37,82 @@ const SYMBOL_CATEGORIES = [
       ["→", "\\to "], ["←", "\\leftarrow "], ["↔", "\\leftrightarrow "],
       ["⇒", "\\Rightarrow "], ["⇐", "\\Leftarrow "], ["⇔", "\\Leftrightarrow "],
       ["↦", "\\mapsto "], ["⟶", "\\longrightarrow "], ["⟵", "\\longleftarrow "],
-      ["↑", "\\uparrow "], ["↓", "\\downarrow "], ["↗", "\\nearrow "], ["↘", "\\searrow "]
+      ["⟹", "\\Longrightarrow "], ["⟸", "\\Longleftarrow "], ["⟺", "\\Longleftrightarrow "],
+      ["↑", "\\uparrow "], ["↓", "\\downarrow "], ["↕", "\\updownarrow "],
+      ["↗", "\\nearrow "], ["↘", "\\searrow "], ["↙", "\\swarrow "], ["↖", "\\nwarrow "],
+      ["↪", "\\hookrightarrow "], ["↩", "\\hookleftarrow "], ["↠", "\\twoheadrightarrow "]
     ]
   },
   {
     name: "Множества",
     items: [
-      ["∈", "\\in "], ["∉", "\\notin "], ["⊂", "\\subset "], ["⊆", "\\subseteq "],
-      ["⊃", "\\supset "], ["⊇", "\\supseteq "], ["∪", "\\cup "], ["∩", "\\cap "],
-      ["∅", "\\emptyset "], ["∖", "\\setminus "], ["ℝ", "\\mathbb{R}"], ["ℕ", "\\mathbb{N}"],
-      ["ℤ", "\\mathbb{Z}"], ["ℚ", "\\mathbb{Q}"], ["ℂ", "\\mathbb{C}"]
+      ["∈", "\\in "], ["∉", "\\notin "], ["∋", "\\ni "], ["⊂", "\\subset "], ["⊆", "\\subseteq "],
+      ["⊊", "\\subsetneq "], ["⊃", "\\supset "], ["⊇", "\\supseteq "], ["⊋", "\\supsetneq "],
+      ["∪", "\\cup "], ["∩", "\\cap "], ["⋃", "\\bigcup "], ["⋂", "\\bigcap "],
+      ["∅", "\\emptyset "], ["∖", "\\setminus "], ["×", "\\times "], ["ℵ", "\\aleph "],
+      ["ℝ", "\\mathbb{R}"], ["ℕ", "\\mathbb{N}"], ["ℤ", "\\mathbb{Z}"], ["ℚ", "\\mathbb{Q}"],
+      ["ℂ", "\\mathbb{C}"], ["ℙ", "\\mathbb{P}"], ["𝔼", "\\mathbb{E}"], ["𝔽", "\\mathbb{F}"],
+      ["𝕀", "\\mathbb{I}"], ["𝕂", "\\mathbb{K}"]
     ]
   },
   {
     name: "Отношения",
     items: [
-      ["=", "="], ["≠", "\\neq "], ["≈", "\\approx "], ["≡", "\\equiv "],
-      ["<", "<"], ["≤", "\\le "], [">", ">"], ["≥", "\\ge "],
-      ["≪", "\\ll "], ["≫", "\\gg "], ["∝", "\\propto "], ["∼", "\\sim "]
+      ["=", "="], ["≠", "\\neq "], ["≈", "\\approx "], ["≡", "\\equiv "], ["≅", "\\cong "],
+      ["≃", "\\simeq "], ["∼", "\\sim "], ["∝", "\\propto "], ["≜", "\\triangleq "],
+      ["<", "<"], ["≤", "\\le "], [">", ">"], ["≥", "\\ge "], ["≪", "\\ll "], ["≫", "\\gg "],
+      ["≺", "\\prec "], ["⪯", "\\preceq "], ["≻", "\\succ "], ["⪰", "\\succeq "],
+      ["⊥", "\\perp "], ["∥", "\\parallel "], ["∣", "\\mid "], ["∤", "\\nmid "]
     ]
   },
   {
     name: "Операторы",
     items: [
-      ["∑", "\\sum_{i=1}^{n}"], ["∏", "\\prod_{i=1}^{n}"], ["∫", "\\int_{a}^{b}"],
-      ["∮", "\\oint "], ["∂", "\\partial "], ["∇", "\\nabla "], ["√", "\\sqrt{x}"],
-      ["a/b", "\\frac{a}{b}"], ["∞", "\\infty "], ["±", "\\pm "], ["×", "\\times "],
-      ["·", "\\cdot "], ["÷", "\\div "], ["⊕", "\\oplus "], ["⊗", "\\otimes "]
+      ["∑", "\\sum_{i=1}^{n}"], ["∏", "\\prod_{i=1}^{n}"], ["∐", "\\coprod "],
+      ["∫", "\\int_{a}^{b}"], ["∬", "\\iint "], ["∭", "\\iiint "], ["∮", "\\oint "],
+      ["∂", "\\partial "], ["∇", "\\nabla "], ["√", "\\sqrt{x}"], ["a/b", "\\frac{a}{b}"],
+      ["∞", "\\infty "], ["±", "\\pm "], ["∓", "\\mp "], ["×", "\\times "], ["·", "\\cdot "],
+      ["÷", "\\div "], ["∘", "\\circ "], ["•", "\\bullet "], ["∗", "\\ast "],
+      ["⊕", "\\oplus "], ["⊗", "\\otimes "], ["⊖", "\\ominus "], ["⊙", "\\odot "],
+      ["†", "\\dagger "], ["‡", "\\ddagger "], ["★", "\\star "]
     ]
   },
   {
     name: "Греческие",
     items: [
       ["α", "\\alpha "], ["β", "\\beta "], ["γ", "\\gamma "], ["δ", "\\delta "],
-      ["ε", "\\varepsilon "], ["θ", "\\theta "], ["λ", "\\lambda "], ["μ", "\\mu "],
-      ["π", "\\pi "], ["ρ", "\\rho "], ["σ", "\\sigma "], ["φ", "\\varphi "],
-      ["ψ", "\\psi "], ["ω", "\\omega "], ["Δ", "\\Delta "], ["Σ", "\\Sigma "],
-      ["Φ", "\\Phi "], ["Ω", "\\Omega "]
+      ["ε", "\\varepsilon "], ["ϵ", "\\epsilon "], ["ζ", "\\zeta "], ["η", "\\eta "],
+      ["θ", "\\theta "], ["ϑ", "\\vartheta "], ["ι", "\\iota "], ["κ", "\\kappa "],
+      ["λ", "\\lambda "], ["μ", "\\mu "], ["ν", "\\nu "], ["ξ", "\\xi "],
+      ["π", "\\pi "], ["ϖ", "\\varpi "], ["ρ", "\\rho "], ["ϱ", "\\varrho "],
+      ["σ", "\\sigma "], ["ς", "\\varsigma "], ["τ", "\\tau "], ["υ", "\\upsilon "],
+      ["φ", "\\varphi "], ["ϕ", "\\phi "], ["χ", "\\chi "], ["ψ", "\\psi "], ["ω", "\\omega "],
+      ["Γ", "\\Gamma "], ["Δ", "\\Delta "], ["Θ", "\\Theta "], ["Λ", "\\Lambda "],
+      ["Ξ", "\\Xi "], ["Π", "\\Pi "], ["Σ", "\\Sigma "], ["Υ", "\\Upsilon "],
+      ["Φ", "\\Phi "], ["Ψ", "\\Psi "], ["Ω", "\\Omega "]
+    ]
+  },
+  {
+    name: "Буквы / Шрифты",
+    items: [
+      ["𝒜", "\\mathcal{A}"], ["ℬ", "\\mathcal{B}"], ["𝒞", "\\mathcal{C}"], ["𝒟", "\\mathcal{D}"],
+      ["ℰ", "\\mathcal{E}"], ["ℱ", "\\mathcal{F}"], ["𝒢", "\\mathcal{G}"], ["ℋ", "\\mathcal{H}"],
+      ["𝒥", "\\mathcal{J}"], ["𝒦", "\\mathcal{K}"], ["ℒ", "\\mathcal{L}"], ["ℳ", "\\mathcal{M}"],
+      ["𝒩", "\\mathcal{N}"], ["𝒪", "\\mathcal{O}"], ["𝒫", "\\mathcal{P}"], ["𝒬", "\\mathcal{Q}"],
+      ["ℛ", "\\mathcal{R}"], ["𝒮", "\\mathcal{S}"], ["𝒯", "\\mathcal{T}"], ["𝒰", "\\mathcal{U}"],
+      ["𝒱", "\\mathcal{V}"], ["𝒲", "\\mathcal{W}"], ["𝒳", "\\mathcal{X}"], ["𝒴", "\\mathcal{Y}"], ["𝒵", "\\mathcal{Z}"],
+      ["𝔤", "\\mathfrak{g}"], ["𝔥", "\\mathfrak{h}"], ["𝔭", "\\mathfrak{p}"], ["𝔮", "\\mathfrak{q}"],
+      ["ℓ", "\\ell "], ["ℏ", "\\hbar "], ["℘", "\\wp "], ["ℜ", "\\Re "], ["ℑ", "\\Im "]
+    ]
+  },
+  {
+    name: "Скобки / Топология",
+    items: [
+      ["⟨", "\\langle "], ["⟩", "\\rangle "], ["⌊", "\\lfloor "], ["⌋", "\\rfloor "],
+      ["⌈", "\\lceil "], ["⌉", "\\rceil "], ["‖", "\\| "], ["⟦", "[["], ["⟧", "]]"],
+      ["…", "\\ldots "], ["⋯", "\\cdots "], ["⋮", "\\vdots "], ["⋱", "\\ddots "],
+      ["′", "\\prime "], ["°", "\\degree "], ["∠", "\\angle "], ["△", "\\triangle "],
+      ["∩", "\\cap "], ["∪", "\\cup "], ["∂", "\\partial "], ["∅", "\\emptyset "]
     ]
   }
 ];
@@ -116,7 +164,58 @@ function loadDocFont() {
   }
 }
 
-/* === Панель разработчика: загрузка шрифтов, символы, картинки, графики === */
+/* === Настройка и сброс рабочего места === */
+
+function applyWorkspaceLayout(cfg) {
+  const root = document.documentElement;
+  root.style.setProperty("--ai-width", `${cfg.aiWidth}px`);
+  root.style.setProperty("--presets-width", `${cfg.presetsWidth}px`);
+  root.style.setProperty("--sheet-width", `${cfg.sheetWidth}px`);
+  root.style.setProperty("--sheet-pad", `${cfg.sheetPad}px`);
+
+  const setVal = (id, val, labelId) => {
+    const el = document.getElementById(id);
+    const lbl = document.getElementById(labelId);
+    if (el) el.value = val;
+    if (lbl) lbl.textContent = `${val}px`;
+  };
+  setVal("ws-ai-width", cfg.aiWidth, "ws-ai-val");
+  setVal("ws-presets-width", cfg.presetsWidth, "ws-presets-val");
+  setVal("ws-sheet-width", cfg.sheetWidth, "ws-sheet-val");
+  setVal("ws-sheet-pad", cfg.sheetPad, "ws-pad-val");
+}
+
+function loadWorkspaceLayout() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_LAYOUT_KEY) || "null");
+    applyWorkspaceLayout({ ...DEFAULT_LAYOUT, ...(saved || {}) });
+  } catch {
+    applyWorkspaceLayout(DEFAULT_LAYOUT);
+  }
+}
+
+function openWorkspaceModal() {
+  document.getElementById("workspace-modal").classList.remove("hidden");
+}
+
+function previewWorkspaceLayout() {
+  const cfg = {
+    aiWidth: Number(document.getElementById("ws-ai-width").value),
+    presetsWidth: Number(document.getElementById("ws-presets-width").value),
+    sheetWidth: Number(document.getElementById("ws-sheet-width").value),
+    sheetPad: Number(document.getElementById("ws-sheet-pad").value)
+  };
+  applyWorkspaceLayout(cfg);
+  localStorage.setItem(STORAGE_LAYOUT_KEY, JSON.stringify(cfg));
+}
+
+function resetWorkspaceLayout() {
+  localStorage.removeItem(STORAGE_LAYOUT_KEY);
+  applyWorkspaceLayout(DEFAULT_LAYOUT);
+  showToast("Рабочее место сброшено по умолчанию");
+}
+
+/* === Панель разработчика: шрифты, символы, фото, графики, новый лист === */
 
 document.getElementById("custom-font-input").addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
@@ -145,6 +244,21 @@ document.getElementById("custom-font-input").addEventListener("change", async (e
     e.target.value = "";
   }
 });
+
+function insertNewSheet() {
+  saveSelection();
+  if (activeTabId !== "document") switchTab("document");
+  const br = document.createElement("div");
+  br.className = "doc-page-break";
+  br.contentEditable = "false";
+  const p = document.createElement("p");
+  p.innerHTML = "<br>";
+  insertNodeAtCursor(br);
+  br.after(p);
+  updateStats();
+  saveDocumentDraft(true);
+  showToast("Добавлен новый лист");
+}
 
 function openSymbolsModal() {
   saveSelection();
@@ -204,14 +318,21 @@ document.getElementById("doc-image-input").addEventListener("change", (e) => {
   const reader = new FileReader();
   reader.onload = () => {
     if (activeTabId !== "document") switchTab("document");
+    const wrap = document.createElement("div");
+    wrap.className = "resizable-media";
+    wrap.contentEditable = "false";
+    wrap.style.width = "420px";
+    wrap.style.height = "auto";
+
     const img = document.createElement("img");
     img.src = reader.result;
     img.alt = file.name;
-    img.className = "doc-image";
-    insertNodeAtCursor(img);
+    wrap.appendChild(img);
+
+    insertNodeAtCursor(wrap);
     updateStats();
     saveDocumentDraft(true);
-    showToast("Изображение вставлено в документ");
+    showToast("Фото вставлено (можно растягивать за правый нижний угол)");
   };
   reader.readAsDataURL(file);
   e.target.value = "";
@@ -280,11 +401,7 @@ function drawGraphPreview() {
   for (let i = 0; i <= steps; i++) {
     const x = xmin + (i / steps) * (xmax - xmin);
     let y;
-    try {
-      y = Number(fn(x));
-    } catch {
-      y = NaN;
-    }
+    try { y = Number(fn(x)); } catch { y = NaN; }
     samples.push({ x, y });
     if (Number.isFinite(y)) {
       if (y < ymin) ymin = y;
@@ -301,7 +418,6 @@ function drawGraphPreview() {
   const toX = (x) => ((x - xmin) / (xmax - xmin)) * w;
   const toY = (y) => h - ((y - ymin) / (ymax - ymin)) * h;
 
-  // Сетка
   ctx.strokeStyle = "#1e293b";
   ctx.lineWidth = 1;
   for (let i = 1; i < 10; i++) {
@@ -311,7 +427,6 @@ function drawGraphPreview() {
     ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
   }
 
-  // Оси
   ctx.strokeStyle = "#64748b";
   ctx.lineWidth = 1.5;
   if (xmin <= 0 && xmax >= 0) {
@@ -323,7 +438,6 @@ function drawGraphPreview() {
     ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(w, oy); ctx.stroke();
   }
 
-  // Кривая
   ctx.strokeStyle = "#6366f1";
   ctx.lineWidth = 2.2;
   ctx.beginPath();
@@ -341,16 +455,24 @@ function drawGraphPreview() {
 function insertCanvasGraph() {
   drawGraphPreview();
   const canvas = document.getElementById("graph-preview-canvas");
+
+  const wrap = document.createElement("div");
+  wrap.className = "resizable-media";
+  wrap.contentEditable = "false";
+  wrap.style.width = "480px";
+  wrap.style.height = "240px";
+
   const img = document.createElement("img");
   img.src = canvas.toDataURL("image/png");
   img.alt = `График: ${document.getElementById("graph-expr-input").value}`;
-  img.className = "doc-graph-img";
+  wrap.appendChild(img);
+
   closeModal("graph-modal");
   if (activeTabId !== "document") switchTab("document");
-  insertNodeAtCursor(img);
+  insertNodeAtCursor(wrap);
   updateStats();
   saveDocumentDraft(true);
-  showToast("График вставлен в документ");
+  showToast("График вставлен (можно растягивать за правый нижний угол)");
 }
 
 function insertEmbedGraph() {
@@ -376,12 +498,11 @@ function insertEmbedGraph() {
   }
 
   const wrap = document.createElement("div");
-  wrap.className = "doc-embed-wrap";
+  wrap.className = "resizable-media embed-media";
   wrap.contentEditable = "false";
 
   const iframe = document.createElement("iframe");
   iframe.src = embedUrl;
-  iframe.className = "doc-embed-frame";
   iframe.loading = "lazy";
   wrap.appendChild(iframe);
 
@@ -555,14 +676,8 @@ function extractFormulasFromText(raw) {
     }
   };
 
-  text.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => {
-    add(expr);
-    return "";
-  });
-  text.replace(/\$([^$\n]+?)\$/g, (_, expr) => {
-    add(expr);
-    return "";
-  });
+  text.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => { add(expr); return ""; });
+  text.replace(/\$([^$\n]+?)\$/g, (_, expr) => { add(expr); return ""; });
 
   return found;
 }
@@ -1368,6 +1483,7 @@ function loadState() {
     if (rawPresets) presets = JSON.parse(rawPresets) || [];
   } catch { presets = []; }
 
+  loadWorkspaceLayout();
   loadDocFont();
   renderAiHistory();
   updateStats();
