@@ -47,6 +47,12 @@
         </div>
 
         <div class="toolbar">
+          <select id="font-select" class="font-select" title="Шрифт документа" onchange="changeDocFont(this.value)">
+            <option value='system-ui, -apple-system, "Segoe UI", sans-serif'>Sans (Системный)</option>
+            <option value='Georgia, "Times New Roman", serif'>Serif (Times / Georgia)</option>
+            <option value='"Cambria Math", "Times New Roman", serif'>Cambria (Научный)</option>
+            <option value='ui-monospace, Consolas, "Courier New", monospace'>Monospace (Код)</option>
+          </select>
           <button class="tool-btn" onmousedown="event.preventDefault()" onclick="execFormat('bold')">Жирный</button>
           <button class="tool-btn" onmousedown="event.preventDefault()" onclick="execFormat('italic')">Курсив</button>
           <button class="tool-btn" onmousedown="event.preventDefault()" onclick="execFormat('formatBlock', 'H2')">Подзаголовок</button>
@@ -87,9 +93,20 @@
             type="text"
             id="formula-latex-input"
             class="latex-input"
-            placeholder="Введи LaTeX, например: \forall x \in \mathbb{R}, \frac{a}{b} \implies x_1 \le x_2"
+            placeholder="Введи LaTeX, например: x_{1}^{2} + \frac{a}{b}"
             autocomplete="off"
           />
+
+          <!-- Отдельная плашка режимов Индекс / Степень -->
+          <div class="script-mode-bar">
+            <button type="button" class="mode-btn" id="btn-mode-sub" onclick="toggleScriptMode('sub')" title="Ctrl + _ (или Alt + -)">
+              <span>x<sub>n</sub></span> Нижний индекс
+            </button>
+            <button type="button" class="mode-btn" id="btn-mode-sup" onclick="toggleScriptMode('sup')" title="Ctrl + ^ (или Alt + =)">
+              <span>x<sup>n</sup></span> Верхняя степень
+            </button>
+            <span class="mode-status" id="mode-status">Обычный ввод · Esc — выйти из режима</span>
+          </div>
 
           <!-- Палитра символов как в Word -->
           <div class="symbol-palette">
