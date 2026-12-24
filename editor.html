@@ -21,7 +21,6 @@
   <div class="tabs-bar" id="tabs-bar"></div>
 
   <div class="editor-layout">
-    <!-- Левая панель AI -->
     <aside class="ai-sidebar">
       <div class="ai-header">
         <span class="ai-title">AI-ассистент</span>
@@ -39,7 +38,6 @@
     </aside>
 
     <main class="center-column">
-      <!-- Лист документа -->
       <section class="sheet-view" id="document-view">
         <div class="doc-meta-row">
           <input type="text" id="doc-title" class="title-input" placeholder="Заголовок статьи..." />
@@ -76,7 +74,6 @@
         </div>
       </section>
 
-      <!-- Лист пресета -->
       <section class="sheet-view hidden" id="preset-view">
         <div class="preset-sheet-header">
           <input type="text" id="preset-name-input" class="title-input" placeholder="Название пресета..." />
@@ -97,18 +94,16 @@
             autocomplete="off"
           />
 
-          <!-- Отдельная плашка режимов Индекс / Степень -->
           <div class="script-mode-bar">
-            <button type="button" class="mode-btn" id="btn-mode-sub" onclick="toggleScriptMode('sub')" title="Ctrl + _ (или Alt + -)">
+            <button type="button" class="mode-btn" id="btn-mode-sub" onclick="toggleScriptMode('sub')" title="Alt + -">
               <span>x<sub>n</sub></span> Нижний индекс
             </button>
-            <button type="button" class="mode-btn" id="btn-mode-sup" onclick="toggleScriptMode('sup')" title="Ctrl + ^ (или Alt + =)">
+            <button type="button" class="mode-btn" id="btn-mode-sup" onclick="toggleScriptMode('sup')" title="Alt + =">
               <span>x<sup>n</sup></span> Верхняя степень
             </button>
             <span class="mode-status" id="mode-status">Обычный ввод · Esc — выйти из режима</span>
           </div>
 
-          <!-- Палитра символов как в Word -->
           <div class="symbol-palette">
             <div class="symbol-tabs" id="symbol-tabs"></div>
             <div class="symbol-grid" id="symbol-grid"></div>
@@ -127,20 +122,16 @@
       </section>
     </main>
 
-    <!-- Правая панель пресетов -->
     <aside class="presets-sidebar">
       <div class="presets-header">
         <button class="flat-btn primary full-width" onclick="openAddPresetModal()">+ Добавить пресет</button>
       </div>
-
       <div class="presets-chips" id="presets-chips"></div>
-
       <div class="presets-feed-title">Лента формул (все пресеты)</div>
       <div class="presets-feed" id="presets-feed"></div>
     </aside>
   </div>
 
-  <!-- Модальное окно 1: Добавить пресет -->
   <div class="modal-backdrop hidden" id="add-preset-modal" onclick="closeModalOnBackdrop(event, 'add-preset-modal')">
     <div class="modal-card">
       <div class="modal-header">
@@ -155,7 +146,6 @@
     </div>
   </div>
 
-  <!-- Модальное окно 2: Замена обозначений -->
   <div class="modal-backdrop hidden" id="vars-modal" onclick="closeModalOnBackdrop(event, 'vars-modal')">
     <div class="modal-card modal-wide">
       <div class="modal-header">
@@ -171,7 +161,6 @@
     </div>
   </div>
 
-  <!-- Модальное окно 3: Быстрая вставка формулы -->
   <div class="modal-backdrop hidden" id="inline-formula-modal" onclick="closeModalOnBackdrop(event, 'inline-formula-modal')">
     <div class="modal-card modal-wide">
       <div class="modal-header">
