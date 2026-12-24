@@ -212,15 +212,28 @@ function selectSymbolCategory(idx) {
   renderSymbolPalette();
 }
 
+/*
+ * Токенизатор LaTeX:
+ * 1) Не трогает \begin{...}, \end{...}, \text{...}, \mathbb{...}, \mathrm{...} и т.п.
+ * 2) Склеивает букву/греческую букву с нижним индексом (a_{11}, a_11, \alpha_{i}) в ОДИН токен переменной.
+ */
 function tokenizeLatex(latex) {
   const tokens = [];
-  const regex = /(\\(?:text|mathrm|mathbf|mathbb|mathcal|operatorname)\{[^{}]*\})|(\\[a-zA-Z]+)|([a-zA-Z])|([^\\a-zA-Z]+)/g;
+  const regex = /(\\(?:begin|end|text|textrm|mathrm|mathbf|mathbb|mathcal|operatorname)\{[^{}]*\})|(\\[a-zA-Z]+(?:_(?:\{[^{}]*\}|[a-zA-Z0-9]+))?)|([a-zA-Z](?:_(?:\{[^{}]*\}|[a-zA-Z0-9]+))?)|(\\\\|\\[^a-zA-Z])|([^\\a-zA-Z]+)/g;
   let match;
   while ((match = regex.exec(latex)) !== null) {
-    if (match[1]) tokens.push({ type: "raw", value: match[1] });
-    else if (match[2]) tokens.push({ type: GREEK_VARS.has(match[2]) ? "var" : "raw", value: match[2] });
-    else if (match[3]) tokens.push({ type: "var", value: match[3] });
-    else tokens.push({ type: "raw", value: match[4] });
+    if (match[1]) {
+      tokens.push({ type: "raw", value: match[1] });
+    } else if (match[2]) {
+      const baseCmd = match[2].split("_")[0];
+      tokens.push({ type: GREEK_VARS.has(baseCmd) ? "var" : "raw", value: match[2] });
+    } else if (match[3]) {
+      tokens.push({ type: "var", value: match[3] });
+    } else if (match[4]) {
+      tokens.push({ type: "raw", value: match[4] });
+    } else {
+      tokens.push({ type: "raw", value: match[5] });
+    }
   }
   return tokens;
 }
@@ -758,13 +771,11 @@ function updateFormulaModeBtn() {
 function toggleFormulaMode() {
   if (activeTabId !== "document") switchTab("document");
 
-  // Если уже внутри редактируемой формулы — сохраняем и выходим
   if (activeInlineBlock && docBodyEl.contains(activeInlineBlock)) {
     closeInlineEditor(activeInlineBlock);
     return;
   }
 
-  // Если курсор стоит внутри/рядом с существующей формулой — открываем её в живом режиме
   const sel = window.getSelection();
   if (sel && sel.rangeCount > 0) {
     const node = sel.anchorNode;
@@ -776,7 +787,6 @@ function toggleFormulaMode() {
     }
   }
 
-  // Иначе создаём новый блок формулы в текущей позиции и открываем живой визуальный режим
   saveSelection();
   const span = document.createElement("span");
   span.className = "doc-math";
