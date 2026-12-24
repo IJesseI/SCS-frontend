@@ -20,9 +20,19 @@
 
   <div class="tabs-bar" id="tabs-bar"></div>
 
+  <!-- Полоса режима макета (без ползунков — растягивание боковых панелей за края) -->
+  <div class="layout-mode-banner hidden" id="layout-mode-banner">
+    <span>Режим макета: перетаскивайте края панели AI или панели пресетов в стороны · Лист документа фиксированной ширины</span>
+    <div class="layout-banner-actions">
+      <button type="button" class="flat-btn danger" onclick="resetWorkspaceLayout()">Сбросить</button>
+      <button type="button" class="flat-btn primary" onclick="toggleLayoutEditMode(false)">Готово</button>
+    </div>
+  </div>
+
   <div class="editor-layout" id="editor-layout">
-    <!-- AI-ассистент (теперь крайний слева) -->
-    <aside class="ai-sidebar">
+    <!-- AI-ассистент -->
+    <aside class="ai-sidebar" id="ai-sidebar">
+      <div class="panel-layout-badge">AI-панель · <span id="badge-ai-width">400px</span></div>
       <div class="ai-header">
         <span class="ai-title">AI-ассистент</span>
         <span class="ai-badge">Gemini</span>
@@ -36,87 +46,115 @@
         <input type="text" id="ai-input" class="ai-input" placeholder="Спросить AI..." autocomplete="off" />
         <button type="submit" class="flat-btn primary ai-send-btn" aria-label="Отправить">&rarr;</button>
       </form>
+      <div class="panel-resize-handle right-handle" data-panel="ai" title="Потяните, чтобы изменить ширину панели AI"></div>
     </aside>
 
-    <!-- Вертикальная панель разработчика СПРАВА от AI -->
+    <!-- Панель разработчика в аккуратном блоке справа от AI -->
     <aside class="dev-toolbar" aria-label="Панель разработчика">
-      <button
-        type="button"
-        class="dev-tool-btn"
-        title="Загрузить свой шрифт (.ttf, .otf, .woff, .woff2)"
-        onclick="document.getElementById('custom-font-input').click()"
-      >
-        <span class="dev-icon">Aa</span>
-        <span class="dev-label">Шрифт</span>
-      </button>
-      <input type="file" id="custom-font-input" accept=".ttf,.otf,.woff,.woff2" class="hidden" />
+      <div class="dev-block-header">Инстр.</div>
+      <div class="dev-tools-list">
+        <button
+          type="button"
+          class="dev-tool-btn"
+          title="Загрузить свой шрифт (.ttf, .otf, .woff, .woff2)"
+          onclick="document.getElementById('custom-font-input').click()"
+        >
+          <span class="dev-icon">Aa</span>
+          <span class="dev-label">Шрифт</span>
+        </button>
+        <input type="file" id="custom-font-input" accept=".ttf,.otf,.woff,.woff2" class="hidden" />
 
-      <button
-        type="button"
-        class="dev-tool-btn"
-        title="Вставить математический символ или букву"
-        onmousedown="event.preventDefault()"
-        onclick="openSymbolsModal()"
-      >
-        <span class="dev-icon">Ω</span>
-        <span class="dev-label">Символ</span>
-      </button>
+        <button
+          type="button"
+          class="dev-tool-btn"
+          title="Вставить математический символ или букву"
+          onmousedown="event.preventDefault()"
+          onclick="openSymbolsModal()"
+        >
+          <span class="dev-icon">Ω</span>
+          <span class="dev-label">Символ</span>
+        </button>
 
-      <button
-        type="button"
-        class="dev-tool-btn"
-        title="Вставить картинку с компьютера (можно растягивать за угол)"
-        onmousedown="event.preventDefault()"
-        onclick="triggerImageInsert()"
-      >
-        <span class="dev-icon">▣</span>
-        <span class="dev-label">Фото</span>
-      </button>
-      <input type="file" id="doc-image-input" accept="image/*" class="hidden" />
+        <button
+          type="button"
+          class="dev-tool-btn"
+          title="Вставить систему, матрицу или скобки"
+          onmousedown="event.preventDefault()"
+          onclick="openConstructsModal()"
+        >
+          <span class="dev-icon">{ [ (</span>
+          <span class="dev-label">Блоки</span>
+        </button>
 
-      <button
-        type="button"
-        class="dev-tool-btn"
-        title="Построить график или импортировать из Desmos / GeoGebra"
-        onmousedown="event.preventDefault()"
-        onclick="openGraphModal()"
-      >
-        <span class="dev-icon">ƒ(x)</span>
-        <span class="dev-label">График</span>
-      </button>
+        <button
+          type="button"
+          class="dev-tool-btn"
+          title="Вставить таблицу"
+          onmousedown="event.preventDefault()"
+          onclick="openTableModal()"
+        >
+          <span class="dev-icon">▦</span>
+          <span class="dev-label">Таблица</span>
+        </button>
 
-      <button
-        type="button"
-        class="dev-tool-btn"
-        title="Вставить новый лист (разрыв страницы)"
-        onmousedown="event.preventDefault()"
-        onclick="insertNewSheet()"
-      >
-        <span class="dev-icon">⊞</span>
-        <span class="dev-label">Лист</span>
-      </button>
+        <button
+          type="button"
+          class="dev-tool-btn"
+          title="Вставить картинку (можно растягивать за угол)"
+          onmousedown="event.preventDefault()"
+          onclick="triggerImageInsert()"
+        >
+          <span class="dev-icon">▣</span>
+          <span class="dev-label">Фото</span>
+        </button>
+        <input type="file" id="doc-image-input" accept="image/*" class="hidden" />
 
-      <button
-        type="button"
-        class="dev-tool-btn"
-        title="Настроить размеры рабочего места"
-        onclick="openWorkspaceModal()"
-      >
-        <span class="dev-icon">◫</span>
-        <span class="dev-label">Макет</span>
-      </button>
+        <button
+          type="button"
+          class="dev-tool-btn"
+          title="Построить график или импортировать из Desmos / GeoGebra"
+          onmousedown="event.preventDefault()"
+          onclick="openGraphModal()"
+        >
+          <span class="dev-icon">ƒ(x)</span>
+          <span class="dev-label">График</span>
+        </button>
 
-      <button
-        type="button"
-        class="dev-tool-btn danger-tool"
-        title="Сбросить настройки рабочего места по умолчанию"
-        onclick="resetWorkspaceLayout()"
-      >
-        <span class="dev-icon">↺</span>
-        <span class="dev-label">Сброс</span>
-      </button>
+        <button
+          type="button"
+          class="dev-tool-btn"
+          title="Добавить новый лист вниз (как в Word)"
+          onmousedown="event.preventDefault()"
+          onclick="insertNewSheet()"
+        >
+          <span class="dev-icon">⊞</span>
+          <span class="dev-label">Лист</span>
+        </button>
+
+        <button
+          type="button"
+          class="dev-tool-btn"
+          id="btn-layout-mode"
+          title="Режим макета: растягивать панели в стороны"
+          onclick="toggleLayoutEditMode()"
+        >
+          <span class="dev-icon">◫</span>
+          <span class="dev-label">Макет</span>
+        </button>
+
+        <button
+          type="button"
+          class="dev-tool-btn danger-tool"
+          title="Сбросить настройки рабочего места по умолчанию"
+          onclick="resetWorkspaceLayout()"
+        >
+          <span class="dev-icon">↺</span>
+          <span class="dev-label">Сброс</span>
+        </button>
+      </div>
     </aside>
 
+    <!-- Центральная колонка: документ с прокруткой страниц как в Word / редактор пресета -->
     <main class="center-column">
       <section class="sheet-view" id="document-view">
         <div class="doc-meta-row">
@@ -144,17 +182,13 @@
           >Режим формулы</button>
         </div>
 
-        <div class="word-sheet-wrap">
-          <div
-            id="doc-body"
-            class="word-sheet"
-            contenteditable="true"
-            data-placeholder="Начни писать научный текст здесь... Нажми на любую формулу в тексте, чтобы изменить её или дописать следующую внутрь этого же блока."
-          ></div>
+        <!-- Прокручиваемая область листов с ползунком справа (как в Word) -->
+        <div class="pages-viewport" id="pages-viewport">
+          <div class="pages-stack" id="pages-stack"></div>
         </div>
 
         <div class="footer-info">
-          <span id="word-count">Слов: 0 · Символов: 0</span>
+          <span id="word-count">Листов: 1 · Слов: 0 · Символов: 0</span>
           <span id="save-state">Не сохранено</span>
         </div>
       </section>
@@ -195,180 +229,17 @@
           </div>
 
           <div class="live-preview-box">
-            <div class="preview-caption">Живой редактор формулы (можно кликать и менять символы прямо здесь)</div>
+            <div class="preview-header-row">
+              <div class="preview-caption">Живой редактор формулы (можно кликать и менять символы прямо здесь)</div>
+              <button
+                type="button"
+                class="tool-btn accent-tool hidden"
+                id="preset-add-case-row-btn"
+                onmousedown="event.preventDefault()"
+                onclick="addCaseRowInPreset()"
+              >+ Строка системы</button>
+            </div>
             <div
               class="preview-render live-math-surface"
               id="formula-live-preview"
               contenteditable="true"
-            >Пустая формула</div>
-          </div>
-        </div>
-
-        <div class="preset-paper">
-          <div class="preset-paper-title">Формулы на этом листе (нажми на блок, чтобы редактировать)</div>
-          <div class="preset-formulas-list" id="preset-formulas-list"></div>
-        </div>
-      </section>
-    </main>
-
-    <!-- Расширенная панель пресетов -->
-    <aside class="presets-sidebar">
-      <div class="presets-header">
-        <button class="flat-btn primary full-width" onclick="openAddPresetModal()">+ Добавить пресет</button>
-      </div>
-      <div class="presets-chips" id="presets-chips"></div>
-      <div class="presets-feed-title">Лента формул (все пресеты)</div>
-      <div class="presets-feed" id="presets-feed"></div>
-    </aside>
-  </div>
-
-  <!-- Модальное окно символов -->
-  <div class="modal-backdrop hidden" id="symbols-modal" onclick="closeModalOnBackdrop(event, 'symbols-modal')">
-    <div class="modal-card modal-wide">
-      <div class="modal-header">
-        <h2>Вставить символ / букву</h2>
-        <button class="icon-close" onclick="closeModal('symbols-modal')" aria-label="Закрыть">&times;</button>
-      </div>
-      <div class="symbol-palette">
-        <div class="symbol-tabs" id="modal-symbol-tabs"></div>
-        <div class="symbol-grid" id="modal-symbol-grid"></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Модальное окно настройки рабочего места -->
-  <div class="modal-backdrop hidden" id="workspace-modal" onclick="closeModalOnBackdrop(event, 'workspace-modal')">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2>Настройка рабочего места</h2>
-        <button class="icon-close" onclick="closeModal('workspace-modal')" aria-label="Закрыть">&times;</button>
-      </div>
-      <div class="workspace-controls">
-        <label class="ws-field">
-          <span>Ширина панели AI: <strong id="ws-ai-val">400px</strong></span>
-          <input type="range" id="ws-ai-width" min="260" max="600" step="10" value="400" oninput="previewWorkspaceLayout()" />
-        </label>
-        <label class="ws-field">
-          <span>Ширина панели пресетов: <strong id="ws-presets-val">380px</strong></span>
-          <input type="range" id="ws-presets-width" min="260" max="600" step="10" value="380" oninput="previewWorkspaceLayout()" />
-        </label>
-        <label class="ws-field">
-          <span>Ширина листа документа: <strong id="ws-sheet-val">794px</strong></span>
-          <input type="range" id="ws-sheet-width" min="520" max="1200" step="10" value="794" oninput="previewWorkspaceLayout()" />
-        </label>
-        <label class="ws-field">
-          <span>Поля внутри листа: <strong id="ws-pad-val">56px</strong></span>
-          <input type="range" id="ws-sheet-pad" min="20" max="100" step="4" value="56" oninput="previewWorkspaceLayout()" />
-        </label>
-      </div>
-      <div class="modal-footer">
-        <button class="flat-btn danger" onclick="resetWorkspaceLayout()">Сбросить</button>
-        <button class="flat-btn primary" onclick="closeModal('workspace-modal')">Готово</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Модальное окно графиков (Canvas / Desmos / GeoGebra) -->
-  <div class="modal-backdrop hidden" id="graph-modal" onclick="closeModalOnBackdrop(event, 'graph-modal')">
-    <div class="modal-card modal-wide">
-      <div class="modal-header">
-        <h2>График функции / Импорт</h2>
-        <button class="icon-close" onclick="closeModal('graph-modal')" aria-label="Закрыть">&times;</button>
-      </div>
-
-      <div class="graph-mode-tabs">
-        <button type="button" class="symbol-tab active" id="graph-tab-canvas" onclick="switchGraphTab('canvas')">Встроенный график</button>
-        <button type="button" class="symbol-tab" id="graph-tab-embed" onclick="switchGraphTab('embed')">Импорт Desmos / GeoGebra</button>
-      </div>
-
-      <div id="graph-canvas-pane" class="graph-pane">
-        <label class="composer-label" for="graph-expr-input">Функция y = f(x) (например: Math.sin(x), x**2 - 3, Math.exp(-x*x))</label>
-        <input type="text" id="graph-expr-input" class="latex-input" value="Math.sin(x)" autocomplete="off" />
-        <div class="graph-range-row">
-          <label>x от: <input type="number" id="graph-xmin" class="tag-input small-num" value="-10" step="1" /></label>
-          <label>x до: <input type="number" id="graph-xmax" class="tag-input small-num" value="10" step="1" /></label>
-          <button type="button" class="flat-btn" onclick="drawGraphPreview()">Обновить</button>
-        </div>
-        <canvas id="graph-preview-canvas" width="480" height="240" class="graph-canvas"></canvas>
-        <div class="modal-footer">
-          <button class="flat-btn" onclick="closeModal('graph-modal')">Отмена</button>
-          <button class="flat-btn primary" onclick="insertCanvasGraph()">Вставить график</button>
-        </div>
-      </div>
-
-      <div id="graph-embed-pane" class="graph-pane hidden">
-        <p class="modal-desc">
-          Вставь публичную ссылку на график из <strong>Desmos</strong> (например, <code>https://www.desmos.com/calculator/...</code>)
-          или <strong>GeoGebra</strong> (<code>https://www.geogebra.org/m/...</code>).
-        </p>
-        <input
-          type="url"
-          id="graph-embed-url"
-          class="latex-input"
-          placeholder="https://www.desmos.com/calculator/..."
-          autocomplete="off"
-        />
-        <div class="modal-footer">
-          <button class="flat-btn" onclick="closeModal('graph-modal')">Отмена</button>
-          <button class="flat-btn primary" onclick="insertEmbedGraph()">Вставить интерактивный график</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="modal-backdrop hidden" id="add-preset-modal" onclick="closeModalOnBackdrop(event, 'add-preset-modal')">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2>Добавить пресет</h2>
-        <button class="icon-close" onclick="closeModal('add-preset-modal')" aria-label="Закрыть">&times;</button>
-      </div>
-      <p class="modal-desc">Выбери, как добавить набор формул в правую панель:</p>
-      <div class="modal-actions-stack">
-        <button class="flat-btn primary full-width" onclick="createNewPreset()">Создать свой пресет</button>
-        <button class="flat-btn full-width" onclick="loadExistingPresetStub()">Загрузить существующий</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="modal-backdrop hidden" id="vars-modal" onclick="closeModalOnBackdrop(event, 'vars-modal')">
-    <div class="modal-card modal-wide">
-      <div class="modal-header">
-        <h2>Настройка обозначений</h2>
-        <button class="icon-close" onclick="closeModal('vars-modal')" aria-label="Закрыть">&times;</button>
-      </div>
-      <div class="modal-preview" id="vars-modal-preview"></div>
-      <div class="vars-list" id="vars-list"></div>
-      <div class="modal-footer">
-        <button class="flat-btn" onclick="insertFormulaWithDefault()">Оставить стандартные</button>
-        <button class="flat-btn primary" onclick="insertFormulaWithSubstitutions()">Вставить с заменой</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="modal-backdrop hidden" id="inline-formula-modal" onclick="closeModalOnBackdrop(event, 'inline-formula-modal')">
-    <div class="modal-card modal-wide">
-      <div class="modal-header">
-        <h2>Вставить формулу LaTeX</h2>
-        <button class="icon-close" onclick="closeModal('inline-formula-modal')" aria-label="Закрыть">&times;</button>
-      </div>
-      <input
-        type="text"
-        id="inline-formula-input"
-        class="latex-input"
-        placeholder="Например: \forall x \in \mathbb{R}, x^2 \ge 0"
-        autocomplete="off"
-      />
-      <div class="modal-preview" id="inline-formula-preview">Введи LaTeX выше</div>
-      <div class="modal-footer">
-        <button class="flat-btn" onclick="closeModal('inline-formula-modal')">Отмена</button>
-        <button class="flat-btn primary" onclick="confirmInlineFormula()">Вставить в текст</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="toast" id="toast"></div>
-
-  <script src="latex.js"></script>
-  <script src="editor.js"></script>
-</body>
-</html>
