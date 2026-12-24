@@ -243,3 +243,248 @@
               class="preview-render live-math-surface"
               id="formula-live-preview"
               contenteditable="true"
+            >Пустая формула</div>
+          </div>
+        </div>
+
+        <div class="preset-paper">
+          <div class="preset-paper-title">Формулы на этом листе (нажми на блок, чтобы редактировать)</div>
+          <div class="preset-formulas-list" id="preset-formulas-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Расширенная панель пресетов -->
+    <aside class="presets-sidebar" id="presets-sidebar">
+      <div class="panel-resize-handle left-handle" data-panel="presets" title="Потяните, чтобы изменить ширину панели пресетов"></div>
+      <div class="panel-layout-badge">Пресеты · <span id="badge-presets-width">380px</span></div>
+      <div class="presets-header">
+        <button class="flat-btn primary full-width" onclick="openAddPresetModal()">+ Добавить пресет</button>
+      </div>
+      <div class="presets-chips" id="presets-chips"></div>
+      <div class="presets-feed-title">Лента формул (все пресеты)</div>
+      <div class="presets-feed" id="presets-feed"></div>
+    </aside>
+  </div>
+
+  <!-- Модальное окно символов -->
+  <div class="modal-backdrop hidden" id="symbols-modal" onclick="closeModalOnBackdrop(event, 'symbols-modal')">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2>Вставить символ / букву</h2>
+        <button class="icon-close" onclick="closeModal('symbols-modal')" aria-label="Закрыть">&times;</button>
+      </div>
+      <div class="symbol-palette">
+        <div class="symbol-tabs" id="modal-symbol-tabs"></div>
+        <div class="symbol-grid" id="modal-symbol-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно конструкций: системы, общие матрицы, скобки -->
+  <div class="modal-backdrop hidden" id="constructs-modal" onclick="closeModalOnBackdrop(event, 'constructs-modal')">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2>Системы, матрицы и скобки</h2>
+        <button class="icon-close" onclick="closeModal('constructs-modal')" aria-label="Закрыть">&times;</button>
+      </div>
+
+      <div class="graph-mode-tabs">
+        <button type="button" class="symbol-tab active" id="construct-tab-systems" onclick="switchConstructTab('systems')">Системы</button>
+        <button type="button" class="symbol-tab" id="construct-tab-matrices" onclick="switchConstructTab('matrices')">Матрицы</button>
+        <button type="button" class="symbol-tab" id="construct-tab-brackets" onclick="switchConstructTab('brackets')">Скобки</button>
+      </div>
+
+      <div id="construct-pane-systems" class="construct-pane">
+        <p class="modal-desc">После вставки кликни по любой строке системы — в блоке появится кнопка «+ Строка системы».</p>
+        <div class="construct-grid">
+          <button type="button" class="construct-card" onclick="insertConstructLatex('\\begin{cases} a_1 x + b_1 y = c_1 \\\\ a_2 x + b_2 y = c_2 \\end{cases}')">
+            <div class="construct-title">Система 2 уравнений</div>
+            <div class="construct-preview" data-latex="\begin{cases} a_1 x + b_1 y = c_1 \\ a_2 x + b_2 y = c_2 \end{cases}"></div>
+          </button>
+          <button type="button" class="construct-card" onclick="insertConstructLatex('\\begin{cases} x = 0 \\\\ y = 0 \\end{cases}')">
+            <div class="construct-title">Простая система (2 строки)</div>
+            <div class="construct-preview" data-latex="\begin{cases} x = 0 \\ y = 0 \end{cases}"></div>
+          </button>
+          <button type="button" class="construct-card" onclick="insertConstructLatex('f(x) = \\begin{cases} x, & x \\ge 0 \\\\ -x, & x < 0 \\end{cases}')">
+            <div class="construct-title">Кусочная функция</div>
+            <div class="construct-preview" data-latex="f(x) = \begin{cases} x, & x \ge 0 \\ -x, & x < 0 \end{cases}"></div>
+          </button>
+          <button type="button" class="construct-card" onclick="insertConstructLatex('\\begin{cases} a_1 x + b_1 y + c_1 z = d_1 \\\\ a_2 x + b_2 y + c_2 z = d_2 \\\\ a_3 x + b_3 y + c_3 z = d_3 \\end{cases}')">
+            <div class="construct-title">Система 3 уравнений</div>
+            <div class="construct-preview" data-latex="\begin{cases} a_1 x + b_1 y + c_1 z = d_1 \\ a_2 x + b_2 y + c_2 z = d_2 \\ a_3 x + b_3 y + c_3 z = d_3 \end{cases}"></div>
+          </button>
+        </div>
+      </div>
+
+      <div id="construct-pane-matrices" class="construct-pane hidden">
+        <div class="graph-range-row">
+          <label>Скобки:
+            <select id="matrix-env-select" class="font-select">
+              <option value="pmatrix">( ) Круглые</option>
+              <option value="bmatrix">[ ] Квадратные</option>
+              <option value="vmatrix">| | Определитель</option>
+              <option value="Bmatrix">{ } Фигурные</option>
+              <option value="Vmatrix">‖ ‖ Норма</option>
+            </select>
+          </label>
+          <label>Строк: <input type="number" id="matrix-rows-input" class="tag-input small-num" value="3" min="1" max="8" /></label>
+          <label>Столбцов: <input type="number" id="matrix-cols-input" class="tag-input small-num" value="3" min="1" max="8" /></label>
+          <button type="button" class="flat-btn primary" onclick="insertCustomMatrix()">Вставить матрицу</button>
+        </div>
+        <div class="construct-grid">
+          <button type="button" class="construct-card" onclick="insertGeneralMatrix()">
+            <div class="construct-title">Общая матрица m × n</div>
+            <div class="construct-preview" data-latex="A = \begin{pmatrix} a_{11} & a_{12} & \cdots & a_{1n} \\ a_{21} & a_{22} & \cdots & a_{2n} \\ \vdots & \vdots & \ddots & \vdots \\ a_{m1} & a_{m2} & \cdots & a_{mn} \end{pmatrix}"></div>
+          </button>
+          <button type="button" class="construct-card" onclick="insertConstructLatex('\\begin{pmatrix} x_1 \\\\ x_2 \\\\ \\vdots \\\\ x_n \\end{pmatrix}')">
+            <div class="construct-title">Вектор-столбец</div>
+            <div class="construct-preview" data-latex="\begin{pmatrix} x_1 \\ x_2 \\ \vdots \\ x_n \end{pmatrix}"></div>
+          </button>
+        </div>
+      </div>
+
+      <div id="construct-pane-brackets" class="construct-pane hidden">
+        <div class="construct-grid">
+          <button type="button" class="construct-card" onclick="insertConstructLatex('\\left( x \\right)')">
+            <div class="construct-title">Круглые ( )</div>
+            <div class="construct-preview" data-latex="\left( x \right)"></div>
+          </button>
+          <button type="button" class="construct-card" onclick="insertConstructLatex('\\left[ x \\right]')">
+            <div class="construct-title">Квадратные [ ]</div>
+            <div class="construct-preview" data-latex="\left[ x \right]"></div>
+          </button>
+          <button type="button" class="construct-card" onclick="insertConstructLatex('\\left\\{ x \\right\\}')">
+            <div class="construct-title">Фигурные { }</div>
+            <div class="construct-preview" data-latex="\left\{ x \right\}"></div>
+          </button>
+          <button type="button" class="construct-card" onclick="insertConstructLatex('\\left| x \\right|')">
+            <div class="construct-title">Модуль | |</div>
+            <div class="construct-preview" data-latex="\left| x \right|"></div>
+          </button>
+          <button type="button" class="construct-card" onclick="insertConstructLatex('\\left\\| x \\right\\|')">
+            <div class="construct-title">Норма ‖ ‖</div>
+            <div class="construct-preview" data-latex="\left\| x \right\|"></div>
+          </button>
+          <button type="button" class="construct-card" onclick="insertConstructLatex('\\left\\langle x, y \\right\\rangle')">
+            <div class="construct-title">Скалярное ⟨ , ⟩</div>
+            <div class="construct-preview" data-latex="\left\langle x, y \right\rangle"></div>
+          </button>
+          <button type="button" class="construct-card" onclick="insertConstructLatex('\\left\\lfloor x \\right\\rfloor')">
+            <div class="construct-title">Пол ⌊ ⌋</div>
+            <div class="construct-preview" data-latex="\left\lfloor x \right\rfloor"></div>
+          </button>
+          <button type="button" class="construct-card" onclick="insertConstructLatex('\\left\\lceil x \\right\\rceil')">
+            <div class="construct-title">Потолок ⌈ ⌉</div>
+            <div class="construct-preview" data-latex="\left\lceil x \right\rceil"></div>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно таблицы -->
+  <div class="modal-backdrop hidden" id="table-modal" onclick="closeModalOnBackdrop(event, 'table-modal')">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Вставить таблицу</h2>
+        <button class="icon-close" onclick="closeModal('table-modal')" aria-label="Закрыть">&times;</button>
+      </div>
+      <div class="graph-range-row">
+        <label>Строк: <input type="number" id="table-rows-input" class="tag-input small-num" value="3" min="1" max="20" /></label>
+        <label>Столбцов: <input type="number" id="table-cols-input" class="tag-input small-num" value="3" min="1" max="10" /></label>
+      </div>
+      <label class="checkbox-row">
+        <input type="checkbox" id="table-header-check" checked />
+        <span>С верхней строкой заголовков</span>
+      </label>
+      <div class="modal-footer">
+        <button class="flat-btn" onclick="closeModal('table-modal')">Отмена</button>
+        <button class="flat-btn primary" onclick="confirmInsertTable()">Вставить таблицу</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно графиков (Canvas / Desmos / GeoGebra) -->
+  <div class="modal-backdrop hidden" id="graph-modal" onclick="closeModalOnBackdrop(event, 'graph-modal')">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2>График функции / Импорт</h2>
+        <button class="icon-close" onclick="closeModal('graph-modal')" aria-label="Закрыть">&times;</button>
+      </div>
+
+      <div class="graph-mode-tabs">
+        <button type="button" class="symbol-tab active" id="graph-tab-canvas" onclick="switchGraphTab('canvas')">Встроенный график</button>
+        <button type="button" class="symbol-tab" id="graph-tab-embed" onclick="switchGraphTab('embed')">Импорт Desmos / GeoGebra</button>
+      </div>
+
+      <div id="graph-canvas-pane" class="graph-pane">
+        <label class="composer-label" for="graph-expr-input">Функция y = f(x) (например: Math.sin(x), x**2 - 3, Math.exp(-x*x))</label>
+        <input type="text" id="graph-expr-input" class="latex-input" value="Math.sin(x)" autocomplete="off" />
+        <div class="graph-range-row">
+          <label>x от: <input type="number" id="graph-xmin" class="tag-input small-num" value="-10" step="1" /></label>
+          <label>x до: <input type="number" id="graph-xmax" class="tag-input small-num" value="10" step="1" /></label>
+          <button type="button" class="flat-btn" onclick="drawGraphPreview()">Обновить</button>
+        </div>
+        <canvas id="graph-preview-canvas" width="480" height="240" class="graph-canvas"></canvas>
+        <div class="modal-footer">
+          <button class="flat-btn" onclick="closeModal('graph-modal')">Отмена</button>
+          <button class="flat-btn primary" onclick="insertCanvasGraph()">Вставить график</button>
+        </div>
+      </div>
+
+      <div id="graph-embed-pane" class="graph-pane hidden">
+        <p class="modal-desc">
+          Вставь публичную ссылку на график из <strong>Desmos</strong> (например, <code>https://www.desmos.com/calculator/...</code>)
+          или <strong>GeoGebra</strong> (<code>https://www.geogebra.org/m/...</code>).
+        </p>
+        <input
+          type="url"
+          id="graph-embed-url"
+          class="latex-input"
+          placeholder="https://www.desmos.com/calculator/..."
+          autocomplete="off"
+        />
+        <div class="modal-footer">
+          <button class="flat-btn" onclick="closeModal('graph-modal')">Отмена</button>
+          <button class="flat-btn primary" onclick="insertEmbedGraph()">Вставить интерактивный график</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="add-preset-modal" onclick="closeModalOnBackdrop(event, 'add-preset-modal')">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Добавить пресет</h2>
+        <button class="icon-close" onclick="closeModal('add-preset-modal')" aria-label="Закрыть">&times;</button>
+      </div>
+      <p class="modal-desc">Выбери, как добавить набор формул в правую панель:</p>
+      <div class="modal-actions-stack">
+        <button class="flat-btn primary full-width" onclick="createNewPreset()">Создать свой пресет</button>
+        <button class="flat-btn full-width" onclick="loadExistingPresetStub()">Загрузить существующий</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="vars-modal" onclick="closeModalOnBackdrop(event, 'vars-modal')">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2>Настройка обозначений</h2>
+        <button class="icon-close" onclick="closeModal('vars-modal')" aria-label="Закрыть">&times;</button>
+      </div>
+      <div class="modal-preview" id="vars-modal-preview"></div>
+      <div class="vars-list" id="vars-list"></div>
+      <div class="modal-footer">
+        <button class="flat-btn" onclick="insertFormulaWithDefault()">Оставить стандартные</button>
+        <button class="flat-btn primary" onclick="insertFormulaWithSubstitutions()">Вставить с заменой</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="latex.js"></script>
+  <script src="editor.js"></script>
+</body>
+</html>
