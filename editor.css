@@ -347,3 +347,19 @@ body {
   .presets-sidebar { position: static; max-height: none; }
   .word-sheet { padding: 28px 20px; min-height: 560px; }
 }
+
+/* Живая визуальная область редактирования формулы */
+.live-math-surface {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  font-size: 18px;
+  outline: none;
+  min-width: 120px;
+}
+.live-math-surface:focus-within {
+  border-color: var(--accent);
+}
+.live-math-surface [contenteditable="true"]:focus {
+  outline: 1px dashed var(--accent);
+}
