@@ -56,7 +56,12 @@
           <button class="tool-btn" onmousedown="event.preventDefault()" onclick="execFormat('formatBlock', 'H2')">Подзаголовок</button>
           <button class="tool-btn" onmousedown="event.preventDefault()" onclick="execFormat('insertUnorderedList')">Список</button>
           <button class="tool-btn" onmousedown="event.preventDefault()" onclick="execFormat('formatBlock', 'BLOCKQUOTE')">Цитата</button>
-          <button class="tool-btn accent-tool" onmousedown="event.preventDefault()" onclick="openInlineFormulaModal()">Вставить формулу</button>
+          <button
+            class="tool-btn accent-tool"
+            id="formula-mode-btn"
+            onmousedown="event.preventDefault()"
+            onclick="toggleFormulaMode()"
+          >Режим формулы</button>
         </div>
 
         <div class="word-sheet-wrap">
