@@ -363,3 +363,13 @@ body {
 .live-math-surface [contenteditable="true"]:focus {
   outline: 1px dashed var(--accent);
 }
+
+/* Защита слота основы перед индексом/степенью */
+.scs-m-base {
+  display: inline-block;
+  min-width: 0.45em;
+  min-height: 1em;
+}
+.scs-m-base:empty::before {
+  content: "\200B";
+}
