@@ -1,6 +1,7 @@
 const API_URL = "http://aeagbohztksdqiqzuzrpsp3a.147.45.75.150.sslip.io";
 const STORAGE_DOC_KEY = "scs-editor-doc-v2";
 const STORAGE_PRESETS_KEY = "scs-editor-presets-v1";
+const STORAGE_FONT_KEY = "scs-editor-font-v1";
 
 const GREEK_VARS = new Set([
   "\\alpha", "\\beta", "\\gamma", "\\delta", "\\epsilon", "\\varepsilon",
@@ -12,7 +13,6 @@ const GREEK_VARS = new Set([
   "\\Sigma", "\\Upsilon", "\\Phi", "\\Psi", "\\Omega"
 ]);
 
-// Категории символов как в Word
 const SYMBOL_CATEGORIES = [
   {
     name: "Кванторы",
@@ -74,6 +74,7 @@ let openTabIds = [];
 let activeTabId = "document";
 let activeFormulaId = null;
 let activeSymbolCat = 0;
+let scriptMode = null; // null | "sub" | "sup"
 
 let savedRange = null;
 let selectedFormulaForModal = null;
@@ -98,6 +99,78 @@ function applyTheme() {
   document.body.classList.toggle("light", localStorage.getItem("scs-theme") === "light");
 }
 
+function changeDocFont(fontValue) {
+  docBodyEl.style.fontFamily = fontValue;
+  localStorage.setItem(STORAGE_FONT_KEY, fontValue);
+}
+
+function loadDocFont() {
+  const saved = localStorage.getItem(STORAGE_FONT_KEY);
+  const select = document.getElementById("font-select");
+  if (saved) {
+    docBodyEl.style.fontFamily = saved;
+    if (select) select.value = saved;
+  }
+}
+
+// --- Режим нижнего индекса и верхней степени ---
+function updateScriptModeUI() {
+  const subBtn = document.getElementById("btn-mode-sub");
+  const supBtn = document.getElementById("btn-mode-sup");
+  const statusEl = document.getElementById("mode-status");
+  if (!subBtn || !supBtn || !statusEl) return;
+
+  subBtn.classList.toggle("active", scriptMode === "sub");
+  supBtn.classList.toggle("active", scriptMode === "sup");
+
+  if (scriptMode === "sub") {
+    statusEl.textContent = "Режим: НИЖНИЙ ИНДЕКС · Esc или повторный клик — выйти";
+  } else if (scriptMode === "sup") {
+    statusEl.textContent = "Режим: ВЕРХНЯЯ СТЕПЕНЬ · Esc или повторный клик — выйти";
+  } else {
+    statusEl.textContent = "Обычный ввод · Esc — выйти из режима";
+  }
+}
+
+function toggleScriptMode(mode) {
+  if (scriptMode === mode) {
+    scriptMode = null;
+  } else {
+    scriptMode = mode;
+    const input = formulaLatexInputEl;
+    const prefix = mode === "sub" ? "_{}" : "^{}";
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    input.setRangeText(prefix, start, end, "end");
+    // Ставим курсор внутрь фигурных скобок _{|} или ^{|}
+    input.setSelectionRange(start + 2, start + 2);
+    input.dispatchEvent(new Event("input"));
+  }
+  updateScriptModeUI();
+  formulaLatexInputEl.focus();
+}
+
+formulaLatexInputEl.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && scriptMode) {
+    e.preventDefault();
+    scriptMode = null;
+    updateScriptModeUI();
+    // Выводим курсор за закрывающую скобку }, если она справа
+    const pos = formulaLatexInputEl.selectionStart;
+    if (formulaLatexInputEl.value[pos] === "}") {
+      formulaLatexInputEl.setSelectionRange(pos + 1, pos + 1);
+    }
+    return;
+  }
+  if (e.altKey && e.key === "-") {
+    e.preventDefault();
+    toggleScriptMode("sub");
+  } else if (e.altKey && e.key === "=") {
+    e.preventDefault();
+    toggleScriptMode("sup");
+  }
+});
+
 function renderLatexToHtml(latex) {
   const trimmed = (latex || "").trim();
   if (!trimmed) return '<span style="color: var(--text-muted); font-size: 13px;">Пустая формула</span>';
@@ -112,7 +185,6 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
-// --- Палитра символов ---
 function renderSymbolPalette() {
   const tabsEl = document.getElementById("symbol-tabs");
   const gridEl = document.getElementById("symbol-grid");
@@ -137,7 +209,6 @@ function selectSymbolCategory(idx) {
   renderSymbolPalette();
 }
 
-// --- Разбор LaTeX на переменные ---
 function tokenizeLatex(latex) {
   const tokens = [];
   const regex = /(\\(?:text|mathrm|mathbf|mathbb|mathcal|operatorname)\{[^{}]*\})|(\\[a-zA-Z]+)|([a-zA-Z])|([^\\a-zA-Z]+)/g;
@@ -180,7 +251,6 @@ function applySubstitutions(latex, map) {
   return out;
 }
 
-// --- Левый чат AI (с локальным рендером формул в ответах) ---
 async function sendAiMessage(event) {
   event.preventDefault();
   const input = document.getElementById("ai-input");
@@ -229,7 +299,6 @@ async function sendAiMessage(event) {
   }
 }
 
-// --- Вкладки ---
 function renderTabs() {
   const docTabHtml = `<button class="sheet-tab ${activeTabId === "document" ? "active" : ""}" onclick="switchTab('document')"><span>Документ</span></button>`;
   const presetTabsHtml = openTabIds
@@ -247,6 +316,8 @@ function renderTabs() {
 
 function switchTab(tabId) {
   if (activeInlineBlock) closeInlineEditor(activeInlineBlock);
+  scriptMode = null;
+  updateScriptModeUI();
   activeTabId = tabId;
   if (tabId === "document") {
     documentViewEl.classList.remove("hidden");
@@ -275,7 +346,6 @@ function closePresetTab(event, presetId) {
   switchTab(activeTabId);
 }
 
-// --- Пресеты ---
 function makeId() {
   return "id_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
 }
@@ -337,6 +407,8 @@ function renderActivePresetSheetListOnly(preset) {
 
 function selectPresetFormula(formulaId) {
   activeFormulaId = formulaId;
+  scriptMode = null;
+  updateScriptModeUI();
   renderActivePresetSheet();
   formulaLatexInputEl.focus();
 }
@@ -344,6 +416,8 @@ function selectPresetFormula(formulaId) {
 function startNewFormula() {
   const preset = getActivePreset();
   if (!preset) return;
+  scriptMode = null;
+  updateScriptModeUI();
   const newFormula = { id: makeId(), latex: "" };
   preset.formulas.push(newFormula);
   activeFormulaId = newFormula.id;
@@ -451,7 +525,6 @@ function renderPresetsSidebar() {
   presetsFeedEl.dataset.combined = JSON.stringify(combined);
 }
 
-// --- Замена переменных ---
 function openVarsModal(index) {
   saveSelection();
   const combined = JSON.parse(presetsFeedEl.dataset.combined || "[]");
@@ -504,7 +577,6 @@ function insertFormulaWithSubstitutions() {
   insertMathIntoDocument(finalLatex);
 }
 
-// --- Встроенное редактирование формулы прямо в документе ---
 function saveSelection() {
   const sel = window.getSelection();
   if (sel && sel.rangeCount > 0) {
@@ -519,9 +591,11 @@ docBodyEl.addEventListener("keyup", saveSelection);
 docBodyEl.addEventListener("mouseup", saveSelection);
 docBodyEl.addEventListener("input", updateStats);
 
-docBodyEl.addEventListener("click", (event) => {
+// Надёжное открытие редактирования по клику на любую часть блока формулы
+docBodyEl.addEventListener("mousedown", (event) => {
   const mathEl = event.target.closest(".doc-math");
   if (!mathEl || mathEl.classList.contains("editing")) return;
+  event.preventDefault();
   event.stopPropagation();
   openInlineEditor(mathEl);
 });
@@ -635,7 +709,6 @@ function insertMathIntoDocument(latex) {
   saveDocumentDraft(true);
 }
 
-// --- Быстрая вставка LaTeX ---
 function openInlineFormulaModal() {
   saveSelection();
   const input = document.getElementById("inline-formula-input");
@@ -663,7 +736,6 @@ function execFormat(command, value = null) {
   updateStats();
 }
 
-// --- Утилиты ---
 function closeModal(id) {
   document.getElementById(id).classList.add("hidden");
 }
@@ -730,6 +802,7 @@ function loadState() {
     if (rawPresets) presets = JSON.parse(rawPresets) || [];
   } catch { presets = []; }
 
+  loadDocFont();
   updateStats();
   renderSymbolPalette();
   renderTabs();
