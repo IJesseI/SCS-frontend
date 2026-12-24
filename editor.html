@@ -4,77 +4,46 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SCS Platform — Текстовый редактор</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <link rel="stylesheet" href="editor.css" />
 </head>
 <body>
-  <!-- Верхняя панель -->
   <header class="topbar">
     <div class="topbar-left">
-      <a class="pill-btn" href="index.html">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M19 12H5"></path>
-          <path d="M12 19l-7-7 7-7"></path>
-        </svg>
-        <span>На главную</span>
-      </a>
+      <a class="flat-btn" href="index.html">← На главную</a>
       <span class="page-title">Текстовый редактор</span>
     </div>
     <div class="topbar-right">
-      <button class="pill-btn" onclick="clearDocument()">Очистить лист</button>
-      <button class="pill-btn primary" onclick="saveAll()">Сохранить черновик</button>
+      <button class="flat-btn" onclick="clearDocument()">Очистить лист</button>
+      <button class="flat-btn primary" onclick="saveAll()">Сохранить черновик</button>
     </div>
   </header>
 
-  <!-- Панель вкладок-листов (как в блокноте) -->
   <div class="tabs-bar" id="tabs-bar"></div>
 
-  <!-- Основная сетка: слева AI | центр (лист документа / пресета) | справа пресеты -->
   <div class="editor-layout">
-    <!-- Левая панель: будущий AI-ассистент -->
+    <!-- Левая панель AI -->
     <aside class="ai-sidebar">
       <div class="ai-header">
         <span class="ai-title">AI-ассистент</span>
-        <span class="ai-badge">Скоро</span>
+        <span class="ai-badge">Gemini</span>
       </div>
       <div class="ai-messages" id="ai-messages">
         <div class="ai-msg assistant">
-          Здесь появится AI-помощник для научных текстов: проверка формул, редактура стиля и помощь с LaTeX.
+          Готов помочь с научным текстом, логикой и формулами LaTeX. Формулы в ответах сразу отображаются в привычном виде.
         </div>
       </div>
-      <form class="ai-input-wrap" onsubmit="sendAiStub(event)">
-        <input
-          type="text"
-          id="ai-input"
-          class="ai-input"
-          placeholder="Спросить AI..."
-          autocomplete="off"
-        />
-        <button type="submit" class="ai-send-btn" aria-label="Отправить">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="22" y1="2" x2="11" y2="13"></line>
-            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-          </svg>
-        </button>
+      <form class="ai-input-wrap" onsubmit="sendAiMessage(event)">
+        <input type="text" id="ai-input" class="ai-input" placeholder="Спросить AI..." autocomplete="off" />
+        <button type="submit" class="flat-btn primary ai-send-btn" aria-label="Отправить">&rarr;</button>
       </form>
     </aside>
 
     <main class="center-column">
-      <!-- Лист 1: Основной документ -->
+      <!-- Лист документа -->
       <section class="sheet-view" id="document-view">
         <div class="doc-meta-row">
-          <input
-            type="text"
-            id="doc-title"
-            class="title-input"
-            placeholder="Заголовок статьи..."
-          />
-          <input
-            type="text"
-            id="doc-tag"
-            class="tag-input"
-            placeholder="Тег (например, Экономика)"
-          />
+          <input type="text" id="doc-title" class="title-input" placeholder="Заголовок статьи..." />
+          <input type="text" id="doc-tag" class="tag-input" placeholder="Тег (например, Экономика)" />
         </div>
 
         <div class="toolbar">
@@ -83,16 +52,15 @@
           <button class="tool-btn" onmousedown="event.preventDefault()" onclick="execFormat('formatBlock', 'H2')">Подзаголовок</button>
           <button class="tool-btn" onmousedown="event.preventDefault()" onclick="execFormat('insertUnorderedList')">Список</button>
           <button class="tool-btn" onmousedown="event.preventDefault()" onclick="execFormat('formatBlock', 'BLOCKQUOTE')">Цитата</button>
-          <button class="tool-btn accent-tool" onmousedown="event.preventDefault()" onclick="openInlineFormulaModal()">Вставить LaTeX</button>
+          <button class="tool-btn accent-tool" onmousedown="event.preventDefault()" onclick="openInlineFormulaModal()">Вставить формулу</button>
         </div>
 
-        <!-- Лист формата Word (A4) -->
         <div class="word-sheet-wrap">
           <div
             id="doc-body"
             class="word-sheet"
             contenteditable="true"
-            data-placeholder="Начни писать научный текст здесь... Нажми на формулу прямо в тексте, чтобы отредактировать её или дописать следующую внутрь этого же блока."
+            data-placeholder="Начни писать научный текст здесь... Нажми на любую формулу в тексте, чтобы изменить её или дописать следующую внутрь этого же блока."
           ></div>
         </div>
 
@@ -102,42 +70,31 @@
         </div>
       </section>
 
-      <!-- Листы пресетов (динамически отображается активный пресет) -->
+      <!-- Лист пресета -->
       <section class="sheet-view hidden" id="preset-view">
         <div class="preset-sheet-header">
-          <input
-            type="text"
-            id="preset-name-input"
-            class="title-input"
-            placeholder="Название пресета..."
-          />
-          <button class="pill-btn danger" onclick="deleteActivePreset()">Удалить пресет</button>
+          <input type="text" id="preset-name-input" class="title-input" placeholder="Название пресета..." />
+          <button class="flat-btn danger" onclick="deleteActivePreset()">Удалить пресет</button>
         </div>
 
-        <!-- Поле ввода и рендера текущей формулы -->
         <div class="formula-composer">
           <div class="composer-top">
             <span class="composer-label" id="active-formula-label">Формула #1 (LaTeX)</span>
-            <button class="pill-btn primary" onclick="startNewFormula()">Начать новую формулу</button>
+            <button class="flat-btn primary" onclick="startNewFormula()">Начать новую формулу</button>
           </div>
 
           <input
             type="text"
             id="formula-latex-input"
             class="latex-input"
-            placeholder="Введи формулу на LaTeX, например: (x_2)^2 или \frac{p_1 x_1}{I}"
+            placeholder="Введи LaTeX, например: \forall x \in \mathbb{R}, \frac{a}{b} \implies x_1 \le x_2"
             autocomplete="off"
           />
 
-          <div class="quick-snippets">
-            <button class="snippet-btn" onclick="insertSnippet('x_1')">x_1</button>
-            <button class="snippet-btn" onclick="insertSnippet('^2')">^2</button>
-            <button class="snippet-btn" onclick="insertSnippet('\\frac{a}{b}')">Дробь</button>
-            <button class="snippet-btn" onclick="insertSnippet('\\sqrt{x}')">Корень</button>
-            <button class="snippet-btn" onclick="insertSnippet('\\sum_{i=1}^{n}')">Сумма</button>
-            <button class="snippet-btn" onclick="insertSnippet('\\int_{a}^{b}')">Интеграл</button>
-            <button class="snippet-btn" onclick="insertSnippet('\\alpha')">alpha</button>
-            <button class="snippet-btn" onclick="insertSnippet('\\beta')">beta</button>
+          <!-- Палитра символов как в Word -->
+          <div class="symbol-palette">
+            <div class="symbol-tabs" id="symbol-tabs"></div>
+            <div class="symbol-grid" id="symbol-grid"></div>
           </div>
 
           <div class="live-preview-box">
@@ -146,7 +103,6 @@
           </div>
         </div>
 
-        <!-- Лист со всеми формулами данного пресета -->
         <div class="preset-paper">
           <div class="preset-paper-title">Формулы на этом листе (нажми на блок, чтобы редактировать)</div>
           <div class="preset-formulas-list" id="preset-formulas-list"></div>
@@ -154,16 +110,10 @@
       </section>
     </main>
 
-    <!-- Правая панель: кнопка добавления и объединённая лента пресетов -->
+    <!-- Правая панель пресетов -->
     <aside class="presets-sidebar">
       <div class="presets-header">
-        <button class="pill-btn primary full-width" onclick="openAddPresetModal()">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="12" y1="5" x2="12" y2="19"></line>
-            <line x1="5" y1="12" x2="19" y2="12"></line>
-          </svg>
-          <span>Добавить пресет</span>
-        </button>
+        <button class="flat-btn primary full-width" onclick="openAddPresetModal()">+ Добавить пресет</button>
       </div>
 
       <div class="presets-chips" id="presets-chips"></div>
@@ -182,13 +132,13 @@
       </div>
       <p class="modal-desc">Выбери, как добавить набор формул в правую панель:</p>
       <div class="modal-actions-stack">
-        <button class="pill-btn primary full-width" onclick="createNewPreset()">Создать свой пресет</button>
-        <button class="pill-btn full-width" onclick="loadExistingPresetStub()">Загрузить существующий</button>
+        <button class="flat-btn primary full-width" onclick="createNewPreset()">Создать свой пресет</button>
+        <button class="flat-btn full-width" onclick="loadExistingPresetStub()">Загрузить существующий</button>
       </div>
     </div>
   </div>
 
-  <!-- Модальное окно 2: Замена обозначений при вставке формулы -->
+  <!-- Модальное окно 2: Замена обозначений -->
   <div class="modal-backdrop hidden" id="vars-modal" onclick="closeModalOnBackdrop(event, 'vars-modal')">
     <div class="modal-card modal-wide">
       <div class="modal-header">
@@ -198,38 +148,37 @@
       <div class="modal-preview" id="vars-modal-preview"></div>
       <div class="vars-list" id="vars-list"></div>
       <div class="modal-footer">
-        <button class="pill-btn" onclick="insertFormulaWithDefault()">Оставить стандартные</button>
-        <button class="pill-btn primary" onclick="insertFormulaWithSubstitutions()">Вставить с заменой</button>
+        <button class="flat-btn" onclick="insertFormulaWithDefault()">Оставить стандартные</button>
+        <button class="flat-btn primary" onclick="insertFormulaWithSubstitutions()">Вставить с заменой</button>
       </div>
     </div>
   </div>
 
-  <!-- Модальное окно 3: Быстрая вставка формулы прямо в документе -->
+  <!-- Модальное окно 3: Быстрая вставка формулы -->
   <div class="modal-backdrop hidden" id="inline-formula-modal" onclick="closeModalOnBackdrop(event, 'inline-formula-modal')">
     <div class="modal-card modal-wide">
       <div class="modal-header">
-        <h2 id="inline-formula-title">Вставить формулу LaTeX</h2>
+        <h2>Вставить формулу LaTeX</h2>
         <button class="icon-close" onclick="closeModal('inline-formula-modal')" aria-label="Закрыть">&times;</button>
       </div>
       <input
         type="text"
         id="inline-formula-input"
         class="latex-input"
-        placeholder="Например: U(x_1, x_2) = x_1^\alpha x_2^{1-\alpha}"
+        placeholder="Например: \forall x \in \mathbb{R}, x^2 \ge 0"
         autocomplete="off"
       />
       <div class="modal-preview" id="inline-formula-preview">Введи LaTeX выше</div>
       <div class="modal-footer">
-        <button class="pill-btn" onclick="closeModal('inline-formula-modal')">Отмена</button>
-        <button class="pill-btn primary" onclick="confirmInlineFormula()">Вставить в текст</button>
+        <button class="flat-btn" onclick="closeModal('inline-formula-modal')">Отмена</button>
+        <button class="flat-btn primary" onclick="confirmInlineFormula()">Вставить в текст</button>
       </div>
     </div>
   </div>
 
   <div class="toast" id="toast"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script src="https://unpkg.com/mathlive"></script>
+  <script src="latex.js"></script>
   <script src="editor.js"></script>
 </body>
 </html>
