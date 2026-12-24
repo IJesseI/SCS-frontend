@@ -74,7 +74,7 @@ let openTabIds = [];
 let activeTabId = "document";
 let activeFormulaId = null;
 let activeSymbolCat = 0;
-let scriptMode = null; // null | "sub" | "sup"
+let scriptMode = null;
 
 let savedRange = null;
 let selectedFormulaForModal = null;
@@ -113,7 +113,6 @@ function loadDocFont() {
   }
 }
 
-// --- Режим нижнего индекса и верхней степени ---
 function updateScriptModeUI() {
   const subBtn = document.getElementById("btn-mode-sub");
   const supBtn = document.getElementById("btn-mode-sup");
@@ -142,7 +141,6 @@ function toggleScriptMode(mode) {
     const start = input.selectionStart;
     const end = input.selectionEnd;
     input.setRangeText(prefix, start, end, "end");
-    // Ставим курсор внутрь фигурных скобок _{|} или ^{|}
     input.setSelectionRange(start + 2, start + 2);
     input.dispatchEvent(new Event("input"));
   }
@@ -155,7 +153,6 @@ formulaLatexInputEl.addEventListener("keydown", (e) => {
     e.preventDefault();
     scriptMode = null;
     updateScriptModeUI();
-    // Выводим курсор за закрывающую скобку }, если она справа
     const pos = formulaLatexInputEl.selectionStart;
     if (formulaLatexInputEl.value[pos] === "}") {
       formulaLatexInputEl.setSelectionRange(pos + 1, pos + 1);
@@ -591,7 +588,6 @@ docBodyEl.addEventListener("keyup", saveSelection);
 docBodyEl.addEventListener("mouseup", saveSelection);
 docBodyEl.addEventListener("input", updateStats);
 
-// Надёжное открытие редактирования по клику на любую часть блока формулы
 docBodyEl.addEventListener("mousedown", (event) => {
   const mathEl = event.target.closest(".doc-math");
   if (!mathEl || mathEl.classList.contains("editing")) return;
