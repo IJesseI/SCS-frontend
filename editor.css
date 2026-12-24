@@ -14,11 +14,9 @@
   --danger-soft: rgba(239, 68, 68, 0.14);
   --shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
 
-  /* Настраиваемые размеры рабочего места */
+  /* Размеры боковых панелей (лист фиксирован — 794px, не растягивается) */
   --ai-width: 400px;
   --presets-width: 380px;
-  --sheet-width: 794px;
-  --sheet-pad: 56px;
 }
 
 body.light {
@@ -144,37 +142,125 @@ body {
   padding: 0 2px;
 }
 
-/* 4-колоночная сетка: AI + панель разработчика + центр + расширенные пресеты */
+/* Полоса активного режима макета */
+.layout-mode-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 24px;
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--accent);
+  color: var(--accent-text);
+  font-size: 13px;
+}
+
+.layout-banner-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* 4-колоночная сетка: AI + блок разработчика + центр + пресеты */
 .editor-layout {
   flex: 1;
   display: grid;
-  grid-template-columns: var(--ai-width) 64px minmax(0, 1fr) var(--presets-width);
+  grid-template-columns: var(--ai-width) 74px minmax(0, 1fr) var(--presets-width);
   align-items: start;
   gap: 14px;
-  padding: 20px;
-  max-width: 1920px;
+  padding: 16px 20px;
+  max-width: 1960px;
   width: 100%;
   margin: 0 auto;
 }
 
-/* Вертикальная панель разработчика справа от AI */
+/* Подсветка и ручки растягивания в режиме макета */
+.panel-layout-badge {
+  display: none;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  padding: 4px 8px;
+  text-align: center;
+}
+
+body.layout-edit-mode .panel-layout-badge {
+  display: block;
+}
+
+body.layout-edit-mode .ai-sidebar,
+body.layout-edit-mode .presets-sidebar {
+  border: 2px dashed var(--accent);
+}
+
+.panel-resize-handle {
+  display: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  cursor: col-resize;
+  background: rgba(99, 102, 241, 0.28);
+  z-index: 20;
+}
+
+.panel-resize-handle:hover,
+.panel-resize-handle.dragging {
+  background: var(--accent);
+}
+
+.panel-resize-handle.right-handle { right: -5px; }
+.panel-resize-handle.left-handle { left: -5px; }
+
+body.layout-edit-mode .panel-resize-handle {
+  display: block;
+}
+
+body.is-resizing-panel {
+  user-select: none;
+  cursor: col-resize;
+}
+
+/* Блок панели разработчика справа от AI */
 .dev-toolbar {
   background: var(--surface);
   border: 1px solid var(--border);
   padding: 8px 6px;
   position: sticky;
   top: 112px;
+  max-height: calc(100vh - 132px);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  align-items: stretch;
+  box-shadow: var(--shadow);
+}
+
+.dev-block-header {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  text-align: center;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.dev-tools-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .dev-tool-btn {
   background: var(--bg);
   border: 1px solid var(--border);
   color: var(--text);
-  padding: 10px 4px;
+  padding: 8px 4px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -183,7 +269,8 @@ body {
   gap: 4px;
 }
 
-.dev-tool-btn:hover {
+.dev-tool-btn:hover,
+.dev-tool-btn.active {
   background: var(--accent-soft);
   border-color: var(--accent);
   color: var(--accent-text);
@@ -195,25 +282,10 @@ body {
   color: var(--danger);
 }
 
-.dev-icon { font-size: 16px; font-weight: 700; line-height: 1; }
+.dev-icon { font-size: 15px; font-weight: 700; line-height: 1; }
 .dev-label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-muted); }
-.dev-tool-btn:hover .dev-label { color: inherit; }
-
-/* Настройка рабочего места */
-.workspace-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.ws-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--text-muted);
-}
-.ws-field strong { color: var(--text); }
-.ws-field input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+.dev-tool-btn:hover .dev-label,
+.dev-tool-btn.active .dev-label { color: inherit; }
 
 /* Левая панель AI */
 .ai-sidebar {
@@ -226,6 +298,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
 }
 
 .ai-header {
@@ -303,14 +376,28 @@ body {
 .ai-send-btn { padding: 8px 14px; font-size: 15px; }
 
 /* Центральная колонка */
-.center-column { display: flex; flex-direction: column; align-items: center; min-width: 0; }
-.sheet-view { width: 100%; max-width: calc(var(--sheet-width) + 26px); display: flex; flex-direction: column; gap: 12px; }
+.center-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sheet-view {
+  width: 100%;
+  max-width: 850px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
 
 .doc-meta-row, .preset-sheet-header { display: flex; gap: 10px; flex-wrap: wrap; }
 
 .title-input {
   flex: 1;
-  min-width: 220px;
+  min-width: 200px;
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text);
@@ -321,7 +408,7 @@ body {
 }
 
 .tag-input {
-  width: 210px;
+  width: 200px;
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text);
@@ -330,7 +417,7 @@ body {
   outline: none;
 }
 
-.small-num { width: 90px; padding: 6px 10px; }
+.small-num { width: 82px; padding: 6px 10px; }
 
 .title-input:focus, .tag-input:focus, .latex-input:focus { border-color: var(--accent); }
 
@@ -376,22 +463,81 @@ body {
   color: #ffffff;
 }
 
-/* Лист документа */
-.word-sheet-wrap { width: 100%; display: flex; justify-content: center; }
+/* Прокручиваемая область страниц как в Word (ползунок справа) */
+.pages-viewport {
+  width: 100%;
+  height: calc(100vh - 255px);
+  min-height: 520px;
+  overflow-y: scroll;
+  overflow-x: auto;
+  background: rgba(2, 6, 23, 0.22);
+  border: 1px solid var(--border);
+  padding: 20px 16px 32px;
+}
 
+body.light .pages-viewport {
+  background: #dde4ec;
+}
+
+.pages-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  width: 100%;
+}
+
+.page-frame {
+  width: 100%;
+  max-width: 794px;
+  display: flex;
+  flex-direction: column;
+}
+
+.page-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-bottom: none;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.page-del-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  padding: 1px 6px;
+  cursor: pointer;
+}
+.page-del-btn:hover {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+/* Фиксированный лист документа А4 (не растягивается, контент не выходит за поля) */
 .word-sheet {
   width: 100%;
-  max-width: var(--sheet-width);
+  max-width: 794px;
   min-height: 980px;
   background: var(--paper);
   border: 1px solid var(--border);
-  padding: var(--sheet-pad);
+  padding: 52px 58px;
   box-shadow: var(--shadow);
   color: var(--text);
   font-size: 16px;
   line-height: 1.7;
   outline: none;
   word-wrap: break-word;
+  overflow-x: hidden;
+  resize: none;
 }
 
 .word-sheet:focus { border-color: var(--accent); }
@@ -399,58 +545,37 @@ body {
 .word-sheet h2 { font-size: 22px; margin: 16px 0 8px; }
 .word-sheet blockquote { border-left: 3px solid var(--accent); padding-left: 14px; margin: 12px 0; color: var(--text-muted); }
 .word-sheet ul { padding-left: 24px; margin: 10px 0; }
+.word-sheet img { max-width: 100%; height: auto; }
 
-/* Разрыв страницы (вставка нового листа) */
-.doc-page-break {
-  display: block;
-  margin: 28px calc(-1 * var(--sheet-pad));
-  height: 22px;
-  background: var(--bg);
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  position: relative;
-  user-select: none;
-}
-.doc-page-break::after {
-  content: "НОВЫЙ ЛИСТ";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
-  background: var(--bg);
-  padding: 0 10px;
-}
-
-/* Растягиваемые фото, графики и фреймы Desmos / GeoGebra */
+/* Растягиваемые фото и графики (жёстко в пределах полей листа) */
 .resizable-media {
   display: block;
   position: relative;
-  resize: both;
-  overflow: hidden;
-  max-width: 100%;
-  min-width: 160px;
-  min-height: 90px;
+  max-width: 100% !important;
+  min-width: 120px;
   margin: 14px auto;
   border: 1px solid var(--border);
   background: var(--bg);
+  user-select: none;
 }
-.resizable-media:hover {
+
+.resizable-media:hover,
+.resizable-media.resizing {
   border-color: var(--accent);
 }
+
 .resizable-media img {
   width: 100%;
-  height: 100%;
-  object-fit: contain;
+  height: auto;
   display: block;
   pointer-events: none;
 }
+
 .resizable-media.embed-media {
   width: 100%;
   height: 360px;
 }
+
 .resizable-media iframe {
   width: 100%;
   height: 100%;
@@ -458,15 +583,153 @@ body {
   display: block;
 }
 
-/* Графики в модалке */
-.graph-mode-tabs {
-  display: flex;
-  border: 1px solid var(--border);
-  background: var(--bg);
+.resizable-media.resizing iframe {
+  pointer-events: none;
 }
 
+.media-resize-handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  background: var(--accent);
+  cursor: nwse-resize;
+  opacity: 0.75;
+  z-index: 5;
+}
+.media-resize-handle::before {
+  content: "";
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid #ffffff;
+  border-bottom: 2px solid #ffffff;
+}
+.media-resize-handle:hover { opacity: 1; }
+
+.media-delete-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  z-index: 5;
+}
+.resizable-media:hover .media-delete-btn { opacity: 1; }
+.media-delete-btn:hover { background: var(--danger); border-color: var(--danger); color: #ffffff; }
+
+/* Таблица в документе */
+.doc-table-wrap {
+  margin: 16px 0;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: 6px;
+}
+
+.doc-table-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.doc-table-tools button {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  padding: 2px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.doc-table-tools button:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.doc-table-tools button.danger:hover {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.doc-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--paper);
+  font-size: 14px;
+}
+
+.doc-table th,
+.doc-table td {
+  border: 1px solid var(--border);
+  padding: 8px 10px;
+  min-width: 60px;
+  vertical-align: top;
+  outline: none;
+}
+
+.doc-table th {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+  text-align: left;
+}
+
+.doc-table td:focus,
+.doc-table th:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Конструкции (системы, матрицы, скобки) */
+.construct-pane { display: flex; flex-direction: column; gap: 12px; }
+.construct-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.construct-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 12px;
+  cursor: pointer;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+.construct-card:hover { border-color: var(--accent); background: var(--accent-soft); }
+.construct-title { font-size: 12px; color: var(--text-muted); }
+.construct-preview { font-size: 15px; max-width: 100%; overflow-x: auto; }
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* Графики в модалке */
+.graph-mode-tabs { display: flex; border: 1px solid var(--border); background: var(--bg); }
 .graph-pane { display: flex; flex-direction: column; gap: 10px; }
-.graph-range-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; }
+.graph-range-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
 .graph-canvas { width: 100%; height: auto; background: #0b1220; border: 1px solid var(--border); }
 
 /* Блок формулы в документе */
@@ -480,9 +743,20 @@ body {
   border: 1px solid transparent;
   cursor: pointer;
   vertical-align: middle;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .doc-math:hover { border-color: var(--accent); }
+
+/* Переключение формулы на обычный шрифт документа */
+.doc-math.plain-font .scs-math,
+.doc-math.plain-font .scs-m-var,
+.doc-math.plain-font .scs-m-text,
+.doc-math.plain-font .scs-m-rm {
+  font-family: inherit !important;
+  font-style: normal !important;
+}
 
 .doc-math.editing,
 .doc-math.latex-mode {
@@ -493,8 +767,37 @@ body {
   padding: 8px 10px;
   background: var(--surface);
   border: 1px solid var(--accent);
-  min-width: 240px;
+  min-width: 280px;
   max-width: 100%;
+}
+
+.inline-math-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.inline-math-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.inline-mini-btn {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 2px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.inline-mini-btn:hover,
+.inline-mini-btn.accent {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 
 .live-math-surface {
@@ -580,13 +883,7 @@ body {
 
 /* Палитра символов */
 .symbol-palette { border: 1px solid var(--border); background: var(--bg); }
-
-.symbol-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-}
+.symbol-tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--border); background: var(--surface); }
 
 .symbol-tab {
   background: transparent;
@@ -633,7 +930,15 @@ body {
   min-height: 76px;
 }
 
-.preview-caption { font-size: 11px; color: var(--text-muted); margin-bottom: 6px; text-transform: uppercase; }
+.preview-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.preview-caption { font-size: 11px; color: var(--text-muted); text-transform: uppercase; }
 .preview-render { font-size: 20px; overflow-x: auto; }
 
 /* Лист формул внутри пресета */
@@ -679,7 +984,7 @@ body {
 
 .formula-delete-btn:hover { border-color: var(--danger); color: var(--danger); }
 
-/* Правая панель пресетов (расширенная) */
+/* Правая панель пресетов */
 .presets-sidebar {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -690,42 +995,17 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
 }
 
 .presets-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-
-.preset-chip-wrap {
-  display: inline-flex;
-  align-items: stretch;
-  border: 1px solid var(--border);
-  background: var(--bg);
-}
-
-.preset-chip {
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  padding: 4px 10px;
-  font-size: 12px;
-  cursor: pointer;
-}
-
+.preset-chip-wrap { display: inline-flex; align-items: stretch; border: 1px solid var(--border); background: var(--bg); }
+.preset-chip { background: transparent; border: none; color: var(--text-muted); padding: 4px 10px; font-size: 12px; cursor: pointer; }
 .preset-chip:hover { color: var(--text); }
-
-.preset-chip-del {
-  background: transparent;
-  border: none;
-  border-left: 1px solid var(--border);
-  color: var(--text-muted);
-  padding: 4px 7px;
-  font-size: 13px;
-  cursor: pointer;
-}
-
+.preset-chip-del { background: transparent; border: none; border-left: 1px solid var(--border); color: var(--text-muted); padding: 4px 7px; font-size: 13px; cursor: pointer; }
 .preset-chip-del:hover { color: var(--danger); background: var(--danger-soft); }
 
 .presets-feed-title { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
-
 .presets-feed { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
 
 .feed-formula-card {
@@ -741,13 +1021,7 @@ body {
 .feed-formula-source { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
 .feed-formula-render { font-size: 17px; overflow-x: auto; }
 
-.empty-state {
-  font-size: 12px;
-  color: var(--text-muted);
-  text-align: center;
-  padding: 16px 10px;
-  border: 1px dashed var(--border);
-}
+.empty-state { font-size: 12px; color: var(--text-muted); text-align: center; padding: 16px 10px; border: 1px dashed var(--border); }
 
 /* Модальные окна */
 .modal-backdrop {
@@ -773,7 +1047,7 @@ body {
   gap: 14px;
 }
 
-.modal-card.modal-wide { max-width: 620px; }
+.modal-card.modal-wide { max-width: 640px; }
 .modal-header { display: flex; align-items: center; justify-content: space-between; }
 .modal-header h2 { font-size: 16px; font-weight: 600; }
 
@@ -828,15 +1102,36 @@ body {
 .scs-math {
   font-family: "Cambria Math", "STIX Two Math", Georgia, "Times New Roman", serif;
   display: inline;
-  line-height: 1.4;
+  line-height: 1.45;
 }
 .scs-math-display { display: block; text-align: center; margin: 10px 0; font-size: 1.15em; }
 .scs-m-var { font-style: italic; padding-right: 1px; }
 .scs-m-op { padding: 0 3px; }
 .scs-m-sym { padding: 0 1px; }
-.scs-m-bold { font-weight: 700; }
+.scs-m-bold { font-weight: 700; font-style: normal; }
 .scs-m-text, .scs-m-rm { font-style: normal; font-family: system-ui, sans-serif; font-size: 0.92em; padding: 0 2px; }
 .scs-m-bb { font-weight: 600; font-style: normal; }
+.scs-m-overline { border-top: 1px solid currentColor; padding-top: 1px; display: inline-block; }
+.scs-m-underline { border-bottom: 1px solid currentColor; padding-bottom: 1px; display: inline-block; }
+
+.scs-m-accent {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: baseline;
+  line-height: 1;
+}
+.scs-m-accent-mark {
+  font-size: 0.65em;
+  line-height: 0.55;
+  margin-bottom: -1px;
+  user-select: none;
+}
+.scs-m-accent-body {
+  display: inline-block;
+  min-width: 0.4em;
+}
+
 .scs-m-frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 3px; font-size: 0.88em; }
 .scs-m-num { padding: 0 4px 1px; border-bottom: 1px solid currentColor; width: 100%; text-align: center; }
 .scs-m-den { padding: 1px 4px 0; text-align: center; }
@@ -857,19 +1152,56 @@ body {
 .scs-m-bigsym { font-size: 1.35em; }
 .scs-m-bigfn { font-style: normal; font-size: 0.95em; }
 .scs-m-lim-sup, .scs-m-lim-sub { font-size: 0.68em; }
+
 .scs-m-matrix { display: inline-flex; align-items: center; vertical-align: middle; margin: 4px 6px; }
 .scs-m-delim { font-size: 2.4em; font-weight: 300; line-height: 0.9; padding: 0 4px; }
 .scs-m-table { border-collapse: separate; border-spacing: 12px 6px; }
 .scs-m-cell { padding: 2px 6px; text-align: center; vertical-align: middle; min-width: 24px; }
 
+/* Система уравнений (\begin{cases}) */
+.scs-m-cases {
+  display: inline-flex;
+  align-items: stretch;
+  vertical-align: middle;
+  margin: 4px 6px;
+}
+.scs-m-cases-brace {
+  display: flex;
+  align-items: stretch;
+  width: 14px;
+  flex-shrink: 0;
+  margin-right: 4px;
+}
+.scs-m-cases-brace-svg {
+  width: 14px;
+  height: 100%;
+  display: block;
+}
+.scs-m-cases-table {
+  border-collapse: separate;
+  border-spacing: 10px 4px;
+}
+.scs-m-case-cell {
+  padding: 2px 6px;
+  text-align: left;
+  vertical-align: middle;
+  min-width: 36px;
+  min-height: 1.2em;
+}
+.scs-m-case-cell:empty::before {
+  content: "\200B";
+}
+
 @media (max-width: 1380px) {
-  .editor-layout { grid-template-columns: 64px minmax(0, 1fr) var(--presets-width); }
+  .editor-layout { grid-template-columns: 74px minmax(0, 1fr) var(--presets-width); }
   .ai-sidebar { grid-column: 1 / -1; position: static; height: auto; max-height: 360px; }
 }
 
 @media (max-width: 900px) {
   .editor-layout { grid-template-columns: 1fr; }
-  .dev-toolbar { flex-direction: row; position: static; justify-content: flex-start; flex-wrap: wrap; }
+  .dev-toolbar { position: static; max-height: none; }
+  .dev-tools-list { flex-direction: row; flex-wrap: wrap; }
   .presets-sidebar { position: static; max-height: none; }
   .word-sheet { padding: 28px 20px; min-height: 560px; }
+  .construct-grid { grid-template-columns: 1fr; }
 }
