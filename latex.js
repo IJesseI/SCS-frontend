@@ -246,14 +246,19 @@
 
       const scripts = readScripts(src, i);
       i = scripts.next;
+      const scripts = readScripts(src, i);
+      i = scripts.next;
       if (scripts.sub !== null || scripts.sup !== null) {
+        const baseSlot = `<span class="scs-m-base"${ce}>${base}</span>`;
         if (scripts.sub !== null && scripts.sup !== null) {
-          out += `<span class="scs-m-base-wrap">${base}<span class="scs-m-subsup" data-node="subsup"${wrapCe}><sup${ce}>${parseLatex(scripts.sup, editable)}</sup><sub${ce}>${parseLatex(scripts.sub, editable)}</sub></span></span>`;
+          out += `<span class="scs-m-base-wrap" data-node="scripted"${wrapCe}>${baseSlot}<span class="scs-m-subsup" data-node="subsup"${wrapCe}><sup${ce}>${parseLatex(scripts.sup, editable)}</sup><sub${ce}>${parseLatex(scripts.sub, editable)}</sub></span></span>`;
         } else if (scripts.sup !== null) {
-          out += `${base}<sup class="scs-m-sup" data-node="sup">${parseLatex(scripts.sup, editable)}</sup>`;
+          out += `<span class="scs-m-base-wrap" data-node="scripted"${wrapCe}>${baseSlot}<sup class="scs-m-sup" data-node="sup"${ce}>${parseLatex(scripts.sup, editable)}</sup></span>`;
         } else {
-          out += `${base}<sub class="scs-m-sub" data-node="sub">${parseLatex(scripts.sub, editable)}</sub>`;
+          out += `<span class="scs-m-base-wrap" data-node="scripted"${wrapCe}>${baseSlot}<sub class="scs-m-sub" data-node="sub"${ce}>${parseLatex(scripts.sub, editable)}</sub></span>`;
         }
+      } else {
+        out += base;
       } else {
         out += base;
       }
