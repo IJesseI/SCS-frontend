@@ -3,199 +3,467 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SCS Platform — Текстовый редактор</title>
-  <link rel="stylesheet" href="editor.css" />
+  <title>SCS Platform — Главная</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-hover: #273549;
+      --border: #334155;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --excerpt: #cbd5e1;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --accent-soft: rgba(99, 102, 241, 0.16);
+      --accent-text: #c7d2fe;
+      --ok: #22c55e;
+      --err: #ef4444;
+    }
+
+    body.light {
+      --bg: #eef2f6;
+      --surface: #ffffff;
+      --surface-hover: #e2e8f0;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --excerpt: #334155;
+      --accent: #4f46e5;
+      --accent-hover: #4338ca;
+      --accent-soft: rgba(79, 70, 229, 0.12);
+      --accent-text: #4338ca;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      border-radius: 0 !important;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    .sidebar {
+      width: 260px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 0;
+    }
+
+    .profile-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 22px 16px 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      margin-bottom: 20px;
+      cursor: pointer;
+    }
+
+    .profile-card:hover { border-color: var(--accent); }
+
+    .avatar {
+      width: 84px;
+      height: 84px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent-text);
+      margin-bottom: 12px;
+    }
+
+    .avatar svg { width: 40px; height: 40px; }
+    .profile-name { font-size: 15px; font-weight: 600; color: var(--text); }
+    .profile-role { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+    .logo {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      padding: 0 4px 10px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+
+    .logo span { color: var(--accent); }
+
+    .nav {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+
+    .nav-btn {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 11px 14px;
+      font-size: 14px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .nav-btn svg { width: 17px; height: 17px; flex-shrink: 0; stroke: currentColor; }
+    .nav-btn:hover { background: var(--surface-hover); border-color: var(--accent); }
+    .nav-btn.primary { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+    .nav-btn.primary:hover { background: rgba(99, 102, 241, 0.25); }
+
+    .status-box {
+      font-size: 12px;
+      color: var(--text-muted);
+      padding: 10px 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .dot { width: 8px; height: 8px; background: var(--text-muted); flex-shrink: 0; }
+    .dot.ok { background: var(--ok); }
+    .dot.err { background: var(--err); }
+
+    .settings-wrap { position: fixed; top: 20px; right: 20px; z-index: 20; }
+
+    .settings-btn {
+      width: 40px;
+      height: 40px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .settings-btn:hover { background: var(--surface-hover); border-color: var(--accent); }
+    .settings-btn svg { width: 18px; height: 18px; }
+
+    .settings-menu {
+      position: absolute;
+      top: 48px;
+      right: 0;
+      width: 220px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 12px;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
+      display: none;
+    }
+
+    .settings-menu.open { display: block; }
+
+    .settings-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 0 4px 8px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 10px;
+    }
+
+    .theme-toggle {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 12px;
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .theme-toggle:hover { border-color: var(--accent); }
+    .theme-badge { font-size: 11px; color: var(--accent-text); background: var(--accent-soft); padding: 2px 8px; border: 1px solid var(--accent); }
+
+    .main {
+      margin-left: 260px;
+      flex: 1;
+      padding: 36px 24px 48px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .feed-container { width: 100%; max-width: 740px; }
+
+    .feed-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 20px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .feed-header h1 { font-size: 24px; font-weight: 700; }
+
+    .archive-btn {
+      background: var(--accent);
+      color: #ffffff;
+      border: 1px solid var(--accent);
+      padding: 9px 18px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .archive-btn:hover { background: var(--accent-hover); }
+    .archive-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+    .archive-btn.active:hover { border-color: var(--accent); }
+
+    .feed { display: flex; flex-direction: column; gap: 12px; }
+    .post-card { background: var(--surface); border: 1px solid var(--border); padding: 20px 24px; }
+    .post-card:hover { border-color: var(--accent); }
+    .post-meta { font-size: 12px; color: var(--text-muted); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .post-tag { background: var(--accent-soft); color: var(--accent-text); border: 1px solid var(--accent); padding: 2px 8px; font-size: 11px; font-weight: 500; }
+    .post-title { font-size: 18px; font-weight: 600; margin-bottom: 8px; line-height: 1.35; }
+    .post-excerpt { font-size: 14px; color: var(--excerpt); line-height: 1.55; }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: var(--surface);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 10px 18px;
+      font-size: 13px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .toast.show { opacity: 1; }
+
+    @media (max-width: 768px) {
+      body { flex-direction: column; }
+      .sidebar { position: static; width: 100%; border-right: none; border-bottom: 1px solid var(--border); }
+      .main { margin-left: 0; padding: 24px 16px; }
+      .settings-wrap { top: 14px; right: 14px; }
+    }
+  </style>
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-left">
-      <a class="flat-btn" href="index.html">← На главную</a>
-      <span class="page-title">Текстовый редактор</span>
-    </div>
-    <div class="topbar-right">
-      <button class="flat-btn" onclick="clearDocument()">Очистить лист</button>
-      <button class="flat-btn primary" onclick="saveAll()">Сохранить черновик</button>
-    </div>
-  </header>
-
-  <div class="tabs-bar" id="tabs-bar"></div>
-
-  <div class="editor-layout">
-    <!-- Левая панель AI -->
-    <aside class="ai-sidebar">
-      <div class="ai-header">
-        <span class="ai-title">AI-ассистент</span>
-        <span class="ai-badge">Gemini</span>
-      </div>
-      <div class="ai-messages" id="ai-messages">
-        <div class="ai-msg assistant">
-          Готов помочь с научным текстом, логикой и формулами LaTeX. Формулы в ответах сразу отображаются в привычном виде.
-        </div>
-      </div>
-      <form class="ai-input-wrap" onsubmit="sendAiMessage(event)">
-        <input type="text" id="ai-input" class="ai-input" placeholder="Спросить AI..." autocomplete="off" />
-        <button type="submit" class="flat-btn primary ai-send-btn" aria-label="Отправить">&rarr;</button>
-      </form>
-    </aside>
-
-    <main class="center-column">
-      <!-- Лист документа -->
-      <section class="sheet-view" id="document-view">
-        <div class="doc-meta-row">
-          <input type="text" id="doc-title" class="title-input" placeholder="Заголовок статьи..." />
-          <input type="text" id="doc-tag" class="tag-input" placeholder="Тег (например, Экономика)" />
-        </div>
-
-        <div class="toolbar">
-          <select id="font-select" class="font-select" title="Шрифт документа" onchange="changeDocFont(this.value)">
-            <option value='system-ui, -apple-system, "Segoe UI", sans-serif'>Sans (Системный)</option>
-            <option value='Georgia, "Times New Roman", serif'>Serif (Times / Georgia)</option>
-            <option value='"Cambria Math", "Times New Roman", serif'>Cambria (Научный)</option>
-            <option value='ui-monospace, Consolas, "Courier New", monospace'>Monospace (Код)</option>
-          </select>
-          <button class="tool-btn" onmousedown="event.preventDefault()" onclick="execFormat('bold')">Жирный</button>
-          <button class="tool-btn" onmousedown="event.preventDefault()" onclick="execFormat('italic')">Курсив</button>
-          <button class="tool-btn" onmousedown="event.preventDefault()" onclick="execFormat('formatBlock', 'H2')">Подзаголовок</button>
-          <button class="tool-btn" onmousedown="event.preventDefault()" onclick="execFormat('insertUnorderedList')">Список</button>
-          <button class="tool-btn" onmousedown="event.preventDefault()" onclick="execFormat('formatBlock', 'BLOCKQUOTE')">Цитата</button>
-          <button class="tool-btn accent-tool" onmousedown="event.preventDefault()" onclick="openInlineFormulaModal()">Вставить формулу</button>
-        </div>
-
-        <div class="word-sheet-wrap">
-          <div
-            id="doc-body"
-            class="word-sheet"
-            contenteditable="true"
-            data-placeholder="Начни писать научный текст здесь... Нажми на любую формулу в тексте, чтобы изменить её или дописать следующую внутрь этого же блока."
-          ></div>
-        </div>
-
-        <div class="footer-info">
-          <span id="word-count">Слов: 0 · Символов: 0</span>
-          <span id="save-state">Не сохранено</span>
-        </div>
-      </section>
-
-      <!-- Лист пресета -->
-      <section class="sheet-view hidden" id="preset-view">
-        <div class="preset-sheet-header">
-          <input type="text" id="preset-name-input" class="title-input" placeholder="Название пресета..." />
-          <button class="flat-btn danger" onclick="deleteActivePreset()">Удалить пресет</button>
-        </div>
-
-        <div class="formula-composer">
-          <div class="composer-top">
-            <span class="composer-label" id="active-formula-label">Формула #1 (LaTeX)</span>
-            <button class="flat-btn primary" onclick="startNewFormula()">Начать новую формулу</button>
-          </div>
-
-          <input
-            type="text"
-            id="formula-latex-input"
-            class="latex-input"
-            placeholder="Введи LaTeX, например: x_{1}^{2} + \frac{a}{b}"
-            autocomplete="off"
-          />
-
-          <!-- Отдельная плашка режимов Индекс / Степень -->
-          <div class="script-mode-bar">
-            <button type="button" class="mode-btn" id="btn-mode-sub" onclick="toggleScriptMode('sub')" title="Ctrl + _ (или Alt + -)">
-              <span>x<sub>n</sub></span> Нижний индекс
-            </button>
-            <button type="button" class="mode-btn" id="btn-mode-sup" onclick="toggleScriptMode('sup')" title="Ctrl + ^ (или Alt + =)">
-              <span>x<sup>n</sup></span> Верхняя степень
-            </button>
-            <span class="mode-status" id="mode-status">Обычный ввод · Esc — выйти из режима</span>
-          </div>
-
-          <!-- Палитра символов как в Word -->
-          <div class="symbol-palette">
-            <div class="symbol-tabs" id="symbol-tabs"></div>
-            <div class="symbol-grid" id="symbol-grid"></div>
-          </div>
-
-          <div class="live-preview-box">
-            <div class="preview-caption">Предпросмотр текущей формулы</div>
-            <div class="preview-render" id="formula-live-preview">Пустая формула</div>
-          </div>
-        </div>
-
-        <div class="preset-paper">
-          <div class="preset-paper-title">Формулы на этом листе (нажми на блок, чтобы редактировать)</div>
-          <div class="preset-formulas-list" id="preset-formulas-list"></div>
-        </div>
-      </section>
-    </main>
-
-    <!-- Правая панель пресетов -->
-    <aside class="presets-sidebar">
-      <div class="presets-header">
-        <button class="flat-btn primary full-width" onclick="openAddPresetModal()">+ Добавить пресет</button>
-      </div>
-
-      <div class="presets-chips" id="presets-chips"></div>
-
-      <div class="presets-feed-title">Лента формул (все пресеты)</div>
-      <div class="presets-feed" id="presets-feed"></div>
-    </aside>
-  </div>
-
-  <!-- Модальное окно 1: Добавить пресет -->
-  <div class="modal-backdrop hidden" id="add-preset-modal" onclick="closeModalOnBackdrop(event, 'add-preset-modal')">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2>Добавить пресет</h2>
-        <button class="icon-close" onclick="closeModal('add-preset-modal')" aria-label="Закрыть">&times;</button>
-      </div>
-      <p class="modal-desc">Выбери, как добавить набор формул в правую панель:</p>
-      <div class="modal-actions-stack">
-        <button class="flat-btn primary full-width" onclick="createNewPreset()">Создать свой пресет</button>
-        <button class="flat-btn full-width" onclick="loadExistingPresetStub()">Загрузить существующий</button>
-      </div>
+  <div class="settings-wrap">
+    <button class="settings-btn" id="settings-btn" aria-label="Настройки" onclick="toggleSettings(event)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+      </svg>
+    </button>
+    <div class="settings-menu" id="settings-menu">
+      <div class="settings-title">Настройки</div>
+      <button class="theme-toggle" onclick="toggleTheme()">
+        <span>Тема</span>
+        <span class="theme-badge" id="theme-label">Тёмная</span>
+      </button>
     </div>
   </div>
 
-  <!-- Модальное окно 2: Замена обозначений -->
-  <div class="modal-backdrop hidden" id="vars-modal" onclick="closeModalOnBackdrop(event, 'vars-modal')">
-    <div class="modal-card modal-wide">
-      <div class="modal-header">
-        <h2>Настройка обозначений</h2>
-        <button class="icon-close" onclick="closeModal('vars-modal')" aria-label="Закрыть">&times;</button>
+  <aside class="sidebar">
+    <div class="profile-card" onclick="showStub('Профиль')">
+      <div class="avatar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+          <circle cx="12" cy="7" r="4"></circle>
+        </svg>
       </div>
-      <div class="modal-preview" id="vars-modal-preview"></div>
-      <div class="vars-list" id="vars-list"></div>
-      <div class="modal-footer">
-        <button class="flat-btn" onclick="insertFormulaWithDefault()">Оставить стандартные</button>
-        <button class="flat-btn primary" onclick="insertFormulaWithSubstitutions()">Вставить с заменой</button>
-      </div>
+      <div class="profile-name">Профиль</div>
+      <div class="profile-role">Открыть личный кабинет</div>
     </div>
-  </div>
 
-  <!-- Модальное окно 3: Быстрая вставка формулы -->
-  <div class="modal-backdrop hidden" id="inline-formula-modal" onclick="closeModalOnBackdrop(event, 'inline-formula-modal')">
-    <div class="modal-card modal-wide">
-      <div class="modal-header">
-        <h2>Вставить формулу LaTeX</h2>
-        <button class="icon-close" onclick="closeModal('inline-formula-modal')" aria-label="Закрыть">&times;</button>
-      </div>
-      <input
-        type="text"
-        id="inline-formula-input"
-        class="latex-input"
-        placeholder="Например: \forall x \in \mathbb{R}, x^2 \ge 0"
-        autocomplete="off"
-      />
-      <div class="modal-preview" id="inline-formula-preview">Введи LaTeX выше</div>
-      <div class="modal-footer">
-        <button class="flat-btn" onclick="closeModal('inline-formula-modal')">Отмена</button>
-        <button class="flat-btn primary" onclick="confirmInlineFormula()">Вставить в текст</button>
-      </div>
+    <div class="logo">SCS <span>Platform</span></div>
+
+    <nav class="nav">
+      <button class="nav-btn primary" onclick="window.location.href='editor.html'">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20h9"></path>
+          <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
+        </svg>
+        <span>Текстовый редактор</span>
+      </button>
+      <button class="nav-btn" onclick="showStub('Редактор презентаций')">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="3" width="20" height="14"></rect>
+          <line x1="8" y1="21" x2="16" y2="21"></line>
+          <line x1="12" y1="17" x2="12" y2="21"></line>
+        </svg>
+        <span>Редактор презентаций</span>
+      </button>
+    </nav>
+
+    <div class="status-box" id="db-status">
+      <span class="dot" id="db-dot"></span>
+      <span id="db-text">Проверка базы...</span>
     </div>
-  </div>
+  </aside>
+
+  <main class="main">
+    <div class="feed-container">
+      <div class="feed-header">
+        <h1 id="feed-title">Недавние публикации</h1>
+        <button class="archive-btn" id="archive-toggle" onclick="toggleArchive()">Архив всех статей</button>
+      </div>
+      <div class="feed" id="feed-list"></div>
+    </div>
+  </main>
 
   <div class="toast" id="toast"></div>
 
-  <script src="latex.js"></script>
-  <script src="editor.js"></script>
+  <script>
+    const API_URL = "http://aeagbohztksdqiqzuzrpsp3a.147.45.75.150.sslip.io";
+
+    const SAMPLE_POSTS = [
+      {
+        title: "Равновесие в модели пространственной конкуренции",
+        author: "Давыд Г.",
+        date: "23 дек 2026",
+        tag: "Экономика",
+        recent: true,
+        excerpt: "Краткий разбор условий существования и устойчивости равновесия при линейных транспортных издержках."
+      },
+      {
+        title: "Топологические методы в теории общего равновесия",
+        author: "Редакция SCS",
+        date: "20 дек 2026",
+        tag: "Обзор",
+        recent: true,
+        excerpt: "Как теоремы о неподвижной точке помогают доказывать существование равновесных цен."
+      },
+      {
+        title: "Конспект семинара по анализу финансовых рядов",
+        author: "Студенческое общество",
+        date: "14 дек 2026",
+        tag: "Практика",
+        recent: false,
+        excerpt: "Обработка дневных котировок и расчёт базовых статистических показателей для портфеля."
+      },
+      {
+        title: "Сравнение моделей многозаводского производства",
+        author: "Редакция SCS",
+        date: "02 дек 2026",
+        tag: "Архив",
+        recent: false,
+        excerpt: "Агрегация функций издержек и геометрическая интерпретация границы производственных возможностей."
+      }
+    ];
+
+    let showingArchive = false;
+
+    function renderFeed() {
+      const listEl = document.getElementById("feed-list");
+      const titleEl = document.getElementById("feed-title");
+      const btnEl = document.getElementById("archive-toggle");
+      const posts = showingArchive ? SAMPLE_POSTS : SAMPLE_POSTS.filter(p => p.recent);
+
+      titleEl.textContent = showingArchive ? "Архив всех статей" : "Недавние публикации";
+      btnEl.textContent = showingArchive ? "К недавним" : "Архив всех статей";
+      btnEl.classList.toggle("active", showingArchive);
+
+      listEl.innerHTML = posts.map(post => `
+        <article class="post-card">
+          <div class="post-meta">
+            <span>${post.author} · ${post.date}</span>
+            <span class="post-tag">${post.tag}</span>
+          </div>
+          <h2 class="post-title">${post.title}</h2>
+          <p class="post-excerpt">${post.excerpt}</p>
+        </article>
+      `).join("");
+    }
+
+    function toggleArchive() {
+      showingArchive = !showingArchive;
+      renderFeed();
+    }
+
+    function toggleSettings(e) {
+      e.stopPropagation();
+      document.getElementById("settings-menu").classList.toggle("open");
+    }
+
+    document.addEventListener("click", (e) => {
+      const menu = document.getElementById("settings-menu");
+      const wrap = document.querySelector(".settings-wrap");
+      if (!wrap.contains(e.target)) menu.classList.remove("open");
+    });
+
+    function applyTheme(isLight) {
+      document.body.classList.toggle("light", isLight);
+      document.getElementById("theme-label").textContent = isLight ? "Светлая" : "Тёмная";
+    }
+
+    function toggleTheme() {
+      const isLight = !document.body.classList.contains("light");
+      localStorage.setItem("scs-theme", isLight ? "light" : "dark");
+      applyTheme(isLight);
+    }
+
+    let toastTimer;
+    function showStub(sectionName) {
+      const toast = document.getElementById("toast");
+      toast.textContent = `Раздел «${sectionName}» пока в разработке`;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 2500);
+    }
+
+    async function checkBackend() {
+      const dot = document.getElementById("db-dot");
+      const text = document.getElementById("db-text");
+      try {
+        const res = await fetch(`${API_URL}/db-check`);
+        const data = await res.json();
+        if (data.db === "connected") {
+          dot.className = "dot ok";
+          text.textContent = "Бэкенд и БД подключены";
+        } else {
+          dot.className = "dot err";
+          text.textContent = "Ошибка БД";
+        }
+      } catch {
+        dot.className = "dot err";
+        text.textContent = "Бэкенд недоступен";
+      }
+    }
+
+    applyTheme(localStorage.getItem("scs-theme") === "light");
+    renderFeed();
+    checkBackend();
+  </script>
 </body>
 </html>
