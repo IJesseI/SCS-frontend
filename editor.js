@@ -417,7 +417,13 @@ function createPageElement(initialHtml = "") {
   sheet.addEventListener("keyup", () => { activePageEl = sheet; saveSelection(); updateFormatToolbarState(); });
   sheet.addEventListener("mouseup", () => { activePageEl = sheet; saveSelection(); updateFormatToolbarState(); });
   sheet.addEventListener("input", () => { activePageEl = sheet; normalizePageMedia(sheet); updateStats(); });
-
+  sheet.addEventListener("input", () => {
+    activePageEl = sheet;
+    normalizePageMedia(sheet);
+    updateStats();
+    clearTimeout(autoPageTimer);
+    autoPageTimer = setTimeout(() => checkPageOverflowAndCreateNext(sheet), 40);
+  });
   sheet.addEventListener("paste", (event) => {
     const items = event.clipboardData?.items;
     if (!items) return;
