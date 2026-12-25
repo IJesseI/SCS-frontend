@@ -999,3 +999,138 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
 @media (max-width: 1000px) {
   .ribbon-tabs-row { flex-direction: column; align-items: stretch; }
 }
+/* === Расширенные блоки таблиц с названием и растягиванием === */
+.ribbon-sep {
+  width: 1px;
+  height: 22px;
+  background: var(--border);
+  margin: 0 4px;
+  align-self: center;
+}
+
+.ribbon-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-text);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0 4px;
+}
+
+.doc-table-wrap {
+  position: relative;
+  margin: 18px 0;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: 10px 10px 12px;
+  transition: border-color 0.15s;
+}
+
+.doc-table-wrap.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.doc-table-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  padding: 4px 6px 8px;
+  margin-bottom: 4px;
+  outline: none;
+  border-bottom: 1px dashed transparent;
+}
+
+.doc-table-title:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.doc-table-title:focus {
+  border-bottom-color: var(--accent);
+}
+
+.doc-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  background: var(--paper);
+  font-size: 14px;
+}
+
+.doc-table th,
+.doc-table td {
+  position: relative;
+  border: 1px solid var(--border);
+  padding: 8px 10px;
+  min-width: 50px;
+  height: 36px;
+  vertical-align: top;
+  outline: none;
+  word-wrap: break-word;
+}
+
+.doc-table-wrap.is-compact .doc-table th,
+.doc-table-wrap.is-compact .doc-table td {
+  padding: 4px 7px;
+  font-size: 13px;
+  height: 28px;
+}
+
+.doc-table-wrap.is-striped .doc-table tbody tr:nth-child(even) td {
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.doc-table-wrap.is-borderless .doc-table th,
+.doc-table-wrap.is-borderless .doc-table td {
+  border-color: transparent;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Ручки перетаскивания ширины столбцов и высоты строк */
+.tbl-col-resizer {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 4;
+  user-select: none;
+}
+
+.tbl-col-resizer:hover,
+.tbl-col-resizer.dragging {
+  background: var(--accent);
+}
+
+.tbl-row-resizer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 6px;
+  cursor: row-resize;
+  z-index: 4;
+  user-select: none;
+}
+
+.tbl-row-resizer:hover,
+.tbl-row-resizer.dragging {
+  background: var(--accent);
+}
+
+body.is-resizing-table-col,
+body.is-resizing-table-col * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+body.is-resizing-table-row,
+body.is-resizing-table-row * {
+  cursor: row-resize !important;
+  user-select: none !important;
+}
