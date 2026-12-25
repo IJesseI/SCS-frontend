@@ -253,6 +253,29 @@ function calcClear() {
   }
 }
 
+let calcLastAns = 0;
+
+function calcBackspace() {
+  const inp = document.getElementById("calc-input");
+  if (!inp) return;
+  const start = inp.selectionStart ?? inp.value.length;
+  const end = inp.selectionEnd ?? inp.value.length;
+  if (start !== end) {
+    inp.setRangeText("", start, end, "end");
+  } else if (start > 0) {
+    inp.setRangeText("", start - 1, start, "end");
+  }
+  inp.focus();
+}
+
+function calcFactorial(n) {
+  const k = Math.floor(Number(n));
+  if (!Number.isFinite(k) || k < 0 || k > 170) return NaN;
+  let res = 1;
+  for (let i = 2; i <= k; i++) res *= i;
+  return res;
+}
+
 function calcEval() {
   const inp = document.getElementById("calc-input");
   if (!inp) return;
@@ -260,14 +283,46 @@ function calcEval() {
     const expr = inp.value
       .replace(/\^/g, "**")
       .replace(/\bpi\b/gi, "Math.PI")
+      .replace(/\bans\b/gi, `(${calcLastAns})`)
+      .replace(/\bln\s*\(/gi, "Math.log(")
+      .replace(/\be\b/g, "Math.E")
       .replace(/−/g, "-");
-    const res = new Function(`with (Math) { return (${expr}); }`)();
+    const res = new Function("fact", `with (Math) { return (${expr}); }`)(calcFactorial);
     if (!Number.isFinite(res)) throw new Error("Некорректный результат");
+    calcLastAns = res;
     inp.value = String(res);
   } catch {
     showToast("Ошибка в выражении калькулятора");
   }
 }
+
+(function enableCalcDragging() {
+  const win = document.getElementById("calc-window");
+  const handle = document.getElementById("calc-drag-handle");
+  if (!win || !handle) return;
+  let dragging = false, offsetX = 0, offsetY = 0;
+
+  handle.addEventListener("mousedown", (e) => {
+    if (e.target.closest("button")) return;
+    dragging = true;
+    const rect = win.getBoundingClientRect();
+    offsetX = e.clientX - rect.left;
+    offsetY = e.clientY - rect.top;
+    win.style.bottom = "auto";
+    win.style.right = "auto";
+    e.preventDefault();
+  });
+
+  document.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    const x = Math.max(0, Math.min(window.innerWidth - win.offsetWidth, e.clientX - offsetX));
+    const y = Math.max(0, Math.min(window.innerHeight - win.offsetHeight, e.clientY - offsetY));
+    win.style.left = `${x}px`;
+    win.style.top = `${y}px`;
+  });
+
+  document.addEventListener("mouseup", () => { dragging = false; });
+})();
 
 function getCalcSelection() {
   const inp = document.getElementById("calc-input");
@@ -1496,17 +1551,36 @@ function assignActivePresetFolder(folderId) {
   renderPresetsSidebar();
 }
 
-/* === Вкладки и пресеты === */
+function onTabDragStart(e, tabId) {
+  e.dataTransfer.setData("text/plain", JSON.stringify({ type: "tab", id: tabId }));
+}
+
+function onTabFolderDrop(e, folderId) {
+  e.preventDefault();
+  e.currentTarget.classList.remove("dragover");
+  try {
+    const data = JSON.parse(e.dataTransfer.getData("text/plain") || "{}");
+    if (data.type === "tab") {
+      const folder = tabFolders.find(f => f.id === folderId);
+      if (!folder) return;
+      folder.tabIds = folder.tabIds || [];
+      if (!folder.tabIds.includes(data.id)) folder.tabIds.push(data.id);
+      localStorage.setItem(STORAGE_TAB_FOLDERS_KEY, JSON.stringify(tabFolders));
+      showToast(`Лист перемещён в папку «${folder.name}»`);
+    }
+  } catch {}
+}
+
 function renderTabs() {
   const docTabHtml = `<button class="sheet-tab ${activeTabId === "document" ? "active" : ""}" onclick="switchTab('document')"><span>Документ</span></button>`;
   const foldersHtml = tabFolders
-    .map(f => `<div class="tabs-folder-chip"><span>${escapeHtml(f.name)}</span><button class="tab-close" onclick="deleteTabFolder('${f.id}')" title="Удалить папку">&times;</button></div>`)
+    .map(f => `<div class="tabs-folder-chip" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="onTabFolderDrop(event, '${f.id}')"><span>${escapeHtml(f.name)} (${(f.tabIds || []).length})</span><button class="tab-close" onclick="deleteTabFolder('${f.id}')" title="Удалить папку">&times;</button></div>`)
     .join("");
   const presetTabsHtml = openTabIds
     .map(id => presets.find(p => p.id === id))
     .filter(Boolean)
     .map(preset => `
-      <div class="sheet-tab ${activeTabId === preset.id ? "active" : ""}" onclick="switchTab('${preset.id}')">
+      <div class="sheet-tab ${activeTabId === preset.id ? "active" : ""}" draggable="true" ondragstart="onTabDragStart(event, '${preset.id}')" onclick="switchTab('${preset.id}')">
         <span>${escapeHtml(preset.name || "Без названия")}</span>
         <button class="tab-close" onclick="closePresetTab(event, '${preset.id}')" title="Закрыть вкладку">&times;</button>
       </div>
@@ -1729,9 +1803,30 @@ function addCaseRowInPreset() {
 }
 
 function renderPresetsSidebar() {
+window.onPresetDragStart = function (e, presetId) {
+    e.dataTransfer.setData("text/plain", JSON.stringify({ type: "preset", id: presetId }));
+  };
+
+  window.onPresetFolderDrop = function (e, folderId) {
+    e.preventDefault();
+    e.currentTarget.classList.remove("dragover");
+    try {
+      const data = JSON.parse(e.dataTransfer.getData("text/plain") || "{}");
+      if (data.type === "preset") {
+        const preset = presets.find(p => p.id === data.id);
+        if (!preset) return;
+        preset.folderId = folderId || "";
+        persistPresets();
+        renderPresetFolderOptions();
+        renderPresetsSidebar();
+        showToast(`Пресет «${preset.name}» перемещён в папку`);
+      }
+    } catch {}
+  };
+
   const chipHtml = (p) => `
-    <div class="preset-chip-wrap">
-      <button class="preset-chip" onclick="switchTab('${p.id}')" title="Открыть лист пресета">${escapeHtml(p.name || "Пресет")}</button>
+    <div class="preset-chip-wrap" draggable="true" ondragstart="onPresetDragStart(event, '${p.id}')">
+      <button class="preset-chip" onclick="switchTab('${p.id}')" title="Открыть или перетащить в папку">${escapeHtml(p.name || "Пресет")}</button>
       <button class="preset-chip-del" onclick="deletePresetById('${p.id}')" title="Удалить пресет">&times;</button>
     </div>
   `;
@@ -1740,12 +1835,12 @@ function renderPresetsSidebar() {
     presetsFoldersEl.innerHTML = presetFolders.map(folder => {
       const items = presets.filter(p => p.folderId === folder.id);
       return `
-        <div class="folder-block">
+        <div class="folder-block" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="onPresetFolderDrop(event, '${folder.id}')">
           <div class="folder-header">
             <span>${escapeHtml(folder.name)}</span>
             <button class="tab-close" onclick="deletePresetFolder('${folder.id}')" title="Удалить папку">&times;</button>
           </div>
-          <div class="folder-items">${items.length ? items.map(chipHtml).join("") : '<span style="font-size:11px;color:var(--text-muted)">Пусто</span>'}</div>
+          <div class="folder-items">${items.length ? items.map(chipHtml).join("") : '<span style="font-size:11px;color:var(--text-muted)">Перетащите пресет сюда</span>'}</div>
         </div>
       `;
     }).join("");
@@ -2195,7 +2290,13 @@ function insertMathIntoDocument(latex) {
 
 function execFormat(command, value = null) {
   getActivePage().focus();
-  document.execCommand(command, false, value);
+  if (command === "formatBlock" && value) {
+    const current = (document.queryCommandValue("formatBlock") || "").toLowerCase();
+    const target = value.toLowerCase();
+    document.execCommand("formatBlock", false, current === target ? "P" : value);
+  } else {
+    document.execCommand(command, false, value);
+  }
   updateFormatToolbarState();
   updateStats();
 }
