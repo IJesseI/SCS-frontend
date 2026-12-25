@@ -31,12 +31,62 @@ window.applyWordStyle = function (styleId) {
   page.focus();
 
   const sel = window.getSelection();
-  let block = null;
-  if (sel && sel.rangeCount > 0) {
-    let node = sel.anchorNode;
-    if (node && node.nodeType === 3) node = node.parentElement;
-    block = node?.closest?.("p, h1, h2, h3, blockquote, div");
+  if (!sel || sel.rangeCount === 0) return;
+
+  const range = sel.getRangeAt(0);
+  if (!page.contains(range.commonAncestorContainer)) return;
+
+  const applyInlineProps = (el) => {
+    if (st.fontSize) el.style.fontSize = `${st.fontSize}px`;
+    el.style.fontWeight = st.fontWeight || "400";
+    el.style.fontStyle = st.fontStyle || "normal";
+    if (st.lineHeight) el.style.lineHeight = String(st.lineHeight);
+    if (st.color) el.style.color = st.color;
+    if (st.bg) el.style.backgroundColor = st.bg;
+    if (st.fontFamily) el.style.fontFamily = st.fontFamily;
+    if (st.borderLeft) el.style.borderLeft = st.borderLeft;
+    if (st.padding) el.style.padding = st.padding;
+    el.style.textIndent = st.indent ? "1.25cm" : "";
+  };
+
+  const isBlockStyle = Boolean(st.borderLeft || st.bg || st.indent || ["H1", "H2", "H3", "BLOCKQUOTE"].includes(st.tag));
+
+  if (!sel.isCollapsed) {
+    // 1. Есть выделение — применяем стиль ТОЛЬКО к выделенному фрагменту
+    const wrapper = document.createElement(isBlockStyle ? (st.tag || "DIV") : "SPAN");
+    wrapper.className = isBlockStyle ? "scs-styled-block" : "scs-styled-run";
+    applyInlineProps(wrapper);
+
+    const frag = range.extractContents();
+    wrapper.appendChild(frag);
+    range.insertNode(wrapper);
+
+    // Ставим курсор сразу после применённого фрагмента
+    const after = document.createRange();
+    after.setStartAfter(wrapper);
+    after.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(after);
+  } else {
+    // 2. Нет выделения — создаём контейнер для ПОСЛЕДУЮЩЕГО ввода с места курсора
+    const target = document.createElement(isBlockStyle ? (st.tag || "P") : "SPAN");
+    target.className = isBlockStyle ? "scs-styled-block" : "scs-styled-run";
+    applyInlineProps(target);
+    // Неразрывный пробел нулевой ширины, чтобы браузер удержал курсор внутри нового стиля
+    const zwsp = document.createTextNode("\u200B");
+    target.appendChild(zwsp);
+
+    range.insertNode(target);
+    const inside = document.createRange();
+    inside.setStart(zwsp, 1);
+    inside.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(inside);
   }
+
+  saveDocumentDraft(true);
+  showToast(`Применён стиль «${st.name}»`);
+};
   if (!block || !page.contains(block) || block === page) {
     document.execCommand("formatBlock", false, st.tag || "P");
     const newSel = window.getSelection();
