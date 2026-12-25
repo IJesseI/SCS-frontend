@@ -703,21 +703,101 @@ pagesStackEl.addEventListener("click", (e) => {
   }
 });
 
-/* === Таблицы === */
+/* === Таблицы (блоки с названием, параметрами и растягиванием строк/столбцов) === */
+window.activeTableWrap = null;
+let tableResizeState = null;
+
 function openTableModal() {
   saveSelection();
+  const titleEl = document.getElementById("table-title-input");
+  if (titleEl) titleEl.value = "";
   document.getElementById("table-modal").classList.remove("hidden");
+  setTimeout(() => titleEl?.focus(), 40);
+}
+
+function quickInsertTable(rows, cols) {
+  document.getElementById("table-rows-input").value = rows;
+  document.getElementById("table-cols-input").value = cols;
+  const titleEl = document.getElementById("table-title-input");
+  if (titleEl) titleEl.value = "";
+  confirmInsertTable();
+}
+
+function setActiveTable(wrap) {
+  if (window.activeTableWrap && window.activeTableWrap !== wrap) {
+    window.activeTableWrap.classList.remove("is-active");
+  }
+  window.activeTableWrap = wrap || null;
+  if (wrap) {
+    wrap.classList.add("is-active");
+  }
+  // Если открыт подблок «Таблицы», обновляем его кнопки параметров
+  if (typeof activeRibbonId !== "undefined" && activeRibbonId === "tables") {
+    switchRibbonTab("tables");
+  }
+}
+
+function clearActiveTable() {
+  if (window.activeTableWrap) {
+    window.activeTableWrap.classList.remove("is-active");
+    window.activeTableWrap = null;
+    if (typeof activeRibbonId !== "undefined" && activeRibbonId === "tables") {
+      switchRibbonTab("tables");
+    }
+  }
+}
+
+function attachTableResizers(wrap) {
+  if (!wrap) return;
+  const table = wrap.querySelector(".doc-table");
+  if (!table) return;
+
+  // Удаляем старые ручки, чтобы не дублировались
+  table.querySelectorAll(".tbl-col-resizer, .tbl-row-resizer").forEach(el => el.remove());
+
+  Array.from(table.rows).forEach((row) => {
+    Array.from(row.cells).forEach((cell) => {
+      const colHandle = document.createElement("div");
+      colHandle.className = "tbl-col-resizer";
+      colHandle.contentEditable = "false";
+      colHandle.title = "Потяните, чтобы изменить ширину столбца";
+      cell.appendChild(colHandle);
+
+      const rowHandle = document.createElement("div");
+      rowHandle.className = "tbl-row-resizer";
+      rowHandle.contentEditable = "false";
+      rowHandle.title = "Потяните, чтобы изменить высоту строки";
+      cell.appendChild(rowHandle);
+    });
+  });
+}
+
+function ensureTableStructure(wrap) {
+  if (!wrap) return;
+  if (!wrap.querySelector(".doc-table-title")) {
+    const titleDiv = document.createElement("div");
+    titleDiv.className = "doc-table-title";
+    titleDiv.contentEditable = "true";
+    titleDiv.dataset.placeholder = "Название таблицы…";
+    const tools = wrap.querySelector(".doc-table-tools");
+    if (tools) tools.after(titleDiv);
+    else wrap.prepend(titleDiv);
+  }
+  attachTableResizers(wrap);
 }
 
 function confirmInsertTable() {
-  const rows = Math.max(1, Math.min(20, parseInt(document.getElementById("table-rows-input").value, 10) || 3));
-  const cols = Math.max(1, Math.min(10, parseInt(document.getElementById("table-cols-input").value, 10) || 3));
-  const withHeader = document.getElementById("table-header-check").checked;
+  const rows = Math.max(1, Math.min(30, parseInt(document.getElementById("table-rows-input").value, 10) || 3));
+  const cols = Math.max(1, Math.min(15, parseInt(document.getElementById("table-cols-input").value, 10) || 3));
+  const withHeader = document.getElementById("table-header-check")?.checked ?? true;
+  const isStriped = document.getElementById("table-striped-check")?.checked ?? false;
+  const titleText = (document.getElementById("table-title-input")?.value || "").trim();
+
   closeModal("table-modal");
   if (activeTabId !== "document") switchTab("document");
 
   const wrap = document.createElement("div");
-  wrap.className = "doc-table-wrap";
+  wrap.className = "doc-table-wrap" + (isStriped ? " is-striped" : "");
   wrap.contentEditable = "false";
 
   let theadHtml = "";
@@ -736,16 +816,21 @@ function confirmInsertTable() {
       <button type="button" data-tbl-act="del-row">− Строка</button>
       <button type="button" data-tbl-act="add-col">+ Столбец</button>
       <button type="button" data-tbl-act="del-col">− Столбец</button>
+      <button type="button" data-tbl-act="toggle-header">Заголовок</button>
       <button type="button" data-tbl-act="del-tbl" class="danger">Удалить</button>
     </div>
+    <div class="doc-table-title" contenteditable="true" data-placeholder="Название таблицы…">${escapeHtml(titleText)}</div>
     <table class="doc-table">${theadHtml}<tbody>${bodyRows}</tbody></table>
   `;
 
   insertNodeAtCursor(wrap);
+  attachTableResizers(wrap);
+  setActiveTable(wrap);
+  if (typeof switchRibbonTab === "function") switchRibbonTab("tables");
   wrap.querySelector("tbody td, thead th")?.focus();
   updateStats();
   saveDocumentDraft(true);
-  showToast("Таблица вставлена (переход по ячейкам: Tab / Shift+Tab)");
+  showToast("Блок таблицы вставлен — тяните границы строк и столбцов мышью");
 }
 
 function handleTableAction(wrap, act) {
@@ -755,8 +840,28 @@ function handleTableAction(wrap, act) {
   const tbody = table.querySelector("tbody");
   const theadRow = table.querySelector("thead tr");
 
-  if (act === "del-tbl") wrap.remove();
-  else if (act === "add-row" && tbody) {
+  if (act === "del-tbl") {
+    if (window.activeTableWrap === wrap) clearActiveTable();
+    wrap.remove();
+  } else if (act === "toggle-header") {
+    const existingThead = table.querySelector("thead");
+    if (existingThead) {
+      existingThead.remove();
+    } else {
+      const colCount = tbody?.rows[0]?.cells.length || 3;
+      const thead = document.createElement("thead");
+      const tr = document.createElement("tr");
+      for (let c = 0; c < colCount; c++) {
+        const th = document.createElement("th");
+        th.contentEditable = "true";
+        th.textContent = `Колонка ${c + 1}`;
+        tr.appendChild(th);
+      }
+      thead.appendChild(tr);
+      table.prepend(thead);
+    }
+    attachTableResizers(wrap);
+  } else if (act === "add-row" && tbody) {
     const colCount = tbody.rows[0]?.cells.length || theadRow?.cells.length || 3;
     const tr = document.createElement("tr");
     for (let i = 0; i < colCount; i++) {
@@ -765,6 +870,7 @@ function handleTableAction(wrap, act) {
       tr.appendChild(td);
     }
     tbody.appendChild(tr);
+    attachTableResizers(wrap);
     tr.cells[0]?.focus();
   } else if (act === "del-row" && tbody && tbody.rows.length > 1) {
     tbody.deleteRow(tbody.rows.length - 1);
@@ -780,17 +886,140 @@ function handleTableAction(wrap, act) {
       td.contentEditable = "true";
       row.appendChild(td);
     });
+    attachTableResizers(wrap);
   } else if (act === "del-col") {
     const colCount = tbody.rows[0]?.cells.length || 0;
     if (colCount > 1) {
       if (theadRow && theadRow.cells.length > 1) theadRow.deleteCell(theadRow.cells.length - 1);
-      Array.from(tbody.rows).forEach(row => { if (row.cells.length > 1) row.deleteCell(row.cells.length - 1); });
+      Array.from(tbody.rows).forEach(row => {
+        if (row.cells.length > 1) row.deleteCell(row.cells.length - 1);
+      });
     }
+  }
+
+  if (typeof activeRibbonId !== "undefined" && activeRibbonId === "tables") {
+    switchRibbonTab("tables");
   }
   updateStats();
   saveDocumentDraft(true);
 }
 
+/* Глобальные функции для кнопок подблока «Таблицы» в ленте */
+function tableActionActive(act) {
+  if (!window.activeTableWrap) return showToast("Сначала кликните внутрь таблицы");
+  handleTableAction(window.activeTableWrap, act);
+}
+
+function toggleActiveTableHeader() {
+  if (!window.activeTableWrap) return showToast("Сначала кликните внутрь таблицы");
+  handleTableAction(window.activeTableWrap, "toggle-header");
+}
+
+function toggleActiveTableStyle(cls) {
+  if (!window.activeTableWrap) return showToast("Сначала кликните внутрь таблицы");
+  window.activeTableWrap.classList.toggle(cls);
+  if (typeof switchRibbonTab === "function") switchRibbonTab("tables");
+  saveDocumentDraft(true);
+}
+
+function resetActiveTableSizes() {
+  if (!window.activeTableWrap) return showToast("Сначала кликните внутрь таблицы");
+  const table = window.activeTableWrap.querySelector(".doc-table");
+  if (!table) return;
+  Array.from(table.rows).forEach(row => {
+    row.style.height = "";
+    Array.from(row.cells).forEach(cell => {
+      cell.style.width = "";
+      cell.style.height = "";
+    });
+  });
+  saveDocumentDraft(true);
+  showToast("Размеры строк и столбцов сброшены");
+}
+
+/* Активация блока таблицы при клике внутрь */
+pagesStackEl.addEventListener("mousedown", (e) => {
+  const colResizer = e.target.closest(".tbl-col-resizer");
+  const rowResizer = e.target.closest(".tbl-row-resizer");
+  if (colResizer || rowResizer) {
+    e.preventDefault();
+    e.stopPropagation();
+    const cell = (colResizer || rowResizer).parentElement;
+    const row = cell.parentElement;
+    const table = cell.closest(".doc-table");
+    const wrap = cell.closest(".doc-table-wrap");
+    if (!cell || !row || !table || !wrap) return;
+    setActiveTable(wrap);
+
+    if (colResizer) {
+      colResizer.classList.add("dragging");
+      document.body.classList.add("is-resizing-table-col");
+      tableResizeState = {
+        type: "col",
+        handle: colResizer,
+        table,
+        colIndex: cell.cellIndex,
+        startX: e.clientX,
+        startWidth: cell.getBoundingClientRect().width
+      };
+    } else {
+      rowResizer.classList.add("dragging");
+      document.body.classList.add("is-resizing-table-row");
+      tableResizeState = {
+        type: "row",
+        handle: rowResizer,
+        row,
+        startY: e.clientY,
+        startHeight: row.getBoundingClientRect().height
+      };
+    }
+    return;
+  }
+
+  const wrap = e.target.closest(".doc-table-wrap");
+  if (wrap) {
+    ensureTableStructure(wrap);
+    setActiveTable(wrap);
+  }
+}, true);
+
+document.addEventListener("mousemove", (e) => {
+  if (!tableResizeState) return;
+  if (tableResizeState.type === "col") {
+    const newW = Math.max(50, Math.round(tableResizeState.startWidth + (e.clientX - tableResizeState.startX)));
+    Array.from(tableResizeState.table.rows).forEach(r => {
+      const targetCell = r.cells[tableResizeState.colIndex];
+      if (targetCell) targetCell.style.width = `${newW}px`;
+    });
+  } else if (tableResizeState.type === "row") {
+    const newH = Math.max(26, Math.round(tableResizeState.startHeight + (e.clientY - tableResizeState.startY)));
+    tableResizeState.row.style.height = `${newH}px`;
+    Array.from(tableResizeState.row.cells).forEach(c => {
+      c.style.height = `${newH}px`;
+    });
+  }
+});
+
+document.addEventListener("mouseup", () => {
+  if (!tableResizeState) return;
+  tableResizeState.handle.classList.remove("dragging");
+  document.body.classList.remove("is-resizing-table-col", "is-resizing-table-row");
+  tableResizeState = null;
+  saveDocumentDraft(true);
+});
+
+document.addEventListener("click", (e) => {
+  if (
+    !e.target.closest(".doc-table-wrap") &&
+    !e.target.closest(".ribbon-content") &&
+    !e.target.closest(".ribbon-tabs") &&
+    !e.target.closest("#table-modal")
+  ) {
+    clearActiveTable();
+  }
+});
+
+/* Навигация по ячейкам таблицы через Tab / Shift+Tab */
 pagesStackEl.addEventListener("keydown", (e) => {
   if (e.key !== "Tab") return;
   const cell = e.target.closest(".doc-table td, .doc-table th");
@@ -800,9 +1029,13 @@ pagesStackEl.addEventListener("keydown", (e) => {
   const cells = Array.from(table.querySelectorAll("th, td"));
   const idx = cells.indexOf(cell);
   if (idx === -1) return;
-  if (e.shiftKey) { if (idx > 0) cells[idx - 1].focus(); }
-  else if (idx + 1 < cells.length) cells[idx + 1].focus();
-  else handleTableAction(table.closest(".doc-table-wrap"), "add-row");
+  if (e.shiftKey) {
+    if (idx > 0) cells[idx - 1].focus();
+  } else if (idx + 1 < cells.length) {
+    cells[idx + 1].focus();
+  } else {
+    handleTableAction(table.closest(".doc-table-wrap"), "add-row");
+  }
 });
 
 /* === Конструкции === */
