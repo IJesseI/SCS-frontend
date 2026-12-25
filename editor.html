@@ -515,35 +515,57 @@
     </div>
   </div>
 
-  <!-- Инженерный калькулятор -->
+<!-- Инженерный калькулятор (можно перетаскивать за заголовок) -->
   <div class="calc-window hidden" id="calc-window">
-    <div class="modal-header">
+    <div class="modal-header" id="calc-drag-handle" title="Перетащите окно">
       <h2>Инженерный калькулятор</h2>
       <button class="icon-close" onclick="toggleCalc(false)" aria-label="Закрыть">&times;</button>
     </div>
-    <input type="text" id="calc-input" class="calc-display" placeholder="sin(pi/2) + sqrt(9)" autocomplete="off" />
-    <div class="calc-hint">Выдели нужную часть выражения и нажми «На лист» или «В пресет»</div>
+    <input type="text" id="calc-input" class="calc-display" placeholder="sin(pi/2) + sqrt(9) + ln(e)" autocomplete="off" />
+    <div class="calc-hint">Перетаскивай за заголовок · Выдели часть формулы для вставки</div>
     <div class="calc-grid">
       <button type="button" class="calc-btn" onclick="calcAppend('sin(')">sin</button>
       <button type="button" class="calc-btn" onclick="calcAppend('cos(')">cos</button>
       <button type="button" class="calc-btn" onclick="calcAppend('tan(')">tan</button>
-      <button type="button" class="calc-btn" onclick="calcAppend('sqrt(')">√</button>
-      <button type="button" class="calc-btn" onclick="calcAppend('^')">^</button>
+      <button type="button" class="calc-btn" onclick="calcAppend('sqrt(')">√x</button>
+      <button type="button" class="calc-btn" onclick="calcAppend('^')">xʸ</button>
+
+      <button type="button" class="calc-btn" onclick="calcAppend('asin(')">asin</button>
+      <button type="button" class="calc-btn" onclick="calcAppend('acos(')">acos</button>
+      <button type="button" class="calc-btn" onclick="calcAppend('atan(')">atan</button>
+      <button type="button" class="calc-btn" onclick="calcAppend('cbrt(')">∛x</button>
+      <button type="button" class="calc-btn" onclick="calcAppend('^2')">x²</button>
+
+      <button type="button" class="calc-btn" onclick="calcAppend('ln(')">ln</button>
+      <button type="button" class="calc-btn" onclick="calcAppend('log10(')">lg</button>
+      <button type="button" class="calc-btn" onclick="calcAppend('exp(')">eˣ</button>
+      <button type="button" class="calc-btn" onclick="calcAppend('abs(')">|x|</button>
+      <button type="button" class="calc-btn" onclick="calcAppend('fact(')">n!</button>
+
+      <button type="button" class="calc-btn" onclick="calcAppend('1/(')">1/x</button>
+      <button type="button" class="calc-btn" onclick="calcAppend('(')">(</button>
+      <button type="button" class="calc-btn" onclick="calcAppend(')')">)</button>
+      <button type="button" class="calc-btn" onclick="calcAppend(' % ')">mod</button>
+      <button type="button" class="calc-btn" onclick="calcClear()">C</button>
+
       <button type="button" class="calc-btn" onclick="calcAppend('7')">7</button>
       <button type="button" class="calc-btn" onclick="calcAppend('8')">8</button>
       <button type="button" class="calc-btn" onclick="calcAppend('9')">9</button>
       <button type="button" class="calc-btn" onclick="calcAppend('/')">/</button>
-      <button type="button" class="calc-btn" onclick="calcClear()">C</button>
+      <button type="button" class="calc-btn" onclick="calcBackspace()">⌫</button>
+
       <button type="button" class="calc-btn" onclick="calcAppend('4')">4</button>
       <button type="button" class="calc-btn" onclick="calcAppend('5')">5</button>
       <button type="button" class="calc-btn" onclick="calcAppend('6')">6</button>
       <button type="button" class="calc-btn" onclick="calcAppend('*')">*</button>
-      <button type="button" class="calc-btn" onclick="calcAppend('(')">(</button>
+      <button type="button" class="calc-btn" onclick="calcAppend('ans')">ans</button>
+
       <button type="button" class="calc-btn" onclick="calcAppend('1')">1</button>
       <button type="button" class="calc-btn" onclick="calcAppend('2')">2</button>
       <button type="button" class="calc-btn" onclick="calcAppend('3')">3</button>
       <button type="button" class="calc-btn" onclick="calcAppend('-')">−</button>
-      <button type="button" class="calc-btn" onclick="calcAppend(')')">)</button>
+      <button type="button" class="calc-btn" onclick="calcAppend('e')">e</button>
+
       <button type="button" class="calc-btn" onclick="calcAppend('0')">0</button>
       <button type="button" class="calc-btn" onclick="calcAppend('.')">.</button>
       <button type="button" class="calc-btn" onclick="calcAppend('pi')">π</button>
