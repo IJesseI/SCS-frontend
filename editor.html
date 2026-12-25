@@ -222,8 +222,9 @@
       </section>
 
       <section class="sheet-view hidden" id="preset-view">
-        <div class="preset-sheet-header">
+<div class="preset-sheet-header">
           <input type="text" id="preset-name-input" class="title-input" placeholder="Название пресета..." />
+          <input type="color" id="preset-color-input" class="color-picker-btn" value="#6366f1" title="Цвет пресета" onchange="changeActivePresetColor(this.value)" />
           <select id="preset-folder-select" class="font-select" onchange="assignActivePresetFolder(this.value)">
             <option value="">Без папки</option>
           </select>
