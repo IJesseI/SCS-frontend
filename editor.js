@@ -219,20 +219,15 @@ function toggleCalc(force) {
 
 function normalizeCalcPowersForLatex(expr) {
   let s = String(expr || "");
-  // 9^() -> 9 (пустые скобки в степени игнорируются)
   s = s.replace(/\^\s*\(\s*\)/g, "");
-  // 9^(87789) -> 9^{87789} (всё внутри скобок считается одной степенью)
   s = s.replace(/\^\s*\(([^()]+)\)/g, "^{$1}");
   return s;
 }
 
 function normalizeCalcPowersForEval(expr) {
   let s = String(expr || "");
-  // 9^() -> 9
   s = s.replace(/\^\s*\(\s*\)/g, "");
-  // 9^(87789) -> 9**(87789)
   s = s.replace(/\^\s*\(([^()]+)\)/g, "**($1)");
-  // Обычные степени 9^2 -> 9**2
   s = s.replace(/\^/g, "**");
   return s;
 }
@@ -295,6 +290,7 @@ function calcBackspace() {
   } else if (start > 0) {
     inp.setRangeText("", start - 1, start, "end");
   }
+  updateCalcPreview();
   inp.focus();
 }
 
@@ -439,7 +435,7 @@ function createPageElement(initialHtml = "") {
   sheet.addEventListener("paste", (event) => {
     const items = event.clipboardData?.items;
     if (!items) return;
-for (const item of items) {
+    for (const item of items) {
       if (item.type && item.type.startsWith("image/")) {
         event.preventDefault();
         if (item.type !== "image/jpeg") {
@@ -618,7 +614,7 @@ document.addEventListener("mousemove", (e) => {
     return;
   }
 
-if (activeMediaDrag) {
+  if (activeMediaDrag) {
     const dx = e.clientX - activeMediaDrag.startX;
     const dy = e.clientY - activeMediaDrag.startY;
     const newW = Math.max(60, Math.min(activeMediaDrag.maxWidth, activeMediaDrag.startWidth + dx));
@@ -909,8 +905,6 @@ function insertGeneralMatrix() {
   const latex = `A = \\begin{${env}} a_{11} & a_{12} & \\cdots & a_{1n} \\\\ a_{21} & a_{22} & \\cdots & a_{2n} \\\\ \\vdots & \\vdots & \\ddots & \\vdots \\\\ a_{m1} & a_{m2} & \\cdots & a_{mn} \\end{${env}}`;
   insertConstructLatex(latex);
 }
-
-
 
 /* === Модалка символов === */
 function openSymbolsModal() {
@@ -1517,7 +1511,7 @@ function renderAiHistory() {
 function createTabFolder() {
   const name = prompt("Название папки для группировки листов:");
   if (!name || !name.trim()) return;
-  tabFolders.push({ id: makeId(), name: name.trim() });
+  tabFolders.push({ id: makeId(), name: name.trim(), tabIds: [], open: true });
   localStorage.setItem(STORAGE_TAB_FOLDERS_KEY, JSON.stringify(tabFolders));
   renderTabs();
   showToast(`Создана папка листов «${name.trim()}»`);
@@ -1579,10 +1573,10 @@ window.onTabFolderDrop = function (e, folderId) {
     if (data.type === "tab" && data.id) {
       const folder = tabFolders.find(f => f.id === folderId);
       if (!folder) return;
-      // Убираем лист из других папок
       tabFolders.forEach(f => {
         f.tabIds = (f.tabIds || []).filter(id => id !== data.id);
       });
+      if (!Array.isArray(folder.tabIds)) folder.tabIds = [];
       folder.tabIds.push(data.id);
       localStorage.setItem(STORAGE_TAB_FOLDERS_KEY, JSON.stringify(tabFolders));
       renderTabs();
@@ -1749,6 +1743,7 @@ function renderActivePresetSheetListOnly(preset) {
     `)
     .join("");
 }
+
 function selectPresetFormula(formulaId) {
   activeFormulaId = formulaId;
   scriptMode = null;
@@ -1896,6 +1891,7 @@ presetNameInputEl.addEventListener("blur", () => {
     showToast("Пресеты с одинаковым названием объединены");
   }
 });
+
 formulaLatexInputEl.addEventListener("input", () => {
   const preset = getActivePreset();
   if (!preset) return;
@@ -1944,11 +1940,11 @@ function addCaseRowInPreset() {
 }
 
 function renderPresetsSidebar() {
-window.onPresetDragStart = function (e, presetId) {
+  window.onPresetDragStart = function (e, presetId) {
     e.dataTransfer.setData("text/plain", JSON.stringify({ type: "preset", id: presetId }));
   };
 
-window.onPresetFolderDrop = function (e, folderId) {
+  window.onPresetFolderDrop = function (e, folderId) {
     e.preventDefault();
     e.currentTarget.classList.remove("dragover");
     try {
@@ -1984,7 +1980,7 @@ window.onPresetFolderDrop = function (e, folderId) {
     } catch {}
   };
 
-const chipHtml = (p) => {
+  const chipHtml = (p) => {
     const borderStyle = p.color ? `style="border-color:${escapeHtml(p.color)};"` : "";
     const textStyle = p.color ? `style="color:${escapeHtml(p.color)};"` : "";
     return `
@@ -2014,8 +2010,7 @@ const chipHtml = (p) => {
   const rootPresets = presets.filter(p => !p.folderId || !presetFolders.some(f => f.id === p.folderId));
   presetsChipsEl.innerHTML = rootPresets.map(chipHtml).join("");
 
-  const combined = [];
-window.togglePresetBlockHidden = function (groupKey) {
+  window.togglePresetBlockHidden = function (groupKey) {
     window._hiddenPresetBlocks = window._hiddenPresetBlocks || {};
     window._hiddenPresetBlocks[groupKey] = !window._hiddenPresetBlocks[groupKey];
     renderPresetsSidebar();
@@ -2503,7 +2498,6 @@ function execFormat(command, value = null) {
       const bq = el?.closest?.("blockquote");
       if (bq && page.contains(bq)) {
         document.execCommand("outdent", false, null);
-        // На случай если браузер оставил тег blockquote
         if (el.closest("blockquote") && page.contains(el.closest("blockquote"))) {
           const p = document.createElement("p");
           p.innerHTML = bq.innerHTML || "<br>";
@@ -2616,7 +2610,7 @@ function loadState() {
   loadedPages.forEach(html => createPageElement(html));
   activePageEl = getPages()[0] || null;
 
-try {
+  try {
     presets = JSON.parse(localStorage.getItem(STORAGE_PRESETS_KEY) || "[]") || [];
     mergeDuplicatePresetsByName();
   } catch { presets = []; }
