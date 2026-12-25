@@ -174,17 +174,27 @@ body {
   gap: 8px;
 }
 
-/* 4-колоночная сетка: PDF | AI | (Инстр. + Лист) | Пресеты */
+/* 3-колоночная сетка: AI | (Инстр. + Лист) | Пресеты */
 .editor-layout {
   flex: 1;
   display: grid;
-  grid-template-columns: var(--pdf-width) var(--ai-width) minmax(0, 1fr) var(--presets-width);
+  grid-template-columns: var(--ai-width) minmax(0, 1fr) var(--presets-width);
   align-items: start;
   gap: 12px;
   padding: 16px;
   max-width: 100%;
   width: 100%;
   margin: 0 auto;
+}
+
+.editor-layout.hide-ai {
+  grid-template-columns: minmax(0, 1fr) var(--presets-width);
+}
+.editor-layout.hide-presets {
+  grid-template-columns: var(--ai-width) minmax(0, 1fr);
+}
+.editor-layout.hide-ai.hide-presets {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* Подсветка и ручки растягивания в режиме макета */
@@ -646,7 +656,8 @@ body.light .pages-viewport {
 
 .resizable-media img {
   width: 100%;
-  height: auto;
+  height: 100%;
+  object-fit: fill;
   display: block;
   pointer-events: none;
 }
@@ -1094,16 +1105,41 @@ body.light .pages-viewport {
 .presets-feed-title { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .presets-feed { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
 
-.feed-formula-card {
+.feed-group-block {
   background: var(--bg);
   border: 1px solid var(--border);
-  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+}
+
+.feed-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.feed-group-body {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.feed-formula-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 8px 10px;
   cursor: pointer;
   text-align: left;
   color: var(--text);
 }
 .feed-formula-card:hover { border-color: var(--accent); background: var(--accent-soft); }
-.feed-formula-source { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
 .feed-formula-render { font-size: 17px; overflow-x: auto; }
 
 .empty-state { font-size: 12px; color: var(--text-muted); text-align: center; padding: 16px 10px; border: 1px dashed var(--border); }
