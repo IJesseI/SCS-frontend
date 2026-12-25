@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SCS Platform — Текстовый редактор</title>
-  <link rel="stylesheet" href="editor.css" />
+  <link rel="stylesheet" href="editor.css?v=3" />
 </head>
 <body>
   <header class="topbar">
@@ -20,7 +20,7 @@
 
   <div class="tabs-bar" id="tabs-bar"></div>
 
-  <!-- Полоса режима макета (без ползунков — растягивание боковых панелей за края) -->
+  <!-- Полоса режима макета -->
   <div class="layout-mode-banner hidden" id="layout-mode-banner">
     <span>Режим макета: перетаскивайте края панели AI или панели пресетов в стороны · Лист документа фиксированной ширины</span>
     <div class="layout-banner-actions">
@@ -73,17 +73,6 @@
         >
           <span class="dev-icon">Ω</span>
           <span class="dev-label">Символ</span>
-        </button>
-
-        <button
-          type="button"
-          class="dev-tool-btn"
-          title="Вставить систему, матрицу или скобки"
-          onmousedown="event.preventDefault()"
-          onclick="openConstructsModal()"
-        >
-          <span class="dev-icon">{ [ (</span>
-          <span class="dev-label">Блоки</span>
         </button>
 
         <button
@@ -154,7 +143,7 @@
       </div>
     </aside>
 
-    <!-- Центральная колонка: документ с прокруткой страниц как в Word / редактор пресета -->
+    <!-- Центральная колонка -->
     <main class="center-column">
       <section class="sheet-view" id="document-view">
         <div class="doc-meta-row">
@@ -180,9 +169,17 @@
             onmousedown="event.preventDefault()"
             onclick="toggleFormulaMode()"
           >Режим формулы</button>
+          <!-- Скобки, системы и матрицы отображаются только в режиме формулы -->
+          <button
+            class="tool-btn accent-tool hidden"
+            id="formula-constructs-btn"
+            onmousedown="event.preventDefault()"
+            onclick="openConstructsModal()"
+            title="Вставить скобки, систему или матрицу"
+          >{ [ ( Скобки / Блоки</button>
         </div>
 
-        <!-- Прокручиваемая область листов с ползунком справа (как в Word) -->
+        <!-- Прокручиваемая область листов с ползунком справа -->
         <div class="pages-viewport" id="pages-viewport">
           <div class="pages-stack" id="pages-stack"></div>
         </div>
@@ -219,6 +216,9 @@
             </button>
             <button type="button" class="mode-btn" id="btn-mode-sup" onclick="toggleScriptMode('sup')" title="Alt + =">
               <span>x<sup>n</sup></span> Верхняя степень
+            </button>
+            <button type="button" class="mode-btn" onclick="openConstructsModal()" title="Вставить скобки, систему или матрицу">
+              <span>{ [ (</span> Скобки / Блоки
             </button>
             <span class="mode-status" id="mode-status">Обычный ввод · Esc — выйти из режима</span>
           </div>
@@ -484,7 +484,7 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="latex.js"></script>
-  <script src="editor.js"></script>
+  <script src="latex.js?v=3"></script>
+  <script src="editor.js?v=3"></script>
 </body>
 </html>
