@@ -925,3 +925,77 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
   .word-sheet { padding: 24px 20px; min-height: 560px; }
   .construct-grid, .graph-dual-grid { grid-template-columns: 1fr; }
 }
+/* === Новая верхняя лента подблоков (Ribbon) === */
+.ribbon-tabs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0;
+  flex-wrap: wrap;
+}
+
+.ribbon-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+.ribbon-tab {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-bottom: none;
+  color: var(--text-muted);
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.ribbon-tab:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.ribbon-tab.active {
+  background: var(--surface);
+  color: var(--accent-text);
+  border-top: 2px solid var(--accent);
+}
+
+.ribbon-content {
+  border-top: none;
+  min-height: 44px;
+  align-items: center;
+}
+
+.ribbon-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 0 6px;
+}
+
+.tool-btn.danger-inline {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.tool-btn.danger-inline:hover {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+/* Лист теперь на всю ширину центральной колонки */
+.pages-viewport {
+  width: 100%;
+  height: calc(100vh - 260px);
+}
+
+@media (max-width: 1000px) {
+  .ribbon-tabs-row { flex-direction: column; align-items: stretch; }
+}
