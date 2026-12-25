@@ -159,8 +159,6 @@ function applyTheme() {
   document.body.classList.toggle("light", localStorage.getItem("scs-theme") === "light");
 }
 
-/* === Управление страницами (как в Word) === */
-
 function getPages() {
   return Array.from(pagesStackEl.querySelectorAll(".word-sheet"));
 }
@@ -217,7 +215,6 @@ function createPageElement(initialHtml = "") {
     updateStats();
   });
 
-  // Перехват вставки картинок (Ctrl+V) — сразу в растягиваемый блок, не выходящий за поля
   sheet.addEventListener("paste", (event) => {
     const items = event.clipboardData?.items;
     if (!items) return;
@@ -291,7 +288,7 @@ function loadDocFont() {
   }
 }
 
-/* === Интерактивный режим макета (растягивание боковых панелей без ползунков) === */
+/* === Интерактивный режим макета === */
 
 function applyWorkspaceLayout(cfg) {
   currentLayout = {
@@ -333,8 +330,8 @@ function resetWorkspaceLayout() {
   showToast("Рабочее место сброшено по умолчанию");
 }
 
-// Перетаскивание границ панелей в режиме макета
 let activePanelDrag = null;
+let activeMediaDrag = null;
 
 document.querySelectorAll(".panel-resize-handle").forEach(handle => {
   handle.addEventListener("mousedown", (e) => {
@@ -390,9 +387,7 @@ document.addEventListener("mouseup", () => {
   }
 });
 
-/* === Растягивание фото и графиков строго в пределах полей листа === */
-
-let activeMediaDrag = null;
+/* === Растягивание фото и графиков === */
 
 function buildResizableImage(src, alt = "Изображение", initialWidth = 460) {
   const wrap = document.createElement("div");
@@ -421,14 +416,12 @@ function buildResizableImage(src, alt = "Изображение", initialWidth =
 }
 
 function normalizePageMedia(sheet) {
-  // Оборачиваем любые "голые" <img>, чтобы они не выходили за поля и растягивались
   const looseImgs = Array.from(sheet.querySelectorAll("img")).filter(img => !img.closest(".resizable-media"));
   for (const img of looseImgs) {
     const wrap = buildResizableImage(img.src, img.alt || "Изображение", 460);
     img.replaceWith(wrap);
   }
 
-  // Восстанавливаем кнопки/ручки у загруженных из localStorage блоков
   sheet.querySelectorAll(".resizable-media").forEach(wrap => {
     wrap.contentEditable = "false";
     if (!wrap.querySelector(".media-delete-btn")) {
@@ -499,7 +492,7 @@ pagesStackEl.addEventListener("click", (e) => {
   }
 });
 
-/* === Таблицы: вставка, удобное заполнение и Tab-навигация === */
+/* === Таблицы === */
 
 function openTableModal() {
   saveSelection();
@@ -595,7 +588,6 @@ function handleTableAction(wrap, act) {
   saveDocumentDraft(true);
 }
 
-// Удобная навигация Tab / Shift+Tab внутри ячеек таблицы
 pagesStackEl.addEventListener("keydown", (e) => {
   if (e.key !== "Tab") return;
   const cell = e.target.closest(".doc-table td, .doc-table th");
@@ -1021,6 +1013,9 @@ function renderLatexToHtml(latex, editable = false) {
       ? ""
       : '<span style="color: var(--text-muted); font-size: 13px;">Пустая формула</span>';
   }
+  if (typeof SCSLatex === "undefined") {
+    return `<code>${escapeHtml(trimmed)}</code>`;
+  }
   return SCSLatex.renderToString(trimmed, false, editable);
 }
 
@@ -1106,7 +1101,6 @@ function applySubstitutions(latex, map) {
   return out;
 }
 
-/* Извлечение формул из ответа AI (приоритет крупным формулам $$...$$ / \[...\], без спама одиночных букв) */
 function extractFormulasFromText(raw) {
   const text = String(raw || "");
   const displayFound = [];
@@ -1204,6 +1198,13 @@ function appendAiFormulaActions(msgEl, formulas) {
   msgEl.appendChild(box);
 }
 
+function safeRenderRichText(raw) {
+  if (typeof SCSLatex !== "undefined" && typeof SCSLatex.renderRichText === "function") {
+    return SCSLatex.renderRichText(raw);
+  }
+  return escapeHtml(raw || "").replace(/\n/g, "<br>");
+}
+
 async function sendAiMessage(event) {
   event.preventDefault();
   const input = document.getElementById("ai-input");
@@ -1247,7 +1248,7 @@ async function sendAiMessage(event) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || `Ошибка сервера (${res.status})`);
     const replyText = data.reply || "Пустой ответ от модели.";
-    reply.innerHTML = SCSLatex.renderRichText(replyText);
+    reply.innerHTML = safeRenderRichText(replyText);
 
     const formulas = extractFormulasFromText(replyText);
     appendAiFormulaActions(reply, formulas);
@@ -1279,7 +1280,7 @@ function renderAiHistory() {
       el.textContent = item.text;
     } else {
       el.className = "ai-msg assistant";
-      el.innerHTML = SCSLatex.renderRichText(item.text);
+      el.innerHTML = safeRenderRichText(item.text);
       const formulas = extractFormulasFromText(item.text);
       appendAiFormulaActions(el, formulas);
     }
@@ -1483,6 +1484,7 @@ formulaLatexInputEl.addEventListener("input", () => {
 });
 
 formulaLivePreviewEl.addEventListener("input", () => {
+  if (typeof SCSLatex === "undefined") return;
   const preset = getActivePreset();
   if (!preset) return;
   const formula = preset.formulas.find(f => f.id === activeFormulaId);
@@ -1495,7 +1497,6 @@ formulaLivePreviewEl.addEventListener("input", () => {
   renderPresetsSidebar();
 });
 
-// Отслеживание ячейки системы в живом редакторе пресета
 ["focusin", "mouseup", "keyup"].forEach(evt => {
   formulaLivePreviewEl.addEventListener(evt, () => {
     const cell = findFocusedCaseCell(formulaLivePreviewEl);
@@ -1605,7 +1606,7 @@ function insertFormulaWithSubstitutions() {
   insertMathIntoDocument(finalLatex);
 }
 
-/* === Встроенное редактирование формул + шрифт LaTeX/Обычный + строка системы === */
+/* === Встроенное редактирование формул === */
 
 function findFocusedCaseCell(container) {
   const sel = window.getSelection();
@@ -1645,9 +1646,14 @@ function saveSelection() {
 
 function updateFormulaModeBtn() {
   const btn = document.getElementById("formula-mode-btn");
-  if (!btn) return;
-  btn.classList.toggle("active", formulaModeActive);
-  btn.textContent = formulaModeActive ? "Готово (выйти из формулы)" : "Режим формулы";
+  const constructsBtn = document.getElementById("formula-constructs-btn");
+  if (btn) {
+    btn.classList.toggle("active", formulaModeActive);
+    btn.textContent = formulaModeActive ? "Готово (выйти из формулы)" : "Режим формулы";
+  }
+  if (constructsBtn) {
+    constructsBtn.classList.toggle("hidden", !formulaModeActive);
+  }
 }
 
 function toggleFormulaMode() {
@@ -1770,7 +1776,7 @@ function openInlineEditor(mathEl) {
   mathEl.classList.add("editing");
   mathEl.classList.toggle("plain-font", isPlain);
   mathEl.innerHTML = `
-    <div class="live-math-surface" contenteditable="true">${SCSLatex.renderToString(currentLatex, false, true)}</div>
+    <div class="live-math-surface" contenteditable="true">${renderLatexToHtml(currentLatex, true)}</div>
     <div class="inline-math-bar">
       <span class="inline-math-hint">Редактируй вживую · Enter — сохранить</span>
       <div class="inline-math-actions">
@@ -1809,7 +1815,9 @@ function openInlineEditor(mathEl) {
       : surface.querySelector(".scs-m-cases-table tbody tr:last-child");
     if (!targetRow) return;
     const newCell = appendSystemRowAfter(targetRow);
-    mathEl.dataset.latex = SCSLatex.domToLatex(surface).trim();
+    if (typeof SCSLatex !== "undefined") {
+      mathEl.dataset.latex = SCSLatex.domToLatex(surface).trim();
+    }
     if (newCell) {
       newCell.focus();
       activeCaseRow = newCell.closest("tr");
@@ -1818,7 +1826,9 @@ function openInlineEditor(mathEl) {
   });
 
   surface.addEventListener("input", () => {
-    mathEl.dataset.latex = SCSLatex.domToLatex(surface).trim();
+    if (typeof SCSLatex !== "undefined") {
+      mathEl.dataset.latex = SCSLatex.domToLatex(surface).trim();
+    }
   });
 
   surface.addEventListener("keydown", (e) => {
@@ -1836,12 +1846,11 @@ function openInlineEditor(mathEl) {
 
   switchBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    const latex = SCSLatex.domToLatex(surface).trim();
+    const latex = typeof SCSLatex !== "undefined" ? SCSLatex.domToLatex(surface).trim() : (mathEl.dataset.latex || "");
     mathEl.dataset.latex = latex;
     openLatexModeEditor(mathEl, latex);
   });
 
-  // Если внутри есть система, сразу сфокусируем первую ячейку, чтобы кнопка "+ Строка системы" была под рукой
   const firstCaseCell = surface.querySelector(".scs-m-case-cell");
   if (firstCaseCell) {
     firstCaseCell.focus();
@@ -1857,7 +1866,7 @@ function closeInlineEditor(mathEl) {
   const surface = mathEl.querySelector(".live-math-surface");
   const latex = (
     latexInput ? latexInput.value :
-    surface ? SCSLatex.domToLatex(surface) :
+    (surface && typeof SCSLatex !== "undefined") ? SCSLatex.domToLatex(surface) :
     mathEl.dataset.latex || ""
   ).trim();
 
@@ -1886,6 +1895,7 @@ document.addEventListener("click", (event) => {
     event.target.closest(".feed-formula-card") ||
     event.target.closest(".modal-card") ||
     event.target.closest("#formula-mode-btn") ||
+    event.target.closest("#formula-constructs-btn") ||
     event.target.closest(".dev-toolbar")
   ) return;
   closeInlineEditor(activeInlineBlock);
@@ -1911,10 +1921,10 @@ function insertMathIntoDocument(latex) {
 
     const surface = activeInlineBlock.querySelector(".live-math-surface");
     if (surface) {
-      const current = SCSLatex.domToLatex(surface).trim();
+      const current = typeof SCSLatex !== "undefined" ? SCSLatex.domToLatex(surface).trim() : (activeInlineBlock.dataset.latex || "");
       const combined = current ? `${current} ${latex}` : latex;
       activeInlineBlock.dataset.latex = combined;
-      surface.innerHTML = SCSLatex.renderToString(combined, false, true);
+      surface.innerHTML = renderLatexToHtml(combined, true);
       surface.focus();
       saveDocumentDraft(true);
       showToast("Формула добавлена внутрь блока");
