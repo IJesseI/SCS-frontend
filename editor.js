@@ -670,11 +670,69 @@ function applyLineHeight(val) {
   saveDocumentDraft(true);
 }
 
+/* === Табуляция и обратный таб (с учётом настройки из «Режима разработчика») === */
+function getTabSpacesCount() {
+  if (typeof window.currentTabSpaces === "number") return window.currentTabSpaces;
+  if (typeof window.loadTabSizeSetting === "function") {
+    window.currentTabSpaces = window.loadTabSizeSetting();
+    return window.currentTabSpaces;
+  }
+  return 4;
+}
+
 function insertTabIndent() {
   focusEditableWithoutLosingTableSelection();
-  document.execCommand("insertText", false, "\u00A0\u00A0\u00A0\u00A0");
+  const count = getTabSpacesCount();
+  document.execCommand("insertText", false, "\u00A0".repeat(count));
   saveDocumentDraft(true);
 }
+
+function removeTabIndent() {
+  focusEditableWithoutLosingTableSelection();
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return;
+
+  const range = sel.getRangeAt(0);
+  let node = range.startContainer;
+  let offset = range.startOffset;
+  const maxRemove = getTabSpacesCount();
+
+  if (node.nodeType === 3 && offset > 0) {
+    const textBefore = node.nodeValue.slice(0, offset);
+    const match = textBefore.match(/[\u00A0 ]+$/);
+    if (match) {
+      const removeLen = Math.min(maxRemove, match[0].length);
+      const delRange = document.createRange();
+      delRange.setStart(node, offset - removeLen);
+      delRange.setEnd(node, offset);
+      delRange.deleteContents();
+      saveDocumentDraft(true);
+      return;
+    }
+  }
+
+  const block = (node.nodeType === 1 ? node : node.parentElement)?.closest?.("p, div, h1, h2, h3, blockquote, td, th, .doc-table-title");
+  if (block && block.firstChild && block.firstChild.nodeType === 3) {
+    const firstText = block.firstChild.nodeValue;
+    const match = firstText.match(/^[\u00A0 ]+/);
+    if (match) {
+      const removeLen = Math.min(maxRemove, match[0].length);
+      block.firstChild.nodeValue = firstText.slice(removeLen);
+      saveDocumentDraft(true);
+    }
+  }
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Tab") return;
+  const target = e.target;
+  if (!target || !target.closest || !target.closest(".word-sheet")) return;
+  if (target.closest(".doc-table") || target.closest("li")) return;
+
+  e.preventDefault();
+  if (e.shiftKey) removeTabIndent();
+  else insertTabIndent();
+});
 
 function toggleFirstLineIndent() {
   const target = getActiveEditableTarget();
