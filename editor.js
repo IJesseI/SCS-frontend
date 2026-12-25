@@ -557,13 +557,42 @@ function insertNewSheet() {
   showToast(`Добавлен лист ${getPages().length}`);
 }
 
-/* === Шрифты и расширенный текстовый блок === */
+/* === Помощник: определяет, куда применять настройки (ячейка таблицы, заголовок таблицы или лист) === */
+function getActiveEditableTarget() {
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount > 0) {
+    let node = sel.anchorNode;
+    if (node && node.nodeType === 3) node = node.parentElement;
+    const tableTarget = node?.closest?.(".doc-table td, .doc-table th, .doc-table-title");
+    if (tableTarget) return tableTarget;
+  }
+  const activeEl = document.activeElement;
+  if (activeEl && activeEl.matches?.(".doc-table td, .doc-table th, .doc-table-title")) {
+    return activeEl;
+  }
+  return getActivePage();
+}
+
+function focusEditableWithoutLosingTableSelection() {
+  const target = getActiveEditableTarget();
+  if (document.activeElement !== target) {
+    target.focus();
+  }
+  return target;
+}
+
+/* === Шрифты и расширенный текстовый блок (работает и в таблицах) === */
 function changeDocFont(fontValue) {
   currentDocFont = fontValue;
-  const page = getActivePage();
-  page.focus();
-  document.execCommand("fontName", false, fontValue);
+  const target = focusEditableWithoutLosingTableSelection();
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+    document.execCommand("fontName", false, fontValue);
+  } else {
+    target.style.fontFamily = fontValue;
+  }
   localStorage.setItem(STORAGE_FONT_KEY, fontValue);
+  saveDocumentDraft(true);
 }
 
 function loadDocFont() {
@@ -580,48 +609,44 @@ function changeDocFontSize(pxVal) {
   window.currentDocFontSize = size;
   localStorage.setItem("scs-editor-font-size-v1", String(size));
 
-  const page = getActivePage();
-  page.style.fontSize = `${size}px`;
-
+  const target = focusEditableWithoutLosingTableSelection();
   const sel = window.getSelection();
+
   if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
     const range = sel.getRangeAt(0);
-    if (page.contains(range.commonAncestorContainer)) {
-      const span = document.createElement("span");
-      span.style.fontSize = `${size}px`;
-      try {
-        range.surroundContents(span);
-      } catch {
-        const frag = range.extractContents();
-        span.appendChild(frag);
-        range.insertNode(span);
-      }
-      sel.removeAllRanges();
-      const newRange = document.createRange();
-      newRange.selectNodeContents(span);
-      sel.addRange(newRange);
+    const span = document.createElement("span");
+    span.style.fontSize = `${size}px`;
+    try {
+      range.surroundContents(span);
+    } catch {
+      const frag = range.extractContents();
+      span.appendChild(frag);
+      range.insertNode(span);
     }
+    sel.removeAllRanges();
+    const newRange = document.createRange();
+    newRange.selectNodeContents(span);
+    sel.addRange(newRange);
+  } else {
+    target.style.fontSize = `${size}px`;
   }
   saveDocumentDraft(true);
 }
 
 function applyTextColor(color) {
-  const page = getActivePage();
-  page.focus();
+  focusEditableWithoutLosingTableSelection();
   document.execCommand("foreColor", false, color);
   saveDocumentDraft(true);
 }
 
 function applyTextHighlight(color) {
-  const page = getActivePage();
-  page.focus();
+  focusEditableWithoutLosingTableSelection();
   document.execCommand("hiliteColor", false, color);
   saveDocumentDraft(true);
 }
 
 function clearTextHighlight() {
-  const page = getActivePage();
-  page.focus();
+  focusEditableWithoutLosingTableSelection();
   document.execCommand("hiliteColor", false, "transparent");
   saveDocumentDraft(true);
 }
@@ -629,48 +654,80 @@ function clearTextHighlight() {
 function applyLineHeight(val) {
   window.currentLineHeight = String(val);
   localStorage.setItem("scs-editor-line-height-v1", window.currentLineHeight);
-  const page = getActivePage();
+  const target = getActiveEditableTarget();
   const sel = window.getSelection();
   let block = null;
   if (sel && sel.rangeCount > 0) {
     let n = sel.anchorNode;
     if (n && n.nodeType === 3) n = n.parentElement;
-    block = n?.closest?.("p, h1, h2, h3, blockquote, div");
+    block = n?.closest?.("p, h1, h2, h3, blockquote, td, th, .doc-table-title, div");
   }
-  if (block && block !== page && page.contains(block)) {
+  if (block && block !== target && target.contains(block)) {
     block.style.lineHeight = window.currentLineHeight;
   } else {
-    page.style.lineHeight = window.currentLineHeight;
+    target.style.lineHeight = window.currentLineHeight;
   }
   saveDocumentDraft(true);
 }
 
 function insertTabIndent() {
-  const page = getActivePage();
-  page.focus();
+  focusEditableWithoutLosingTableSelection();
   document.execCommand("insertText", false, "\u00A0\u00A0\u00A0\u00A0");
   saveDocumentDraft(true);
 }
 
 function toggleFirstLineIndent() {
-  const page = getActivePage();
+  const target = getActiveEditableTarget();
   const sel = window.getSelection();
   let block = null;
   if (sel && sel.rangeCount > 0) {
     let n = sel.anchorNode;
     if (n && n.nodeType === 3) n = n.parentElement;
-    block = n?.closest?.("p, h1, h2, h3, blockquote, div");
+    block = n?.closest?.("p, h1, h2, h3, blockquote, td, th, .doc-table-title, div");
   }
-  if (block && block !== page && page.contains(block)) {
-    const isIndented = block.style.textIndent && block.style.textIndent !== "0px";
-    block.style.textIndent = isIndented ? "" : "1.25cm";
-    window.currentFirstLineIndent = !isIndented;
-  } else {
-    window.currentFirstLineIndent = !window.currentFirstLineIndent;
-    page.style.textIndent = window.currentFirstLineIndent ? "1.25cm" : "";
-  }
+  const el = block && target.contains(block) ? block : target;
+  const isIndented = el.style.textIndent && el.style.textIndent !== "0px";
+  el.style.textIndent = isIndented ? "" : "1.25cm";
+  window.currentFirstLineIndent = !isIndented;
+
   const btn = document.getElementById("first-line-indent-btn");
   if (btn) btn.classList.toggle("active", window.currentFirstLineIndent);
+  saveDocumentDraft(true);
+}
+
+function execFormat(command, value = null) {
+  const target = focusEditableWithoutLosingTableSelection();
+
+  if (command === "formatBlock" && value) {
+    const t = value.toLowerCase();
+    const sel = window.getSelection();
+    const node = sel && sel.rangeCount > 0 ? sel.anchorNode : null;
+    const el = node ? (node.nodeType === 1 ? node : node.parentElement) : null;
+
+    if (t === "blockquote") {
+      const bq = el?.closest?.("blockquote");
+      if (bq && target.contains(bq)) {
+        document.execCommand("outdent", false, null);
+        if (el.closest("blockquote") && target.contains(el.closest("blockquote"))) {
+          const p = document.createElement("p");
+          p.innerHTML = bq.innerHTML || "<br>";
+          bq.replaceWith(p);
+        }
+        updateFormatToolbarState(); updateStats(); return;
+      }
+    }
+    if (t === "h2") {
+      const h2 = el?.closest?.("h2");
+      if (h2 && target.contains(h2)) {
+        document.execCommand("formatBlock", false, "P");
+        updateFormatToolbarState(); updateStats(); return;
+      }
+    }
+    document.execCommand("formatBlock", false, value);
+  } else {
+    document.execCommand(command, false, value);
+  }
+  updateFormatToolbarState(); updateStats();
   saveDocumentDraft(true);
 }
 
@@ -685,7 +742,6 @@ function updateFormatToolbarState() {
     setActive("underline", document.queryCommandState("underline"));
     setActive("ul", document.queryCommandState("insertUnorderedList"));
     setActive("ol", document.queryCommandState("insertOrderedList"));
-    setActive("align-left", document.queryCommandState("justifyLeft"));
     setActive("align-left", document.queryCommandState("justifyLeft"));
     setActive("align-center", document.queryCommandState("justifyCenter"));
     setActive("align-right", document.queryCommandState("justifyRight"));
@@ -2479,42 +2535,6 @@ function insertMathIntoDocument(latex) {
   } else { page.appendChild(span); page.appendChild(space); }
 
   updateStats(); saveDocumentDraft(true);
-}
-
-function execFormat(command, value = null) {
-  const page = getActivePage();
-  page.focus();
-
-  if (command === "formatBlock" && value) {
-    const target = value.toLowerCase();
-    const sel = window.getSelection();
-    const node = sel && sel.rangeCount > 0 ? sel.anchorNode : null;
-    const el = node ? (node.nodeType === 1 ? node : node.parentElement) : null;
-
-    if (target === "blockquote") {
-      const bq = el?.closest?.("blockquote");
-      if (bq && page.contains(bq)) {
-        document.execCommand("outdent", false, null);
-        if (el.closest("blockquote") && page.contains(el.closest("blockquote"))) {
-          const p = document.createElement("p");
-          p.innerHTML = bq.innerHTML || "<br>";
-          bq.replaceWith(p);
-        }
-        updateFormatToolbarState(); updateStats(); return;
-      }
-    }
-    if (target === "h2") {
-      const h2 = el?.closest?.("h2");
-      if (h2 && page.contains(h2)) {
-        document.execCommand("formatBlock", false, "P");
-        updateFormatToolbarState(); updateStats(); return;
-      }
-    }
-    document.execCommand("formatBlock", false, value);
-  } else {
-    document.execCommand(command, false, value);
-  }
-  updateFormatToolbarState(); updateStats();
 }
 
 function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
