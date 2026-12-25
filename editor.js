@@ -236,12 +236,35 @@ function toggleCalc(force) {
   }
 }
 
+function exprToLatexPreview(expr) {
+  return String(expr || "")
+    .replace(/\bpi\b/gi, "\\pi ")
+    .replace(/\bsqrt\s*\(([^()]*)\)/gi, "\\sqrt{$1}")
+    .replace(/\bcbrt\s*\(([^()]*)\)/gi, "\\sqrt[3]{$1}")
+    .replace(/\babs\s*\(([^()]*)\)/gi, "\\left|$1\\right|")
+    .replace(/\b(sin|cos|tan|asin|acos|atan|ln|log10|exp)\s*\(/gi, "\\$1(")
+    .replace(/\*/g, "\\cdot ");
+}
+
+function updateCalcPreview() {
+  const inp = document.getElementById("calc-input");
+  const prev = document.getElementById("calc-preview");
+  if (!inp || !prev) return;
+  const val = inp.value.trim();
+  if (!val) {
+    prev.textContent = "0";
+    return;
+  }
+  prev.innerHTML = renderLatexToHtml(exprToLatexPreview(val), false);
+}
+
 function calcAppend(val) {
   const inp = document.getElementById("calc-input");
   if (!inp) return;
   const start = inp.selectionStart ?? inp.value.length;
   const end = inp.selectionEnd ?? inp.value.length;
   inp.setRangeText(val, start, end, "end");
+  updateCalcPreview();
   inp.focus();
 }
 
@@ -249,9 +272,14 @@ function calcClear() {
   const inp = document.getElementById("calc-input");
   if (inp) {
     inp.value = "";
+    updateCalcPreview();
     inp.focus();
   }
 }
+
+document.addEventListener("input", (e) => {
+  if (e.target && e.target.id === "calc-input") updateCalcPreview();
+});
 
 let calcLastAns = 0;
 
@@ -296,33 +324,38 @@ function calcEval() {
   }
 }
 
-(function enableCalcDragging() {
+let calcDragState = null;
+
+document.addEventListener("pointerdown", (e) => {
+  const handle = e.target.closest("#calc-drag-handle");
+  if (!handle || e.target.closest("button")) return;
   const win = document.getElementById("calc-window");
-  const handle = document.getElementById("calc-drag-handle");
-  if (!win || !handle) return;
-  let dragging = false, offsetX = 0, offsetY = 0;
+  if (!win) return;
+  const rect = win.getBoundingClientRect();
+  calcDragState = {
+    win,
+    offsetX: e.clientX - rect.left,
+    offsetY: e.clientY - rect.top
+  };
+  win.style.bottom = "auto";
+  win.style.right = "auto";
+  win.style.left = `${rect.left}px`;
+  win.style.top = `${rect.top}px`;
+  e.preventDefault();
+});
 
-  handle.addEventListener("mousedown", (e) => {
-    if (e.target.closest("button")) return;
-    dragging = true;
-    const rect = win.getBoundingClientRect();
-    offsetX = e.clientX - rect.left;
-    offsetY = e.clientY - rect.top;
-    win.style.bottom = "auto";
-    win.style.right = "auto";
-    e.preventDefault();
-  });
+document.addEventListener("pointermove", (e) => {
+  if (!calcDragState) return;
+  const { win, offsetX, offsetY } = calcDragState;
+  const x = Math.max(0, Math.min(window.innerWidth - win.offsetWidth, e.clientX - offsetX));
+  const y = Math.max(0, Math.min(window.innerHeight - win.offsetHeight, e.clientY - offsetY));
+  win.style.left = `${x}px`;
+  win.style.top = `${y}px`;
+});
 
-  document.addEventListener("mousemove", (e) => {
-    if (!dragging) return;
-    const x = Math.max(0, Math.min(window.innerWidth - win.offsetWidth, e.clientX - offsetX));
-    const y = Math.max(0, Math.min(window.innerHeight - win.offsetHeight, e.clientY - offsetY));
-    win.style.left = `${x}px`;
-    win.style.top = `${y}px`;
-  });
-
-  document.addEventListener("mouseup", () => { dragging = false; });
-})();
+document.addEventListener("pointerup", () => {
+  calcDragState = null;
+});
 
 function getCalcSelection() {
   const inp = document.getElementById("calc-input");
@@ -2289,11 +2322,42 @@ function insertMathIntoDocument(latex) {
 }
 
 function execFormat(command, value = null) {
-  getActivePage().focus();
+  const page = getActivePage();
+  page.focus();
+
   if (command === "formatBlock" && value) {
-    const current = (document.queryCommandValue("formatBlock") || "").toLowerCase();
     const target = value.toLowerCase();
-    document.execCommand("formatBlock", false, current === target ? "P" : value);
+    const sel = window.getSelection();
+    const node = sel && sel.rangeCount > 0 ? sel.anchorNode : null;
+    const el = node ? (node.nodeType === 1 ? node : node.parentElement) : null;
+
+    if (target === "blockquote") {
+      const bq = el?.closest?.("blockquote");
+      if (bq && page.contains(bq)) {
+        document.execCommand("outdent", false, null);
+        // На случай если браузер оставил тег blockquote
+        if (el.closest("blockquote") && page.contains(el.closest("blockquote"))) {
+          const p = document.createElement("p");
+          p.innerHTML = bq.innerHTML || "<br>";
+          bq.replaceWith(p);
+        }
+        updateFormatToolbarState();
+        updateStats();
+        return;
+      }
+    }
+
+    if (target === "h2") {
+      const h2 = el?.closest?.("h2");
+      if (h2 && page.contains(h2)) {
+        document.execCommand("formatBlock", false, "P");
+        updateFormatToolbarState();
+        updateStats();
+        return;
+      }
+    }
+
+    document.execCommand("formatBlock", false, value);
   } else {
     document.execCommand(command, false, value);
   }
