@@ -122,7 +122,7 @@ const SYMBOL_CATEGORIES = [
     ]
   }
 ];
-
+let activeRibbonId = "text";
 let presets = [];
 let presetFolders = [];
 let tabFolders = [];
@@ -2150,7 +2150,38 @@ function clearDocument() {
   updateStats();
   showToast("Лист документа очищен");
 }
+/* === Управление модульной лентой подблоков (Ribbon) === */
+const RIBBON_ORDER = ["text", "tables", "insert", "calc", "dev"];
 
+function renderRibbonTabs() {
+  const tabsEl = document.getElementById("ribbon-tabs");
+  if (!tabsEl || !window.SCSModules) return;
+  tabsEl.innerHTML = RIBBON_ORDER
+    .filter(id => window.SCSModules[id])
+    .map(id => {
+      const mod = window.SCSModules[id];
+      const activeClass = id === activeRibbonId ? "active" : "";
+      return `<button type="button" class="ribbon-tab ${activeClass}" onclick="switchRibbonTab('${id}')">${mod.title}</button>`;
+    })
+    .join("");
+}
+
+function switchRibbonTab(id) {
+  if (!window.SCSModules || !window.SCSModules[id]) return;
+  activeRibbonId = id;
+  renderRibbonTabs();
+  const contentEl = document.getElementById("ribbon-content");
+  if (!contentEl) return;
+  const mod = window.SCSModules[id];
+  contentEl.innerHTML = mod.render();
+  if (typeof mod.onMount === "function") mod.onMount();
+}
+
+function quickInsertTable(rows, cols) {
+  document.getElementById("table-rows-input").value = rows;
+  document.getElementById("table-cols-input").value = cols;
+  confirmInsertTable();
+}
 function loadState() {
   pagesStackEl.innerHTML = "";
   let loadedPages = [];
@@ -2166,7 +2197,7 @@ function loadState() {
       aiHistory = Array.isArray(draft.aiHistory) ? draft.aiHistory : [];
       if (draft.updatedAt) document.getElementById("save-state").textContent = `Загружен черновик от ${draft.updatedAt}`;
     }
-  } catch {}
+  switchRibbonTab("text");} catch {}
 
   if (!loadedPages.length) loadedPages = [""];
   loadedPages.forEach(html => createPageElement(html));
