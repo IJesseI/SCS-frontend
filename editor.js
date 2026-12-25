@@ -167,44 +167,25 @@ function applyTheme() {
   document.body.classList.toggle("light", localStorage.getItem("scs-theme") === "light");
 }
 
-/* === PDF для чтения === */
-const pdfInputEl = document.getElementById("pdf-file-input");
-const pdfSidebarEl = document.getElementById("pdf-sidebar");
-const pdfFrameEl = document.getElementById("pdf-frame");
-const pdfDropzoneEl = document.getElementById("pdf-dropzone");
+/* === Глазик: скрытие/показ панели AI и панели пресетов === */
+let hiddenPanels = { ai: false, presets: false };
 
-function loadPdfFile(file) {
-  if (!file || file.type !== "application/pdf") {
-    showToast("Выберите PDF-файл");
-    return;
+function togglePanelVisibility(panel) {
+  hiddenPanels[panel] = !hiddenPanels[panel];
+  const layout = document.getElementById("editor-layout");
+  const aiEl = document.getElementById("ai-sidebar");
+  const prEl = document.getElementById("presets-sidebar");
+  const aiBtn = document.getElementById("toggle-ai-eye-btn");
+  const prBtn = document.getElementById("toggle-presets-eye-btn");
+
+  if (aiEl) aiEl.classList.toggle("hidden", hiddenPanels.ai);
+  if (prEl) prEl.classList.toggle("hidden", hiddenPanels.presets);
+  if (layout) {
+    layout.classList.toggle("hide-ai", hiddenPanels.ai);
+    layout.classList.toggle("hide-presets", hiddenPanels.presets);
   }
-  const url = URL.createObjectURL(file);
-  pdfFrameEl.src = url;
-  pdfFrameEl.classList.remove("hidden");
-  pdfDropzoneEl.classList.add("hidden");
-  showToast(`Открыт файл «${file.name}»`);
-}
-
-function clearPdfReader() {
-  pdfFrameEl.src = "";
-  pdfFrameEl.classList.add("hidden");
-  pdfDropzoneEl.classList.remove("hidden");
-}
-
-if (pdfInputEl) {
-  pdfInputEl.addEventListener("change", (e) => loadPdfFile(e.target.files?.[0]));
-}
-if (pdfSidebarEl) {
-  pdfSidebarEl.addEventListener("dragover", (e) => {
-    e.preventDefault();
-    pdfSidebarEl.classList.add("dragover");
-  });
-  pdfSidebarEl.addEventListener("dragleave", () => pdfSidebarEl.classList.remove("dragover"));
-  pdfSidebarEl.addEventListener("drop", (e) => {
-    e.preventDefault();
-    pdfSidebarEl.classList.remove("dragover");
-    loadPdfFile(e.dataTransfer?.files?.[0]);
-  });
+  if (aiBtn) aiBtn.classList.toggle("primary", !hiddenPanels.ai);
+  if (prBtn) prBtn.classList.toggle("primary", !hiddenPanels.presets);
 }
 
 /* === Сохранение в локальный профиль === */
@@ -458,9 +439,13 @@ function createPageElement(initialHtml = "") {
   sheet.addEventListener("paste", (event) => {
     const items = event.clipboardData?.items;
     if (!items) return;
-    for (const item of items) {
+for (const item of items) {
       if (item.type && item.type.startsWith("image/")) {
         event.preventDefault();
+        if (item.type !== "image/jpeg") {
+          showToast("Разрешена вставка фото только в формате JPEG (.jpg / .jpeg)");
+          return;
+        }
         const file = item.getAsFile();
         if (!file) return;
         const reader = new FileReader();
@@ -633,16 +618,13 @@ document.addEventListener("mousemove", (e) => {
     return;
   }
 
-  if (activeMediaDrag) {
+if (activeMediaDrag) {
     const dx = e.clientX - activeMediaDrag.startX;
     const dy = e.clientY - activeMediaDrag.startY;
-    // Пропорциональное ужимание и растягивание (до 60px)
     const newW = Math.max(60, Math.min(activeMediaDrag.maxWidth, activeMediaDrag.startWidth + dx));
+    const newH = Math.max(40, Math.min(900, activeMediaDrag.startHeight + dy));
     activeMediaDrag.wrap.style.width = `${Math.round(newW)}px`;
-    if (activeMediaDrag.isEmbed) {
-      const newH = Math.max(120, Math.min(820, activeMediaDrag.startHeight + dy));
-      activeMediaDrag.wrap.style.height = `${Math.round(newH)}px`;
-    }
+    activeMediaDrag.wrap.style.height = `${Math.round(newH)}px`;
   }
 });
 
@@ -928,34 +910,7 @@ function insertGeneralMatrix() {
   insertConstructLatex(latex);
 }
 
-/* === Загрузка пользовательских шрифтов === */
-document.getElementById("custom-font-input").addEventListener("change", async (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  const familyName = file.name.replace(/\.(ttf|otf|woff2?)$/i, "").replace(/[^a-zA-Z0-9а-яА-Я _-]/g, "").trim() || "CustomFont";
-  try {
-    const buffer = await file.arrayBuffer();
-    const fontFace = new FontFace(familyName, buffer);
-    await fontFace.load();
-    document.fonts.add(fontFace);
 
-    const select = document.getElementById("font-select");
-    const optionValue = `"${familyName}", system-ui, sans-serif`;
-    if (select && !Array.from(select.options).some(o => o.value === optionValue)) {
-      const opt = document.createElement("option");
-      opt.value = optionValue;
-      opt.textContent = `${familyName} (свой)`;
-      select.appendChild(opt);
-    }
-    if (select) select.value = optionValue;
-    changeDocFont(optionValue);
-    showToast(`Шрифт «${familyName}» загружен (применяется к новому тексту)`);
-  } catch (err) {
-    showToast(`Не удалось загрузить шрифт: ${err.message}`);
-  } finally {
-    e.target.value = "";
-  }
-});
 
 /* === Модалка символов === */
 function openSymbolsModal() {
@@ -1018,6 +973,12 @@ function triggerImageInsert() {
 document.getElementById("doc-image-input").addEventListener("change", (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
+  const isJpeg = file.type === "image/jpeg" || /\.jpe?g$/i.test(file.name);
+  if (!isJpeg) {
+    showToast("Можно загружать только изображения JPEG (.jpg / .jpeg)");
+    e.target.value = "";
+    return;
+  }
   const reader = new FileReader();
   reader.onload = () => {
     if (activeTabId !== "document") switchTab("document");
@@ -2054,11 +2015,27 @@ const chipHtml = (p) => {
   presetsChipsEl.innerHTML = rootPresets.map(chipHtml).join("");
 
   const combined = [];
+window.togglePresetBlockHidden = function (groupKey) {
+    window._hiddenPresetBlocks = window._hiddenPresetBlocks || {};
+    window._hiddenPresetBlocks[groupKey] = !window._hiddenPresetBlocks[groupKey];
+    renderPresetsSidebar();
+  };
+
+  const groupsMap = new Map();
+  const combined = [];
+
   for (const preset of presets) {
-    for (const formula of preset.formulas) {
-      if (formula.latex.trim()) {
-        combined.push({ presetName: preset.name || "Пресет", latex: formula.latex.trim() });
+    const name = (preset.name || "Пресет").trim();
+    const key = name.toLowerCase();
+    for (const formula of preset.formulas || []) {
+      const latex = (formula.latex || "").trim();
+      if (!latex) continue;
+      if (!groupsMap.has(key)) {
+        groupsMap.set(key, { key, name, color: preset.color || "", items: [] });
       }
+      const idx = combined.length;
+      combined.push({ presetName: name, latex });
+      groupsMap.get(key).items.push({ idx, latex });
     }
   }
 
@@ -2067,13 +2044,33 @@ const chipHtml = (p) => {
     return;
   }
 
-presetsFeedEl.innerHTML = combined
-    .map((item, idx) => `
-      <button class="feed-formula-card" draggable="true" ondragstart='onFormulaDragStart(event, ${JSON.stringify(item.latex)})' onclick="openVarsModal(${idx})">
-        <div class="feed-formula-source">${escapeHtml(item.presetName)}</div>
-        <div class="feed-formula-render">${renderLatexToHtml(item.latex)}</div>
-      </button>
-    `)
+  window._hiddenPresetBlocks = window._hiddenPresetBlocks || {};
+
+  presetsFeedEl.innerHTML = Array.from(groupsMap.values())
+    .map(group => {
+      const isHidden = Boolean(window._hiddenPresetBlocks[group.key]);
+      const borderStyle = group.color ? `style="border-color:${escapeHtml(group.color)};"` : "";
+      const titleStyle = group.color ? `style="color:${escapeHtml(group.color)};"` : "";
+      const bodyHtml = isHidden
+        ? ""
+        : `<div class="feed-group-body">` +
+          group.items.map(it => `
+            <button class="feed-formula-card" draggable="true" ondragstart='onFormulaDragStart(event, ${JSON.stringify(it.latex)})' onclick="openVarsModal(${it.idx})">
+              <div class="feed-formula-render">${renderLatexToHtml(it.latex)}</div>
+            </button>
+          `).join("") +
+          `</div>`;
+
+      return `
+        <div class="feed-group-block" ${borderStyle}>
+          <div class="feed-group-header">
+            <span ${titleStyle}>${escapeHtml(group.name)} (${group.items.length})</span>
+            <button type="button" class="inline-mini-btn" onclick="togglePresetBlockHidden('${escapeHtml(group.key)}')" title="${isHidden ? "Показать" : "Скрыть"} формулы">${isHidden ? "👁‍🗨" : "👁"}</button>
+          </div>
+          ${bodyHtml}
+        </div>
+      `;
+    })
     .join("");
 
   presetsFeedEl.dataset.combined = JSON.stringify(combined);
