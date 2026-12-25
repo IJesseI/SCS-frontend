@@ -1,4 +1,4 @@
-/* Модуль списков как в Word — автонумерация, маркеры, подпункты (Tab / Shift+Tab) и защита Enter */
+/* Модуль списков как в Word — автонумерация, маркеры, подпункты (Tab / Shift+Tab), защита первой строки и Enter */
 window.SCSModules = window.SCSModules || {};
 
 window.SCS_LIST_STYLES = {
@@ -21,7 +21,7 @@ function getClosestListInfo() {
   const page = typeof getActivePage === "function" ? getActivePage() : null;
   if (!page) return null;
   const sel = window.getSelection();
-  if (!sel || sel.rangeCount === 0) return null;
+  if (!sel || sel.rangeCount === 0) return { page, li: null, list: null, sel: null };
   let node = sel.anchorNode;
   if (node && node.nodeType === 3) node = node.parentElement;
   const li = node?.closest?.("li");
@@ -58,38 +58,72 @@ window.applyWordList = function (styleKey) {
   page.focus();
 
   const info = getClosestListInfo();
-  const cmd = cfg.type === "ol" ? "insertOrderedList" : "insertUnorderedList";
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return;
 
-  // 1. Если мы НЕ внутри списка — создаём новый список только для выделенного или нового текста
+  // 1. Если мы НЕ внутри списка — создаём новый список вручную (не ломает первую строку!)
   if (!info?.list) {
-    document.execCommand(cmd, false, null);
-    const updated = getClosestListInfo();
-    if (updated?.list) {
-      clearListStyleClasses(updated.list);
-      updated.list.classList.add(cfg.cls);
+    const range = sel.getRangeAt(0);
+    const listEl = document.createElement(cfg.type);
+    listEl.className = cfg.cls;
+
+    if (!sel.isCollapsed) {
+      const li = document.createElement("li");
+      li.appendChild(range.extractContents());
+      listEl.appendChild(li);
+      range.insertNode(listEl);
+
+      const newRange = document.createRange();
+      newRange.selectNodeContents(li);
+      newRange.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(newRange);
+    } else {
+      const li = document.createElement("li");
+      const zwsp = document.createTextNode("\u200B");
+      li.appendChild(zwsp);
+      listEl.appendChild(li);
+      range.insertNode(listEl);
+
+      const newRange = document.createRange();
+      newRange.setStart(zwsp, 1);
+      newRange.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(newRange);
     }
+
     if (typeof updateFormatToolbarState === "function") updateFormatToolbarState();
     if (typeof saveDocumentDraft === "function") saveDocumentDraft(true);
     return;
   }
 
-  // 2. Если мы уже ВНУТРИ списка — меняем только выделенные пункты (или текущий пустой), не трогая остальные
+  // 2. Если мы уже ВНУТРИ списка — меняем только выделенные пункты (или текущий), не трогая остальные
   const list = info.list;
   const allItems = Array.from(list.children).filter(el => el.tagName === "LI");
-  const targetItems = getSelectedListItems(list, info.sel);
+  const targetItems = getSelectedListItems(list, sel);
 
-  // Если выделены все пункты или в списке всего 1 пункт — меняем сам список
   if (targetItems.length === 0 || targetItems.length === allItems.length) {
+    // Если в списке один пункт или выделено всё — меняем сам тег списка при необходимости
     if (list.tagName.toLowerCase() !== cfg.type) {
-      document.execCommand(cmd, false, null);
-    }
-    const updated = getClosestListInfo();
-    if (updated?.list) {
-      clearListStyleClasses(updated.list);
-      updated.list.classList.add(cfg.cls);
+      const newList = document.createElement(cfg.type);
+      newList.className = cfg.cls;
+      while (list.firstChild) newList.appendChild(list.firstChild);
+      list.replaceWith(newList);
+
+      const focusLi = newList.querySelector("li");
+      if (focusLi) {
+        const r = document.createRange();
+        r.selectNodeContents(focusLi);
+        r.collapse(false);
+        sel.removeAllRanges();
+        sel.addRange(r);
+      }
+    } else {
+      clearListStyleClasses(list);
+      list.classList.add(cfg.cls);
     }
   } else {
-    // Разбиваем список на 3 части: «до», «новый стиль» и «после»
+    // Разбиваем список на части: «до», «новый стиль» и «после»
     const firstIdx = allItems.indexOf(targetItems[0]);
     const lastIdx = allItems.indexOf(targetItems[targetItems.length - 1]);
 
@@ -113,14 +147,13 @@ window.applyWordList = function (styleKey) {
       list.after(newList);
     }
 
-    // Ставим курсор внутрь первого изменённого пункта
     const focusLi = newList.querySelector("li");
     if (focusLi) {
       const r = document.createRange();
       r.selectNodeContents(focusLi);
       r.collapse(false);
-      info.sel.removeAllRanges();
-      info.sel.addRange(r);
+      sel.removeAllRanges();
+      sel.addRange(r);
     }
   }
 
@@ -132,6 +165,7 @@ window.toggleDefaultBulletList = function () {
   const info = getClosestListInfo();
   if (info?.list && info.list.tagName === "UL") {
     document.execCommand("insertUnorderedList", false, null);
+    if (typeof saveDocumentDraft === "function") saveDocumentDraft(true);
   } else {
     window.applyWordList("ul-disc");
   }
@@ -141,6 +175,7 @@ window.toggleDefaultNumberList = function () {
   const info = getClosestListInfo();
   if (info?.list && info.list.tagName === "OL") {
     document.execCommand("insertOrderedList", false, null);
+    if (typeof saveDocumentDraft === "function") saveDocumentDraft(true);
   } else {
     window.applyWordList("ol-dec");
   }
