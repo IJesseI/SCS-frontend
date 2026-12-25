@@ -12,7 +12,9 @@
       <a class="flat-btn" href="index.html">← На главную</a>
       <span class="page-title">Текстовый редактор</span>
     </div>
-    <div class="topbar-right">
+<div class="topbar-right">
+      <button class="flat-btn" id="toggle-ai-eye-btn" onclick="togglePanelVisibility('ai')" title="Показать/скрыть панель AI">👁 AI</button>
+      <button class="flat-btn" id="toggle-presets-eye-btn" onclick="togglePanelVisibility('presets')" title="Показать/скрыть панель пресетов">👁 Пресеты</button>
       <button class="flat-btn" onclick="createTabFolder()">+ Папка листов</button>
       <button class="flat-btn" onclick="clearDocument()">Очистить лист</button>
       <button class="flat-btn" onclick="saveToLocalProfile()">Сохранить в профиль</button>
@@ -31,31 +33,18 @@
     </div>
   </div>
 
-  <!-- Сетка: PDF | AI | (Инстр. + Лист) | Пресеты -->
+<!-- Сетка: AI | (Инстр. + Лист) | Пресеты -->
   <div class="editor-layout" id="editor-layout">
-    <!-- Пустой пунктирный блок для PDF слева от AI -->
-    <aside class="pdf-sidebar" id="pdf-sidebar">
-      <div class="panel-layout-badge">PDF · <span id="badge-pdf-width">280px</span></div>
-      <div class="pdf-header">
-        <span>PDF для чтения</span>
-        <button type="button" class="inline-mini-btn" onclick="clearPdfReader()">Убрать</button>
-      </div>
-      <div class="pdf-dropzone" id="pdf-dropzone" onclick="document.getElementById('pdf-file-input').click()">
-        <span class="pdf-drop-icon">⇪</span>
-        <span>Нажмите или перетащите PDF-файл сюда, чтобы читать прямо на сайте</span>
-      </div>
-      <iframe id="pdf-frame" class="pdf-frame hidden" title="Просмотр PDF"></iframe>
-      <input type="file" id="pdf-file-input" accept="application/pdf" class="hidden" />
-      <div class="panel-resize-handle right-handle" data-panel="pdf-right" title="Потяните, чтобы изменить ширину PDF"></div>
-    </aside>
-
     <!-- AI-ассистент (ручки с обеих сторон) -->
     <aside class="ai-sidebar" id="ai-sidebar">
       <div class="panel-resize-handle left-handle" data-panel="ai-left" title="Потяните левый край панели AI"></div>
       <div class="panel-layout-badge">AI-панель · <span id="badge-ai-width">380px</span></div>
       <div class="ai-header">
         <span class="ai-title">AI-ассистент</span>
-        <span class="ai-badge">Gemini</span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span class="ai-badge">Gemini</span>
+          <button type="button" class="inline-mini-btn" onclick="togglePanelVisibility('ai')" title="Скрыть панель AI">👁</button>
+        </div>
       </div>
       <div class="ai-messages" id="ai-messages">
         <div class="ai-msg assistant">
@@ -109,17 +98,7 @@
           <aside class="dev-toolbar" aria-label="Панель разработчика">
             <div class="dev-block-header">Инстр.</div>
             <div class="dev-tools-list">
-              <button
-                type="button"
-                class="dev-tool-btn"
-                title="Загрузить свой шрифт (.ttf, .otf, .woff, .woff2)"
-                onclick="document.getElementById('custom-font-input').click()"
-              >
-                <span class="dev-icon">Aa</span>
-                <span class="dev-label">Шрифт</span>
-              </button>
-              <input type="file" id="custom-font-input" accept=".ttf,.otf,.woff,.woff2" class="hidden" />
-
+              
               <button
                 type="button"
                 class="dev-tool-btn"
@@ -142,17 +121,17 @@
                 <span class="dev-label">Таблица</span>
               </button>
 
-              <button
+             <button
                 type="button"
                 class="dev-tool-btn"
-                title="Вставить картинку (пропорциональное изменение размера)"
+                title="Вставить фото (только JPEG, свободное изменение размера)"
                 onmousedown="event.preventDefault()"
                 onclick="triggerImageInsert()"
               >
                 <span class="dev-icon">▣</span>
-                <span class="dev-label">Фото</span>
+                <span class="dev-label">JPEG</span>
               </button>
-              <input type="file" id="doc-image-input" accept="image/*" class="hidden" />
+              <input type="file" id="doc-image-input" accept="image/jpeg,.jpg,.jpeg" class="hidden" />
 
               <button
                 type="button"
@@ -292,7 +271,11 @@
     <!-- Панель пресетов (ручки с обеих сторон + папки) -->
     <aside class="presets-sidebar" id="presets-sidebar">
       <div class="panel-resize-handle left-handle" data-panel="presets-left" title="Потяните левый край панели пресетов"></div>
-      <div class="panel-layout-badge">Пресеты · <span id="badge-presets-width">360px</span></div>
+<div class="panel-layout-badge">Пресеты · <span id="badge-presets-width">360px</span></div>
+      <div class="ai-header" style="padding-bottom:6px;">
+        <span class="ai-title">Пресеты</span>
+        <button type="button" class="inline-mini-btn" onclick="togglePanelVisibility('presets')" title="Скрыть панель пресетов">👁</button>
+      </div>
       <div class="presets-header">
         <button class="flat-btn primary full-width" onclick="openAddPresetModal()">+ Добавить пресет</button>
         <button class="flat-btn full-width" onclick="createPresetFolder()">+ Папка пресетов</button>
