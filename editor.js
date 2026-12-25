@@ -483,7 +483,111 @@ function changeDocFont(fontValue) {
   document.execCommand("fontName", false, fontValue);
   localStorage.setItem(STORAGE_FONT_KEY, fontValue);
 }
+/* === Расширенные функции текстового блока === */
+window.currentDocFontSize = Number(localStorage.getItem("scs-editor-font-size-v1")) || 16;
+window.currentLineHeight = localStorage.getItem("scs-editor-line-height-v1") || "1.7";
+window.currentFirstLineIndent = false;
 
+function changeDocFontSize(pxVal) {
+  const size = Math.max(8, Math.min(72, Number(pxVal) || 16));
+  window.currentDocFontSize = size;
+  localStorage.setItem("scs-editor-font-size-v1", String(size));
+
+  const page = getActivePage();
+  // Применяется и к новому тексту на листе
+  page.style.fontSize = `${size}px`;
+
+  // И к выделенному тексту, если есть выделение
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+    const range = sel.getRangeAt(0);
+    if (page.contains(range.commonAncestorContainer)) {
+      const span = document.createElement("span");
+      span.style.fontSize = `${size}px`;
+      try {
+        range.surroundContents(span);
+      } catch {
+        const frag = range.extractContents();
+        span.appendChild(frag);
+        range.insertNode(span);
+      }
+      sel.removeAllRanges();
+      const newRange = document.createRange();
+      newRange.selectNodeContents(span);
+      sel.addRange(newRange);
+    }
+  }
+  saveDocumentDraft(true);
+}
+
+function applyTextColor(color) {
+  const page = getActivePage();
+  page.focus();
+  document.execCommand("foreColor", false, color);
+  saveDocumentDraft(true);
+}
+
+function applyTextHighlight(color) {
+  const page = getActivePage();
+  page.focus();
+  document.execCommand("hiliteColor", false, color);
+  saveDocumentDraft(true);
+}
+
+function clearTextHighlight() {
+  const page = getActivePage();
+  page.focus();
+  document.execCommand("hiliteColor", false, "transparent");
+  saveDocumentDraft(true);
+}
+
+function applyLineHeight(val) {
+  window.currentLineHeight = String(val);
+  localStorage.setItem("scs-editor-line-height-v1", window.currentLineHeight);
+  const page = getActivePage();
+  const sel = window.getSelection();
+  let block = null;
+  if (sel && sel.rangeCount > 0) {
+    let n = sel.anchorNode;
+    if (n && n.nodeType === 3) n = n.parentElement;
+    block = n?.closest?.("p, h1, h2, h3, blockquote, div");
+  }
+  if (block && block !== page && page.contains(block)) {
+    block.style.lineHeight = window.currentLineHeight;
+  } else {
+    page.style.lineHeight = window.currentLineHeight;
+  }
+  saveDocumentDraft(true);
+}
+
+function insertTabIndent() {
+  const page = getActivePage();
+  page.focus();
+  document.execCommand("insertText", false, "\u00A0\u00A0\u00A0\u00A0");
+  saveDocumentDraft(true);
+}
+
+function toggleFirstLineIndent() {
+  const page = getActivePage();
+  const sel = window.getSelection();
+  let block = null;
+  if (sel && sel.rangeCount > 0) {
+    let n = sel.anchorNode;
+    if (n && n.nodeType === 3) n = n.parentElement;
+    block = n?.closest?.("p, h1, h2, h3, blockquote, div");
+  }
+  if (block && block !== page && page.contains(block)) {
+    const isIndented = block.style.textIndent && block.style.textIndent !== "0px";
+    block.style.textIndent = isIndented ? "" : "1.25cm";
+    window.currentFirstLineIndent = !isIndented;
+  } else {
+    window.currentFirstLineIndent = !window.currentFirstLineIndent;
+    page.style.textIndent = window.currentFirstLineIndent ? "1.25cm" : "";
+  }
+  const btn = document.getElementById("first-line-indent-btn");
+  if (btn) btn.classList.toggle("active", window.currentFirstLineIndent);
+  saveDocumentDraft(true);
+}
 function loadDocFont() {
   const saved = localStorage.getItem(STORAGE_FONT_KEY);
   const select = document.getElementById("font-select");
