@@ -167,6 +167,20 @@ function applyTheme() {
   document.body.classList.toggle("light", localStorage.getItem("scs-theme") === "light");
 }
 
+/* === Выпадающее меню кнопки «Сохранить» === */
+function toggleSaveMenu(e) {
+  e.stopPropagation();
+  document.getElementById("save-dropdown")?.classList.toggle("hidden");
+}
+
+function closeSaveMenu() {
+  document.getElementById("save-dropdown")?.classList.add("hidden");
+}
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".save-split-wrap")) closeSaveMenu();
+});
+
 /* === Глазик: скрытие/показ панели AI и панели пресетов === */
 let hiddenPanels = { ai: false, presets: false };
 
@@ -184,8 +198,8 @@ function togglePanelVisibility(panel) {
     layout.classList.toggle("hide-ai", hiddenPanels.ai);
     layout.classList.toggle("hide-presets", hiddenPanels.presets);
   }
-  if (aiBtn) aiBtn.classList.toggle("primary", !hiddenPanels.ai);
-  if (prBtn) prBtn.classList.toggle("primary", !hiddenPanels.presets);
+  if (aiBtn) aiBtn.classList.toggle("is-active", !hiddenPanels.ai);
+  if (prBtn) prBtn.classList.toggle("is-active", !hiddenPanels.presets);
 }
 
 /* === Сохранение в локальный профиль === */
@@ -206,15 +220,10 @@ function saveToLocalProfile() {
 /* === Инженерный калькулятор === */
 function toggleCalc(force) {
   const win = document.getElementById("calc-window");
-  if (!win) {
-    showToast("Не удалось открыть калькулятор: окно не найдено");
-    return;
-  }
+  if (!win) return showToast("Не удалось открыть калькулятор");
   const nextHidden = typeof force === "boolean" ? !force : !win.classList.contains("hidden");
   win.classList.toggle("hidden", nextHidden);
-  if (!nextHidden) {
-    document.getElementById("calc-input")?.focus();
-  }
+  if (!nextHidden) document.getElementById("calc-input")?.focus();
 }
 
 function normalizeCalcPowersForLatex(expr) {
@@ -285,11 +294,8 @@ function calcBackspace() {
   if (!inp) return;
   const start = inp.selectionStart ?? inp.value.length;
   const end = inp.selectionEnd ?? inp.value.length;
-  if (start !== end) {
-    inp.setRangeText("", start, end, "end");
-  } else if (start > 0) {
-    inp.setRangeText("", start - 1, start, "end");
-  }
+  if (start !== end) inp.setRangeText("", start, end, "end");
+  else if (start > 0) inp.setRangeText("", start - 1, start, "end");
   updateCalcPreview();
   inp.focus();
 }
@@ -330,11 +336,7 @@ document.addEventListener("pointerdown", (e) => {
   const win = document.getElementById("calc-window");
   if (!win) return;
   const rect = win.getBoundingClientRect();
-  calcDragState = {
-    win,
-    offsetX: e.clientX - rect.left,
-    offsetY: e.clientY - rect.top
-  };
+  calcDragState = { win, offsetX: e.clientX - rect.left, offsetY: e.clientY - rect.top };
   win.style.bottom = "auto";
   win.style.right = "auto";
   win.style.left = `${rect.left}px`;
@@ -351,9 +353,7 @@ document.addEventListener("pointermove", (e) => {
   win.style.top = `${y}px`;
 });
 
-document.addEventListener("pointerup", () => {
-  calcDragState = null;
-});
+document.addEventListener("pointerup", () => { calcDragState = null; });
 
 function getCalcSelection() {
   const inp = document.getElementById("calc-input");
@@ -377,19 +377,12 @@ function calcAddToPreset() {
 }
 
 /* === Страницы === */
-function getPages() {
-  return Array.from(pagesStackEl.querySelectorAll(".word-sheet"));
-}
-
+function getPages() { return Array.from(pagesStackEl.querySelectorAll(".word-sheet")); }
 function getActivePage() {
   if (activePageEl && pagesStackEl.contains(activePageEl)) return activePageEl;
-  const pages = getPages();
-  return pages[0] || createPageElement("");
+  return getPages()[0] || createPageElement("");
 }
-
-function getAllPagesText() {
-  return getPages().map(p => p.innerText || "").join("\n\n");
-}
+function getAllPagesText() { return getPages().map(p => p.innerText || "").join("\n\n"); }
 
 function createPageElement(initialHtml = "") {
   const frame = document.createElement("div");
@@ -406,10 +399,7 @@ function createPageElement(initialHtml = "") {
   sheet.innerHTML = initialHtml;
 
   caption.querySelector(".page-del-btn").addEventListener("click", () => {
-    if (getPages().length <= 1) {
-      showToast("Нельзя удалить последний лист");
-      return;
-    }
+    if (getPages().length <= 1) return showToast("Нельзя удалить последний лист");
     if (activeInlineBlock && sheet.contains(activeInlineBlock)) {
       activeInlineBlock = null;
       formulaModeActive = false;
@@ -426,11 +416,7 @@ function createPageElement(initialHtml = "") {
   sheet.addEventListener("focus", () => { activePageEl = sheet; updateFormatToolbarState(); });
   sheet.addEventListener("keyup", () => { activePageEl = sheet; saveSelection(); updateFormatToolbarState(); });
   sheet.addEventListener("mouseup", () => { activePageEl = sheet; saveSelection(); updateFormatToolbarState(); });
-  sheet.addEventListener("input", () => {
-    activePageEl = sheet;
-    normalizePageMedia(sheet);
-    updateStats();
-  });
+  sheet.addEventListener("input", () => { activePageEl = sheet; normalizePageMedia(sheet); updateStats(); });
 
   sheet.addEventListener("paste", (event) => {
     const items = event.clipboardData?.items;
@@ -458,10 +444,7 @@ function createPageElement(initialHtml = "") {
         return;
       }
     }
-    setTimeout(() => {
-      normalizePageMedia(sheet);
-      updateStats();
-    }, 30);
+    setTimeout(() => { normalizePageMedia(sheet); updateStats(); }, 30);
   });
 
   frame.appendChild(caption);
@@ -493,7 +476,6 @@ function insertNewSheet() {
   showToast(`Добавлен лист ${getPages().length}`);
 }
 
-/* === Шрифт только для нового текста / выделения === */
 function changeDocFont(fontValue) {
   currentDocFont = fontValue;
   const page = getActivePage();
@@ -511,7 +493,6 @@ function loadDocFont() {
   }
 }
 
-/* === Индикация активного форматирования === */
 function updateFormatToolbarState() {
   const setActive = (fmt, isActive) => {
     const btn = document.querySelector(`.toolbar .tool-btn[data-fmt="${fmt}"]`);
@@ -529,7 +510,7 @@ function updateFormatToolbarState() {
 
 document.addEventListener("selectionchange", updateFormatToolbarState);
 
-/* === Интерактивный режим макета (растягивание в ОБЕ стороны) === */
+/* === Режим макета === */
 function applyWorkspaceLayout(cfg) {
   currentLayout = {
     pdfWidth: Math.max(180, Math.min(600, Number(cfg.pdfWidth) || DEFAULT_LAYOUT.pdfWidth)),
@@ -541,10 +522,8 @@ function applyWorkspaceLayout(cfg) {
   root.style.setProperty("--ai-width", `${currentLayout.aiWidth}px`);
   root.style.setProperty("--presets-width", `${currentLayout.presetsWidth}px`);
 
-  const pdfBadge = document.getElementById("badge-pdf-width");
   const aiBadge = document.getElementById("badge-ai-width");
   const prBadge = document.getElementById("badge-presets-width");
-  if (pdfBadge) pdfBadge.textContent = `${Math.round(currentLayout.pdfWidth)}px`;
   if (aiBadge) aiBadge.textContent = `${Math.round(currentLayout.aiWidth)}px`;
   if (prBadge) prBadge.textContent = `${Math.round(currentLayout.presetsWidth)}px`;
 }
@@ -563,9 +542,7 @@ function toggleLayoutEditMode(forceState) {
   document.body.classList.toggle("layout-edit-mode", layoutEditMode);
   document.getElementById("layout-mode-banner").classList.toggle("hidden", !layoutEditMode);
   document.getElementById("btn-layout-mode").classList.toggle("active", layoutEditMode);
-  if (layoutEditMode) {
-    showToast("Режим макета: тяните левый или правый край панелей");
-  }
+  if (layoutEditMode) showToast("Режим макета: тяните левый или правый край панелей");
 }
 
 function resetWorkspaceLayout() {
@@ -586,12 +563,7 @@ document.querySelectorAll(".panel-resize-handle").forEach(handle => {
     if (panel === "pdf-right") startWidth = currentLayout.pdfWidth;
     else if (panel.startsWith("presets")) startWidth = currentLayout.presetsWidth;
 
-    activePanelDrag = {
-      panel,
-      handle,
-      startX: e.clientX,
-      startWidth
-    };
+    activePanelDrag = { panel, handle, startX: e.clientX, startWidth };
     handle.classList.add("dragging");
     document.body.classList.add("is-resizing-panel");
   });
@@ -600,17 +572,10 @@ document.querySelectorAll(".panel-resize-handle").forEach(handle => {
 document.addEventListener("mousemove", (e) => {
   if (activePanelDrag) {
     const dx = e.clientX - activePanelDrag.startX;
-    if (activePanelDrag.panel === "pdf-right") {
-      applyWorkspaceLayout({ ...currentLayout, pdfWidth: activePanelDrag.startWidth + dx });
-    } else if (activePanelDrag.panel === "ai-right") {
-      applyWorkspaceLayout({ ...currentLayout, aiWidth: activePanelDrag.startWidth + dx });
-    } else if (activePanelDrag.panel === "ai-left") {
-      applyWorkspaceLayout({ ...currentLayout, aiWidth: activePanelDrag.startWidth - dx });
-    } else if (activePanelDrag.panel === "presets-left") {
-      applyWorkspaceLayout({ ...currentLayout, presetsWidth: activePanelDrag.startWidth - dx });
-    } else if (activePanelDrag.panel === "presets-right") {
-      applyWorkspaceLayout({ ...currentLayout, presetsWidth: activePanelDrag.startWidth + dx });
-    }
+    if (activePanelDrag.panel === "ai-right") applyWorkspaceLayout({ ...currentLayout, aiWidth: activePanelDrag.startWidth + dx });
+    else if (activePanelDrag.panel === "ai-left") applyWorkspaceLayout({ ...currentLayout, aiWidth: activePanelDrag.startWidth - dx });
+    else if (activePanelDrag.panel === "presets-left") applyWorkspaceLayout({ ...currentLayout, presetsWidth: activePanelDrag.startWidth - dx });
+    else if (activePanelDrag.panel === "presets-right") applyWorkspaceLayout({ ...currentLayout, presetsWidth: activePanelDrag.startWidth + dx });
     return;
   }
 
@@ -631,7 +596,6 @@ document.addEventListener("mouseup", () => {
     localStorage.setItem(STORAGE_LAYOUT_KEY, JSON.stringify(currentLayout));
     activePanelDrag = null;
   }
-
   if (activeMediaDrag) {
     activeMediaDrag.wrap.classList.remove("resizing");
     activeMediaDrag = null;
@@ -669,10 +633,8 @@ function buildResizableImage(src, alt = "Изображение", initialWidth =
 function normalizePageMedia(sheet) {
   const looseImgs = Array.from(sheet.querySelectorAll("img")).filter(img => !img.closest(".resizable-media"));
   for (const img of looseImgs) {
-    const wrap = buildResizableImage(img.src, img.alt || "Изображение", 460);
-    img.replaceWith(wrap);
+    img.replaceWith(buildResizableImage(img.src, img.alt || "Изображение", 460));
   }
-
   sheet.querySelectorAll(".resizable-media").forEach(wrap => {
     wrap.contentEditable = "false";
     if (!wrap.querySelector(".media-delete-btn")) {
@@ -714,7 +676,6 @@ pagesStackEl.addEventListener("mousedown", (e) => {
     };
     return;
   }
-
   const mathEl = e.target.closest(".doc-math");
   if (mathEl && !mathEl.classList.contains("editing") && !mathEl.classList.contains("latex-mode")) {
     e.preventDefault();
@@ -734,7 +695,6 @@ pagesStackEl.addEventListener("click", (e) => {
     saveDocumentDraft(true);
     return;
   }
-
   const tblBtn = e.target.closest("[data-tbl-act]");
   if (tblBtn) {
     e.preventDefault();
@@ -754,7 +714,6 @@ function confirmInsertTable() {
   const cols = Math.max(1, Math.min(10, parseInt(document.getElementById("table-cols-input").value, 10) || 3));
   const withHeader = document.getElementById("table-header-check").checked;
   closeModal("table-modal");
-
   if (activeTabId !== "document") switchTab("document");
 
   const wrap = document.createElement("div");
@@ -766,7 +725,6 @@ function confirmInsertTable() {
     const ths = Array.from({ length: cols }, (_, c) => `<th contenteditable="true">Колонка ${c + 1}</th>`).join("");
     theadHtml = `<thead><tr>${ths}</tr></thead>`;
   }
-
   const bodyRows = Array.from({ length: rows }, () => {
     const tds = Array.from({ length: cols }, () => `<td contenteditable="true"></td>`).join("");
     return `<tr>${tds}</tr>`;
@@ -784,8 +742,7 @@ function confirmInsertTable() {
   `;
 
   insertNodeAtCursor(wrap);
-  const firstCell = wrap.querySelector("tbody td, thead th");
-  if (firstCell) firstCell.focus();
+  wrap.querySelector("tbody td, thead th")?.focus();
   updateStats();
   saveDocumentDraft(true);
   showToast("Таблица вставлена (переход по ячейкам: Tab / Shift+Tab)");
@@ -798,9 +755,8 @@ function handleTableAction(wrap, act) {
   const tbody = table.querySelector("tbody");
   const theadRow = table.querySelector("thead tr");
 
-  if (act === "del-tbl") {
-    wrap.remove();
-  } else if (act === "add-row" && tbody) {
+  if (act === "del-tbl") wrap.remove();
+  else if (act === "add-row" && tbody) {
     const colCount = tbody.rows[0]?.cells.length || theadRow?.cells.length || 3;
     const tr = document.createElement("tr");
     for (let i = 0; i < colCount; i++) {
@@ -828,12 +784,9 @@ function handleTableAction(wrap, act) {
     const colCount = tbody.rows[0]?.cells.length || 0;
     if (colCount > 1) {
       if (theadRow && theadRow.cells.length > 1) theadRow.deleteCell(theadRow.cells.length - 1);
-      Array.from(tbody.rows).forEach(row => {
-        if (row.cells.length > 1) row.deleteCell(row.cells.length - 1);
-      });
+      Array.from(tbody.rows).forEach(row => { if (row.cells.length > 1) row.deleteCell(row.cells.length - 1); });
     }
   }
-
   updateStats();
   saveDocumentDraft(true);
 }
@@ -847,14 +800,9 @@ pagesStackEl.addEventListener("keydown", (e) => {
   const cells = Array.from(table.querySelectorAll("th, td"));
   const idx = cells.indexOf(cell);
   if (idx === -1) return;
-
-  if (e.shiftKey) {
-    if (idx > 0) cells[idx - 1].focus();
-  } else if (idx + 1 < cells.length) {
-    cells[idx + 1].focus();
-  } else {
-    handleTableAction(table.closest(".doc-table-wrap"), "add-row");
-  }
+  if (e.shiftKey) { if (idx > 0) cells[idx - 1].focus(); }
+  else if (idx + 1 < cells.length) cells[idx + 1].focus();
+  else handleTableAction(table.closest(".doc-table-wrap"), "add-row");
 });
 
 /* === Конструкции === */
@@ -877,10 +825,7 @@ function switchConstructTab(tab) {
 
 function insertConstructLatex(latex) {
   closeModal("constructs-modal");
-  if (activeTabId !== "document") {
-    insertSnippet(latex);
-    return;
-  }
+  if (activeTabId !== "document") return insertSnippet(latex);
   insertMathIntoDocument(latex);
 }
 
@@ -891,22 +836,18 @@ function insertCustomMatrix() {
   const rowStrs = [];
   for (let r = 1; r <= rows; r++) {
     const colStrs = [];
-    for (let c = 1; c <= cols; c++) {
-      colStrs.push(`a_{${r}${c}}`);
-    }
+    for (let c = 1; c <= cols; c++) colStrs.push(`a_{${r}${c}}`);
     rowStrs.push(colStrs.join(" & "));
   }
-  const latex = `\\begin{${env}} ${rowStrs.join(" \\\\ ")} \\end{${env}}`;
-  insertConstructLatex(latex);
+  insertConstructLatex(`\\begin{${env}} ${rowStrs.join(" \\\\ ")} \\end{${env}}`);
 }
 
 function insertGeneralMatrix() {
   const env = document.getElementById("matrix-env-select").value || "pmatrix";
-  const latex = `A = \\begin{${env}} a_{11} & a_{12} & \\cdots & a_{1n} \\\\ a_{21} & a_{22} & \\cdots & a_{2n} \\\\ \\vdots & \\vdots & \\ddots & \\vdots \\\\ a_{m1} & a_{m2} & \\cdots & a_{mn} \\end{${env}}`;
-  insertConstructLatex(latex);
+  insertConstructLatex(`A = \\begin{${env}} a_{11} & a_{12} & \\cdots & a_{1n} \\\\ a_{21} & a_{22} & \\cdots & a_{2n} \\\\ \\vdots & \\vdots & \\ddots & \\vdots \\\\ a_{m1} & a_{m2} & \\cdots & a_{mn} \\end{${env}}`);
 }
 
-/* === Модалка символов === */
+/* === Символы === */
 function openSymbolsModal() {
   saveSelection();
   renderModalSymbolPalette();
@@ -941,24 +882,15 @@ function selectModalSymbolCategory(idx) {
 }
 
 function insertSymbolIntoActiveTarget(label, code) {
-  if (activeTabId !== "document") {
-    insertSnippet(code);
-    return;
-  }
-  if (activeInlineBlock && pagesStackEl.contains(activeInlineBlock)) {
-    insertMathIntoDocument(code.trim());
-    return;
-  }
-  if (code.includes("\\begin{") || code.includes("\\left") || code.includes("\\vec")) {
-    insertMathIntoDocument(code.trim());
-    return;
-  }
+  if (activeTabId !== "document") return insertSnippet(code);
+  if (activeInlineBlock && pagesStackEl.contains(activeInlineBlock)) return insertMathIntoDocument(code.trim());
+  if (code.includes("\\begin{") || code.includes("\\left") || code.includes("\\vec")) return insertMathIntoDocument(code.trim());
   insertNodeAtCursor(document.createTextNode(label));
   updateStats();
   saveDocumentDraft(true);
 }
 
-/* === Вставка картинок === */
+/* === Картинки === */
 function triggerImageInsert() {
   saveSelection();
   document.getElementById("doc-image-input").click();
@@ -976,8 +908,7 @@ document.getElementById("doc-image-input").addEventListener("change", (e) => {
   const reader = new FileReader();
   reader.onload = () => {
     if (activeTabId !== "document") switchTab("document");
-    const wrap = buildResizableImage(reader.result, file.name, 460);
-    insertNodeAtCursor(wrap);
+    insertNodeAtCursor(buildResizableImage(reader.result, file.name, 460));
     updateStats();
     saveDocumentDraft(true);
     showToast("Фото вставлено (можно ужимать и растягивать пропорционально)");
@@ -1006,7 +937,7 @@ function insertNodeAtCursor(node) {
   }
 }
 
-/* === Графики (Canvas + быстрая вставка Desmos / GeoGebra) === */
+/* === Графики === */
 function openGraphModal() {
   saveSelection();
   document.getElementById("graph-modal").classList.remove("hidden");
@@ -1029,16 +960,11 @@ function drawGraphPreview() {
 
   ctx.fillStyle = "#0b1220";
   ctx.fillRect(0, 0, w, h);
-
   if (!expr || xmax <= xmin) return;
 
   let fn;
-  try {
-    fn = new Function("x", `with (Math) { return (${expr}); }`);
-  } catch {
-    showToast("Ошибка в выражении функции");
-    return;
-  }
+  try { fn = new Function("x", `with (Math) { return (${expr}); }`); }
+  catch { showToast("Ошибка в выражении функции"); return; }
 
   const samples = [];
   let ymin = Infinity;
@@ -1048,51 +974,32 @@ function drawGraphPreview() {
     let y;
     try { y = Number(fn(x)); } catch { y = NaN; }
     samples.push({ x, y });
-    if (Number.isFinite(y)) {
-      if (y < ymin) ymin = y;
-      if (y > ymax) ymax = y;
-    }
+    if (Number.isFinite(y)) { if (y < ymin) ymin = y; if (y > ymax) ymax = y; }
   }
-
   if (!Number.isFinite(ymin) || !Number.isFinite(ymax)) return;
   if (Math.abs(ymax - ymin) < 1e-9) { ymin -= 1; ymax += 1; }
   const pad = (ymax - ymin) * 0.1;
-  ymin -= pad;
-  ymax += pad;
+  ymin -= pad; ymax += pad;
 
   const toX = (x) => ((x - xmin) / (xmax - xmin)) * w;
   const toY = (y) => h - ((y - ymin) / (ymax - ymin)) * h;
 
-  ctx.strokeStyle = "#1e293b";
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
   for (let i = 1; i < 10; i++) {
-    const gx = (i / 10) * w;
-    const gy = (i / 10) * h;
+    const gx = (i / 10) * w; const gy = (i / 10) * h;
     ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
   }
+  ctx.strokeStyle = "#64748b"; ctx.lineWidth = 1.5;
+  if (xmin <= 0 && xmax >= 0) { const ox = toX(0); ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ox, h); ctx.stroke(); }
+  if (ymin <= 0 && ymax >= 0) { const oy = toY(0); ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(w, oy); ctx.stroke(); }
 
-  ctx.strokeStyle = "#64748b";
-  ctx.lineWidth = 1.5;
-  if (xmin <= 0 && xmax >= 0) {
-    const ox = toX(0);
-    ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ox, h); ctx.stroke();
-  }
-  if (ymin <= 0 && ymax >= 0) {
-    const oy = toY(0);
-    ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(w, oy); ctx.stroke();
-  }
-
-  ctx.strokeStyle = "#6366f1";
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
+  ctx.strokeStyle = "#6366f1"; ctx.lineWidth = 2.2; ctx.beginPath();
   let started = false;
   for (const pt of samples) {
     if (!Number.isFinite(pt.y)) { started = false; continue; }
-    const px = toX(pt.x);
-    const py = toY(pt.y);
-    if (!started) { ctx.moveTo(px, py); started = true; }
-    else ctx.lineTo(px, py);
+    const px = toX(pt.x); const py = toY(pt.y);
+    if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
   }
   ctx.stroke();
 }
@@ -1100,25 +1007,17 @@ function drawGraphPreview() {
 function insertCanvasGraph() {
   drawGraphPreview();
   const canvas = document.getElementById("graph-preview-canvas");
-  const wrap = buildResizableImage(
-    canvas.toDataURL("image/png"),
-    `График: ${document.getElementById("graph-expr-input").value}`,
-    480
-  );
   closeModal("graph-modal");
   if (activeTabId !== "document") switchTab("document");
-  insertNodeAtCursor(wrap);
+  insertNodeAtCursor(buildResizableImage(canvas.toDataURL("image/png"), `График: ${document.getElementById("graph-expr-input").value}`, 480));
   updateStats();
   saveDocumentDraft(true);
-  showToast("График вставлен (можно ужимать и растягивать пропорционально)");
+  showToast("График вставлен");
 }
 
 function insertEmbedGraph() {
   const raw = (document.getElementById("graph-embed-url").value || "").trim();
-  if (!raw) {
-    showToast("Вставь ссылку на Desmos или GeoGebra");
-    return;
-  }
+  if (!raw) return showToast("Вставь ссылку на Desmos или GeoGebra");
 
   let embedUrl = raw;
   try {
@@ -1130,10 +1029,7 @@ function insertEmbedGraph() {
       const id = u.pathname.split("/m/")[1]?.split("/")[0];
       if (id) embedUrl = `https://www.geogebra.org/material/iframe/id/${id}`;
     }
-  } catch {
-    showToast("Некорректный URL");
-    return;
-  }
+  } catch { return showToast("Некорректный URL"); }
 
   const wrap = document.createElement("div");
   wrap.className = "resizable-media embed-media";
@@ -1155,10 +1051,7 @@ function insertEmbedGraph() {
   handle.className = "media-resize-handle";
   handle.title = "Потяните, чтобы изменить размер";
 
-  wrap.appendChild(iframe);
-  wrap.appendChild(delBtn);
-  wrap.appendChild(handle);
-
+  wrap.appendChild(iframe); wrap.appendChild(delBtn); wrap.appendChild(handle);
   closeModal("graph-modal");
   if (activeTabId !== "document") switchTab("document");
   insertNodeAtCursor(wrap);
@@ -1167,7 +1060,7 @@ function insertEmbedGraph() {
   showToast("Интерактивный график добавлен");
 }
 
-/* === Конструктор пресетов и индексы/степени === */
+/* === Конструктор пресетов === */
 function updateScriptModeUI() {
   const subBtn = document.getElementById("btn-mode-sub");
   const supBtn = document.getElementById("btn-mode-sup");
@@ -1177,19 +1070,14 @@ function updateScriptModeUI() {
   subBtn.classList.toggle("active", scriptMode === "sub");
   supBtn.classList.toggle("active", scriptMode === "sup");
 
-  if (scriptMode === "sub") {
-    statusEl.textContent = "Режим: НИЖНИЙ ИНДЕКС · Esc или повторный клик — выйти";
-  } else if (scriptMode === "sup") {
-    statusEl.textContent = "Режим: ВЕРХНЯЯ СТЕПЕНЬ · Esc или повторный клик — выйти";
-  } else {
-    statusEl.textContent = "Обычный ввод · Esc — выйти из режима";
-  }
+  if (scriptMode === "sub") statusEl.textContent = "Режим: НИЖНИЙ ИНДЕКС · Esc или повторный клик — выйти";
+  else if (scriptMode === "sup") statusEl.textContent = "Режим: ВЕРХНЯЯ СТЕПЕНЬ · Esc или повторный клик — выйти";
+  else statusEl.textContent = "Обычный ввод · Esc — выйти из режима";
 }
 
 function toggleScriptMode(mode) {
-  if (scriptMode === mode) {
-    scriptMode = null;
-  } else {
+  if (scriptMode === mode) scriptMode = null;
+  else {
     scriptMode = mode;
     const input = formulaLatexInputEl;
     const prefix = mode === "sub" ? "_{}" : "^{}";
@@ -1209,39 +1097,22 @@ formulaLatexInputEl.addEventListener("keydown", (e) => {
     scriptMode = null;
     updateScriptModeUI();
     const pos = formulaLatexInputEl.selectionStart;
-    if (formulaLatexInputEl.value[pos] === "}") {
-      formulaLatexInputEl.setSelectionRange(pos + 1, pos + 1);
-    }
+    if (formulaLatexInputEl.value[pos] === "}") formulaLatexInputEl.setSelectionRange(pos + 1, pos + 1);
     return;
   }
-  if (e.altKey && e.key === "-") {
-    e.preventDefault();
-    toggleScriptMode("sub");
-  } else if (e.altKey && e.key === "=") {
-    e.preventDefault();
-    toggleScriptMode("sup");
-  }
+  if (e.altKey && e.key === "-") { e.preventDefault(); toggleScriptMode("sub"); }
+  else if (e.altKey && e.key === "=") { e.preventDefault(); toggleScriptMode("sup"); }
 });
 
 function renderLatexToHtml(latex, editable = false) {
   const trimmed = (latex || "").trim();
-  if (!trimmed) {
-    return editable
-      ? ""
-      : '<span style="color: var(--text-muted); font-size: 13px;">Пустая формула</span>';
-  }
-  if (typeof SCSLatex === "undefined") {
-    return `<code>${escapeHtml(trimmed)}</code>`;
-  }
+  if (!trimmed) return editable ? "" : '<span style="color: var(--text-muted); font-size: 13px;">Пустая формула</span>';
+  if (typeof SCSLatex === "undefined") return `<code>${escapeHtml(trimmed)}</code>`;
   return SCSLatex.renderToString(trimmed, false, editable);
 }
 
 function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+  return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 function renderSymbolPalette() {
@@ -1273,18 +1144,13 @@ function tokenizeLatex(latex) {
   const regex = /(\\(?:begin|end|text|textrm|mathrm|mathbf|mathbb|mathcal|mathfrak|operatorname)\{[^{}]*\})|(\\[a-zA-Z]+(?:_(?:\{[^{}]*\}|[a-zA-Z0-9]+))?)|([a-zA-Z](?:_(?:\{[^{}]*\}|[a-zA-Z0-9]+))?)|(\\\\|\\[^a-zA-Z])|([^\\a-zA-Z]+)/g;
   let match;
   while ((match = regex.exec(latex)) !== null) {
-    if (match[1]) {
-      tokens.push({ type: "raw", value: match[1] });
-    } else if (match[2]) {
+    if (match[1]) tokens.push({ type: "raw", value: match[1] });
+    else if (match[2]) {
       const baseCmd = match[2].split("_")[0];
       tokens.push({ type: GREEK_VARS.has(baseCmd) ? "var" : "raw", value: match[2] });
-    } else if (match[3]) {
-      tokens.push({ type: "var", value: match[3] });
-    } else if (match[4]) {
-      tokens.push({ type: "raw", value: match[4] });
-    } else {
-      tokens.push({ type: "raw", value: match[5] });
-    }
+    } else if (match[3]) tokens.push({ type: "var", value: match[3] });
+    else if (match[4]) tokens.push({ type: "raw", value: match[4] });
+    else tokens.push({ type: "raw", value: match[5] });
   }
   return tokens;
 }
@@ -1293,10 +1159,7 @@ function extractVariables(latex) {
   const seen = new Set();
   const vars = [];
   for (const tok of tokenizeLatex(latex)) {
-    if (tok.type === "var" && !seen.has(tok.value)) {
-      seen.add(tok.value);
-      vars.push(tok.value);
-    }
+    if (tok.type === "var" && !seen.has(tok.value)) { seen.add(tok.value); vars.push(tok.value); }
   }
   return vars;
 }
@@ -1311,9 +1174,7 @@ function applySubstitutions(latex, map) {
       out += rep;
       const next = tokens[i + 1];
       if (/\\[a-zA-Z]+$/.test(rep) && next && /^[a-zA-Z]/.test(next.value)) out += " ";
-    } else {
-      out += tok.value;
-    }
+    } else out += tok.value;
   }
   return out;
 }
@@ -1324,14 +1185,7 @@ function extractFormulasFromText(raw) {
   const inlineFound = [];
   const seenDisplay = new Set();
   const seenInline = new Set();
-
-  const add = (list, set, expr) => {
-    const clean = expr.trim();
-    if (clean && !set.has(clean)) {
-      set.add(clean);
-      list.push(clean);
-    }
-  };
+  const add = (list, set, expr) => { const clean = expr.trim(); if (clean && !set.has(clean)) { set.add(clean); list.push(clean); } };
 
   text.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => { add(displayFound, seenDisplay, expr); return ""; });
   text.replace(/\\\[([\s\S]+?)\\\]/g, (_, expr) => { add(displayFound, seenDisplay, expr); return ""; });
@@ -1339,50 +1193,32 @@ function extractFormulasFromText(raw) {
 
   text.replace(/\$([^$\n]+?)\$/g, (_, expr) => { add(inlineFound, seenInline, expr); return ""; });
   text.replace(/\\\(([^)\n]+?)\\\)/g, (_, expr) => { add(inlineFound, seenInline, expr); return ""; });
-
   const substantive = inlineFound.filter(f => f.length > 2 && /[=+\-*/^_\\]/.test(f));
   return substantive.length ? substantive : inlineFound;
 }
 
 function addFormulaToPreset(latex) {
   let targetPreset = getActivePreset() || presets[0];
-
   if (!targetPreset) {
     const firstFormulaId = makeId();
-    targetPreset = {
-      id: makeId(),
-      name: "Пресет 1",
-      folderId: "",
-      formulas: [{ id: firstFormulaId, latex }]
-    };
+    targetPreset = { id: makeId(), name: "Пресет 1", folderId: "", formulas: [{ id: firstFormulaId, latex }] };
     presets.push(targetPreset);
     openTabIds.push(targetPreset.id);
     activeFormulaId = firstFormulaId;
   } else {
     const emptySlot = targetPreset.formulas.find(f => !f.latex.trim());
-    if (emptySlot) {
-      emptySlot.latex = latex;
-      activeFormulaId = emptySlot.id;
-    } else {
-      const newFormula = { id: makeId(), latex };
-      targetPreset.formulas.push(newFormula);
-      activeFormulaId = newFormula.id;
-    }
+    if (emptySlot) { emptySlot.latex = latex; activeFormulaId = emptySlot.id; }
+    else { const nf = { id: makeId(), latex }; targetPreset.formulas.push(nf); activeFormulaId = nf.id; }
   }
-
-  persistPresets();
-  renderTabs();
-  renderPresetsSidebar();
+  persistPresets(); renderTabs(); renderPresetsSidebar();
   if (activeTabId === targetPreset.id) renderActivePresetSheet();
   showToast(`Формула добавлена в «${targetPreset.name || "Пресет"}»`);
 }
 
 function appendAiFormulaActions(msgEl, formulas) {
   if (!formulas.length) return;
-
   const box = document.createElement("div");
   box.className = "ai-formula-actions";
-
   const prompt = document.createElement("div");
   prompt.className = "ai-formula-prompt";
   prompt.textContent = formulas.length > 1
@@ -1392,7 +1228,6 @@ function appendAiFormulaActions(msgEl, formulas) {
 
   const btns = document.createElement("div");
   btns.className = "ai-formula-btns";
-
   const insertBtn = document.createElement("button");
   insertBtn.type = "button";
   insertBtn.className = "ai-action-btn primary";
@@ -1406,20 +1241,15 @@ function appendAiFormulaActions(msgEl, formulas) {
   presetBtn.type = "button";
   presetBtn.className = "ai-action-btn";
   presetBtn.textContent = "Добавить в пресет";
-  presetBtn.addEventListener("click", () => {
-    formulas.forEach(f => addFormulaToPreset(f));
-  });
+  presetBtn.addEventListener("click", () => formulas.forEach(f => addFormulaToPreset(f)));
 
-  btns.appendChild(insertBtn);
-  btns.appendChild(presetBtn);
+  btns.appendChild(insertBtn); btns.appendChild(presetBtn);
   box.appendChild(btns);
   msgEl.appendChild(box);
 }
 
 function safeRenderRichText(raw) {
-  if (typeof SCSLatex !== "undefined" && typeof SCSLatex.renderRichText === "function") {
-    return SCSLatex.renderRichText(raw);
-  }
+  if (typeof SCSLatex !== "undefined" && typeof SCSLatex.renderRichText === "function") return SCSLatex.renderRichText(raw);
   return escapeHtml(raw || "").replace(/\n/g, "<br>");
 }
 
@@ -1431,14 +1261,12 @@ async function sendAiMessage(event) {
   if (!text) return;
 
   const list = document.getElementById("ai-messages");
-
   const userMsg = document.createElement("div");
   userMsg.className = "ai-msg user";
   userMsg.textContent = text;
   list.appendChild(userMsg);
 
-  input.value = "";
-  input.disabled = true;
+  input.value = ""; input.disabled = true;
   if (sendBtn) sendBtn.disabled = true;
 
   const reply = document.createElement("div");
@@ -1448,29 +1276,19 @@ async function sendAiMessage(event) {
   list.scrollTop = list.scrollHeight;
 
   const allText = getAllPagesText().trim();
-  const docContext = [
-    docTitleEl.value ? `Заголовок: ${docTitleEl.value}` : "",
-    allText ? `Текст:\n${allText}` : ""
-  ].filter(Boolean).join("\n\n");
+  const docContext = [docTitleEl.value ? `Заголовок: ${docTitleEl.value}` : "", allText ? `Текст:\n${allText}` : ""].filter(Boolean).join("\n\n");
 
   try {
     const res = await fetch(`${API_URL}/ai/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        message: text,
-        context: docContext || null,
-        history: aiHistory
-      })
+      body: JSON.stringify({ message: text, context: docContext || null, history: aiHistory })
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || `Ошибка сервера (${res.status})`);
     const replyText = data.reply || "Пустой ответ от модели.";
     reply.innerHTML = safeRenderRichText(replyText);
-
-    const formulas = extractFormulasFromText(replyText);
-    appendAiFormulaActions(reply, formulas);
-
+    appendAiFormulaActions(reply, extractFormulasFromText(replyText));
     aiHistory.push({ role: "user", text });
     aiHistory.push({ role: "model", text: replyText });
     saveDocumentDraft(true);
@@ -1486,28 +1304,17 @@ async function sendAiMessage(event) {
 
 function renderAiHistory() {
   const list = document.getElementById("ai-messages");
-  list.innerHTML = `
-    <div class="ai-msg assistant">
-      Готов помочь с научным текстом, логикой и формулами LaTeX. Формулы в ответах сразу отображаются в привычном виде.
-    </div>
-  `;
+  list.innerHTML = `<div class="ai-msg assistant">Готов помочь с научным текстом, логикой и формулами LaTeX. Формулы в ответах сразу отображаются в привычном виде.</div>`;
   for (const item of aiHistory) {
     const el = document.createElement("div");
-    if (item.role === "user") {
-      el.className = "ai-msg user";
-      el.textContent = item.text;
-    } else {
-      el.className = "ai-msg assistant";
-      el.innerHTML = safeRenderRichText(item.text);
-      const formulas = extractFormulasFromText(item.text);
-      appendAiFormulaActions(el, formulas);
-    }
+    if (item.role === "user") { el.className = "ai-msg user"; el.textContent = item.text; }
+    else { el.className = "ai-msg assistant"; el.innerHTML = safeRenderRichText(item.text); appendAiFormulaActions(el, extractFormulasFromText(item.text)); }
     list.appendChild(el);
   }
   list.scrollTop = list.scrollHeight;
 }
 
-/* === Папки для вкладок (листов) и пресетов === */
+/* === Папки === */
 function createTabFolder() {
   const name = prompt("Название папки для группировки листов:");
   if (!name || !name.trim()) return;
@@ -1546,9 +1353,7 @@ function renderPresetFolderOptions() {
   if (!presetFolderSelectEl) return;
   const activePreset = getActivePreset();
   const currentVal = activePreset?.folderId || "";
-  presetFolderSelectEl.innerHTML =
-    `<option value="">Без папки</option>` +
-    presetFolders.map(f => `<option value="${f.id}">${escapeHtml(f.name)}</option>`).join("");
+  presetFolderSelectEl.innerHTML = `<option value="">Без папки</option>` + presetFolders.map(f => `<option value="${f.id}">${escapeHtml(f.name)}</option>`).join("");
   presetFolderSelectEl.value = currentVal;
 }
 
@@ -1573,9 +1378,7 @@ window.onTabFolderDrop = function (e, folderId) {
     if (data.type === "tab" && data.id) {
       const folder = tabFolders.find(f => f.id === folderId);
       if (!folder) return;
-      tabFolders.forEach(f => {
-        f.tabIds = (f.tabIds || []).filter(id => id !== data.id);
-      });
+      tabFolders.forEach(f => { f.tabIds = (f.tabIds || []).filter(id => id !== data.id); });
       if (!Array.isArray(folder.tabIds)) folder.tabIds = [];
       folder.tabIds.push(data.id);
       localStorage.setItem(STORAGE_TAB_FOLDERS_KEY, JSON.stringify(tabFolders));
@@ -1621,9 +1424,7 @@ function renderTabs() {
   const docTabHtml = `<button class="sheet-tab ${activeTabId === "document" ? "active" : ""}" onclick="switchTab('document')"><span>Документ</span></button>`;
 
   const foldersHtml = tabFolders.map(f => {
-    const innerTabs = (f.tabIds || [])
-      .map(id => presets.find(p => p.id === id))
-      .filter(Boolean);
+    const innerTabs = (f.tabIds || []).map(id => presets.find(p => p.id === id)).filter(Boolean);
     const expanded = f.open ? innerTabs.map(makeTabHtml).join("") : "";
     return `
       <div class="tabs-folder-chip" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="onTabFolderDrop(event, '${f.id}')">
@@ -1659,9 +1460,7 @@ function switchTab(tabId) {
     documentViewEl.classList.add("hidden");
     presetViewEl.classList.remove("hidden");
     if (!preset.formulas.length) preset.formulas.push({ id: makeId(), latex: "" });
-    if (!preset.formulas.some(f => f.id === activeFormulaId)) {
-      activeFormulaId = preset.formulas[preset.formulas.length - 1].id;
-    }
+    if (!preset.formulas.some(f => f.id === activeFormulaId)) activeFormulaId = preset.formulas[preset.formulas.length - 1].id;
     renderActivePresetSheet();
   }
   renderTabs();
@@ -1670,24 +1469,13 @@ function switchTab(tabId) {
 function closePresetTab(event, presetId) {
   event.stopPropagation();
   openTabIds = openTabIds.filter(id => id !== presetId);
-  if (activeTabId === presetId) {
-    activeTabId = openTabIds.length ? openTabIds[openTabIds.length - 1] : "document";
-  }
+  if (activeTabId === presetId) activeTabId = openTabIds.length ? openTabIds[openTabIds.length - 1] : "document";
   switchTab(activeTabId);
 }
 
-function makeId() {
-  return "id_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
-}
-
-function openAddPresetModal() {
-  document.getElementById("add-preset-modal").classList.remove("hidden");
-}
-
-function loadExistingPresetStub() {
-  closeModal("add-preset-modal");
-  showToast("Загрузка существующих пресетов пока в разработке");
-}
+function makeId() { return "id_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7); }
+function openAddPresetModal() { document.getElementById("add-preset-modal").classList.remove("hidden"); }
+function loadExistingPresetStub() { closeModal("add-preset-modal"); showToast("Загрузка существующих пресетов пока в разработке"); }
 
 function createNewPreset() {
   closeModal("add-preset-modal");
@@ -1697,16 +1485,12 @@ function createNewPreset() {
   presets.push(newPreset);
   openTabIds.push(newPreset.id);
   activeFormulaId = firstFormulaId;
-  persistPresets();
-  switchTab(newPreset.id);
-  renderPresetsSidebar();
+  persistPresets(); switchTab(newPreset.id); renderPresetsSidebar();
   formulaLatexInputEl.focus();
   showToast(`Создан лист «${newPreset.name}»`);
 }
 
-function getActivePreset() {
-  return presets.find(p => p.id === activeTabId) || null;
-}
+function getActivePreset() { return presets.find(p => p.id === activeTabId) || null; }
 
 function renderActivePresetSheet() {
   const preset = getActivePreset();
@@ -1744,25 +1528,16 @@ function renderActivePresetSheetListOnly(preset) {
     .join("");
 }
 
-function selectPresetFormula(formulaId) {
-  activeFormulaId = formulaId;
-  scriptMode = null;
-  updateScriptModeUI();
-  renderActivePresetSheet();
-  formulaLatexInputEl.focus();
-}
+function selectPresetFormula(formulaId) { activeFormulaId = formulaId; scriptMode = null; updateScriptModeUI(); renderActivePresetSheet(); formulaLatexInputEl.focus(); }
 
 function startNewFormula() {
   const preset = getActivePreset();
   if (!preset) return;
-  scriptMode = null;
-  updateScriptModeUI();
+  scriptMode = null; updateScriptModeUI();
   const newFormula = { id: makeId(), latex: "" };
   preset.formulas.push(newFormula);
   activeFormulaId = newFormula.id;
-  persistPresets();
-  renderActivePresetSheet();
-  renderPresetsSidebar();
+  persistPresets(); renderActivePresetSheet(); renderPresetsSidebar();
   formulaLatexInputEl.focus();
 }
 
@@ -1773,9 +1548,7 @@ function deletePresetFormula(event, formulaId) {
   preset.formulas = preset.formulas.filter(f => f.id !== formulaId);
   if (!preset.formulas.length) preset.formulas.push({ id: makeId(), latex: "" });
   if (activeFormulaId === formulaId) activeFormulaId = preset.formulas[preset.formulas.length - 1].id;
-  persistPresets();
-  renderActivePresetSheet();
-  renderPresetsSidebar();
+  persistPresets(); renderActivePresetSheet(); renderPresetsSidebar();
 }
 
 function deletePresetById(presetId) {
@@ -1783,26 +1556,17 @@ function deletePresetById(presetId) {
   if (!target) return;
   presets = presets.filter(p => p.id !== presetId);
   openTabIds = openTabIds.filter(id => id !== presetId);
-  persistPresets();
-  renderPresetsSidebar();
-  if (activeTabId === presetId) {
-    switchTab(openTabIds.length ? openTabIds[openTabIds.length - 1] : "document");
-  } else {
-    renderTabs();
-  }
+  persistPresets(); renderPresetsSidebar();
+  if (activeTabId === presetId) switchTab(openTabIds.length ? openTabIds[openTabIds.length - 1] : "document");
+  else renderTabs();
   showToast(`Пресет «${target.name}» удалён`);
 }
 
-function deleteActivePreset() {
-  const preset = getActivePreset();
-  if (preset) deletePresetById(preset.id);
-}
+function deleteActivePreset() { const preset = getActivePreset(); if (preset) deletePresetById(preset.id); }
 
 function insertSnippet(snippet) {
   const input = formulaLatexInputEl;
-  const start = input.selectionStart;
-  const end = input.selectionEnd;
-  input.setRangeText(snippet, start, end, "end");
+  input.setRangeText(snippet, input.selectionStart, input.selectionEnd, "end");
   input.dispatchEvent(new Event("input"));
   input.focus();
 }
@@ -1812,22 +1576,14 @@ function mergeDuplicatePresetsByName() {
   const result = [];
   for (const p of presets) {
     const key = (p.name || "").trim().toLowerCase();
-    if (!key) {
-      result.push(p);
-      continue;
-    }
-    if (!byName.has(key)) {
-      byName.set(key, p);
-      result.push(p);
-    } else {
+    if (!key) { result.push(p); continue; }
+    if (!byName.has(key)) { byName.set(key, p); result.push(p); }
+    else {
       const target = byName.get(key);
       const existingFormulas = new Set(target.formulas.map(f => (f.latex || "").trim()));
       for (const f of p.formulas || []) {
         const clean = (f.latex || "").trim();
-        if (clean && !existingFormulas.has(clean)) {
-          target.formulas.push(f);
-          existingFormulas.add(clean);
-        }
+        if (clean && !existingFormulas.has(clean)) { target.formulas.push(f); existingFormulas.add(clean); }
       }
       if (!target.color && p.color) target.color = p.color;
       if (activeTabId === p.id) activeTabId = target.id;
@@ -1837,14 +1593,7 @@ function mergeDuplicatePresetsByName() {
   presets = result;
 }
 
-function changeActivePresetColor(color) {
-  const preset = getActivePreset();
-  if (!preset) return;
-  preset.color = color;
-  persistPresets();
-  renderTabs();
-  renderPresetsSidebar();
-}
+function changeActivePresetColor(color) { const preset = getActivePreset(); if (!preset) return; preset.color = color; persistPresets(); renderTabs(); renderPresetsSidebar(); }
 
 function renamePresetById(presetId) {
   const preset = presets.find(p => p.id === presetId);
@@ -1853,9 +1602,7 @@ function renamePresetById(presetId) {
   if (nextName === null) return;
   preset.name = nextName.trim() || "Пресет";
   mergeDuplicatePresetsByName();
-  persistPresets();
-  renderTabs();
-  renderPresetsSidebar();
+  persistPresets(); renderTabs(); renderPresetsSidebar();
   if (getActivePreset()) renderActivePresetSheet();
   showToast("Название пресета обновлено");
 }
@@ -1866,27 +1613,21 @@ function recolorPresetById(presetId) {
   const nextColor = prompt("Введите цвет (например: #6366f1, #22c55e, #ef4444):", preset.color || "#6366f1");
   if (!nextColor) return;
   preset.color = nextColor.trim();
-  persistPresets();
-  renderTabs();
-  renderPresetsSidebar();
+  persistPresets(); renderTabs(); renderPresetsSidebar();
 }
 
 presetNameInputEl.addEventListener("input", () => {
   const preset = getActivePreset();
   if (!preset) return;
   preset.name = presetNameInputEl.value;
-  persistPresets();
-  renderTabs();
-  renderPresetsSidebar();
+  persistPresets(); renderTabs(); renderPresetsSidebar();
 });
 
 presetNameInputEl.addEventListener("blur", () => {
   const before = presets.length;
   mergeDuplicatePresetsByName();
   if (presets.length < before) {
-    persistPresets();
-    renderTabs();
-    renderPresetsSidebar();
+    persistPresets(); renderTabs(); renderPresetsSidebar();
     if (getActivePreset()) renderActivePresetSheet();
     showToast("Пресеты с одинаковым названием объединены");
   }
@@ -1899,9 +1640,7 @@ formulaLatexInputEl.addEventListener("input", () => {
   if (!formula) return;
   formula.latex = formulaLatexInputEl.value;
   formulaLivePreviewEl.innerHTML = renderLatexToHtml(formula.latex, true);
-  persistPresets();
-  renderActivePresetSheetListOnly(preset);
-  renderPresetsSidebar();
+  persistPresets(); renderActivePresetSheetListOnly(preset); renderPresetsSidebar();
 });
 
 formulaLivePreviewEl.addEventListener("input", () => {
@@ -1913,22 +1652,15 @@ formulaLivePreviewEl.addEventListener("input", () => {
   const updatedLatex = SCSLatex.domToLatex(formulaLivePreviewEl).trim();
   formula.latex = updatedLatex;
   formulaLatexInputEl.value = updatedLatex;
-  persistPresets();
-  renderActivePresetSheetListOnly(preset);
-  renderPresetsSidebar();
+  persistPresets(); renderActivePresetSheetListOnly(preset); renderPresetsSidebar();
 });
 
 ["focusin", "mouseup", "keyup"].forEach(evt => {
   formulaLivePreviewEl.addEventListener(evt, () => {
     const cell = findFocusedCaseCell(formulaLivePreviewEl);
     const btn = document.getElementById("preset-add-case-row-btn");
-    if (cell) {
-      presetActiveCaseRow = cell.closest("tr");
-      if (btn) btn.classList.remove("hidden");
-    } else {
-      presetActiveCaseRow = null;
-      if (btn) btn.classList.add("hidden");
-    }
+    if (cell) { presetActiveCaseRow = cell.closest("tr"); if (btn) btn.classList.remove("hidden"); }
+    else { presetActiveCaseRow = null; if (btn) btn.classList.add("hidden"); }
   });
 });
 
@@ -1953,27 +1685,15 @@ function renderPresetsSidebar() {
         const preset = presets.find(p => p.id === data.id);
         if (!preset) return;
         preset.folderId = folderId || "";
-        persistPresets();
-        renderPresetFolderOptions();
-        renderPresetsSidebar();
+        persistPresets(); renderPresetFolderOptions(); renderPresetsSidebar();
         showToast(`Пресет «${preset.name}» перемещён в папку`);
       } else if (data.type === "formula" && (data.latex || "").trim()) {
         const folder = presetFolders.find(f => f.id === folderId);
         if (!folder) return;
         let targetPreset = presets.find(p => p.folderId === folderId);
-        if (!targetPreset) {
-          targetPreset = {
-            id: makeId(),
-            name: folder.name,
-            folderId,
-            formulas: []
-          };
-          presets.push(targetPreset);
-        }
+        if (!targetPreset) { targetPreset = { id: makeId(), name: folder.name, folderId, formulas: [] }; presets.push(targetPreset); }
         targetPreset.formulas.push({ id: makeId(), latex: data.latex.trim() });
-        persistPresets();
-        renderPresetFolderOptions();
-        renderPresetsSidebar();
+        persistPresets(); renderPresetFolderOptions(); renderPresetsSidebar();
         if (activeTabId === targetPreset.id) renderActivePresetSheet();
         showToast(`Формула добавлена в папку «${folder.name}»`);
       }
@@ -2025,9 +1745,7 @@ function renderPresetsSidebar() {
     for (const formula of preset.formulas || []) {
       const latex = (formula.latex || "").trim();
       if (!latex) continue;
-      if (!groupsMap.has(key)) {
-        groupsMap.set(key, { key, name, color: preset.color || "", items: [] });
-      }
+      if (!groupsMap.has(key)) groupsMap.set(key, { key, name, color: preset.color || "", items: [] });
       const idx = combined.length;
       combined.push({ presetName: name, latex });
       groupsMap.get(key).items.push({ idx, latex });
@@ -2035,7 +1753,7 @@ function renderPresetsSidebar() {
   }
 
   if (!combined.length) {
-    presetsFeedEl.innerHTML = `<div class="empty-state">Пока нет формул. Нажми «+ Добавить пресет», создай набор и введи формулы.</div>`;
+    presetsFeedEl.innerHTML = `<div class="empty-state">Пока нет формул. Нажми «+ Пресет», создай набор и введи формулы.</div>`;
     return;
   }
 
@@ -2084,9 +1802,8 @@ function openVarsModal(index) {
   const varsListEl = document.getElementById("vars-list");
   document.getElementById("vars-modal-preview").innerHTML = renderLatexToHtml(selectedFormulaForModal);
 
-  if (!vars.length) {
-    varsListEl.innerHTML = `<div class="empty-state">В этой формуле нет буквенных обозначений для замены.</div>`;
-  } else {
+  if (!vars.length) varsListEl.innerHTML = `<div class="empty-state">В этой формуле нет буквенных обозначений для замены.</div>`;
+  else {
     varsListEl.innerHTML = vars
       .map((v, i) => `
         <div class="var-row">
@@ -2101,27 +1818,15 @@ function openVarsModal(index) {
       const originalVar = vars[i];
       input.addEventListener("input", () => {
         currentVarSubstitutions[originalVar] = input.value;
-        const updatedLatex = applySubstitutions(selectedFormulaForModal, currentVarSubstitutions);
-        document.getElementById("vars-modal-preview").innerHTML = renderLatexToHtml(updatedLatex);
+        document.getElementById("vars-modal-preview").innerHTML = renderLatexToHtml(applySubstitutions(selectedFormulaForModal, currentVarSubstitutions));
       });
     });
   }
-
   document.getElementById("vars-modal").classList.remove("hidden");
 }
 
-function insertFormulaWithDefault() {
-  if (!selectedFormulaForModal) return;
-  closeModal("vars-modal");
-  insertMathIntoDocument(selectedFormulaForModal);
-}
-
-function insertFormulaWithSubstitutions() {
-  if (!selectedFormulaForModal) return;
-  const finalLatex = applySubstitutions(selectedFormulaForModal, currentVarSubstitutions);
-  closeModal("vars-modal");
-  insertMathIntoDocument(finalLatex);
-}
+function insertFormulaWithDefault() { if (!selectedFormulaForModal) return; closeModal("vars-modal"); insertMathIntoDocument(selectedFormulaForModal); }
+function insertFormulaWithSubstitutions() { if (!selectedFormulaForModal) return; const finalLatex = applySubstitutions(selectedFormulaForModal, currentVarSubstitutions); closeModal("vars-modal"); insertMathIntoDocument(finalLatex); }
 
 /* === Встроенное редактирование формул === */
 function findFocusedCaseCell(container) {
@@ -2150,45 +1855,28 @@ function saveSelection() {
   const sel = window.getSelection();
   if (sel && sel.rangeCount > 0) {
     const range = sel.getRangeAt(0);
-    const page = (range.commonAncestorContainer.nodeType === 1
-      ? range.commonAncestorContainer
-      : range.commonAncestorContainer.parentElement)?.closest?.(".word-sheet");
-    if (page && pagesStackEl.contains(page)) {
-      activePageEl = page;
-      savedRange = range.cloneRange();
-    }
+    const page = (range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement)?.closest?.(".word-sheet");
+    if (page && pagesStackEl.contains(page)) { activePageEl = page; savedRange = range.cloneRange(); }
   }
 }
 
 function updateFormulaModeBtn() {
   const btn = document.getElementById("formula-mode-btn");
   const constructsBtn = document.getElementById("formula-constructs-btn");
-  if (btn) {
-    btn.classList.toggle("active", formulaModeActive);
-    btn.textContent = formulaModeActive ? "Готово (выйти из формулы)" : "Режим формулы";
-  }
-  if (constructsBtn) {
-    constructsBtn.classList.toggle("hidden", !formulaModeActive);
-  }
+  if (btn) { btn.classList.toggle("active", formulaModeActive); btn.textContent = formulaModeActive ? "Готово (выйти из формулы)" : "Режим формулы"; }
+  if (constructsBtn) constructsBtn.classList.toggle("hidden", !formulaModeActive);
 }
 
 function toggleFormulaMode() {
   if (activeTabId !== "document") switchTab("document");
-
-  if (activeInlineBlock && pagesStackEl.contains(activeInlineBlock)) {
-    closeInlineEditor(activeInlineBlock);
-    return;
-  }
+  if (activeInlineBlock && pagesStackEl.contains(activeInlineBlock)) { closeInlineEditor(activeInlineBlock); return; }
 
   const sel = window.getSelection();
   if (sel && sel.rangeCount > 0) {
     const node = sel.anchorNode;
     const el = node && node.nodeType === 1 ? node : node?.parentElement;
     const nearbyMath = el?.closest?.(".doc-math");
-    if (nearbyMath && pagesStackEl.contains(nearbyMath)) {
-      openInlineEditor(nearbyMath);
-      return;
-    }
+    if (nearbyMath && pagesStackEl.contains(nearbyMath)) { openInlineEditor(nearbyMath); return; }
   }
 
   saveSelection();
@@ -2201,16 +1889,9 @@ function toggleFormulaMode() {
 
   const page = getActivePage();
   if (savedRange && page.contains(savedRange.commonAncestorContainer)) {
-    sel.removeAllRanges();
-    sel.addRange(savedRange);
-    savedRange.deleteContents();
-    savedRange.insertNode(space);
-    savedRange.insertNode(span);
-  } else {
-    page.appendChild(span);
-    page.appendChild(space);
-  }
-
+    sel.removeAllRanges(); sel.addRange(savedRange);
+    savedRange.deleteContents(); savedRange.insertNode(space); savedRange.insertNode(span);
+  } else { page.appendChild(span); page.appendChild(space); }
   openInlineEditor(span);
 }
 
@@ -2222,16 +1903,10 @@ function applyMathFontClass(mathEl) {
 }
 
 function openLatexModeEditor(mathEl, currentLatex) {
-  activeInlineBlock = mathEl;
-  activeCaseRow = null;
-  formulaModeActive = true;
-  updateFormulaModeBtn();
-
+  activeInlineBlock = mathEl; activeCaseRow = null; formulaModeActive = true; updateFormulaModeBtn();
   const isPlain = mathEl.dataset.font === "plain";
   mathEl.removeAttribute("title");
-  mathEl.classList.remove("editing");
-  mathEl.classList.add("latex-mode");
-  mathEl.classList.toggle("plain-font", isPlain);
+  mathEl.classList.remove("editing"); mathEl.classList.add("latex-mode"); mathEl.classList.toggle("plain-font", isPlain);
   mathEl.innerHTML = `
     <input type="text" class="inline-math-input" placeholder="Вводи LaTeX, например: \\frac{a}{b} + x^2" autocomplete="off" />
     <div class="inline-math-preview">${renderLatexToHtml(currentLatex)}</div>
@@ -2250,29 +1925,10 @@ function openLatexModeEditor(mathEl, currentLatex) {
   const fontBtn = mathEl.querySelector("[data-toggle-font]");
   input.value = currentLatex;
 
-  input.addEventListener("input", () => {
-    mathEl.dataset.latex = input.value;
-    preview.innerHTML = renderLatexToHtml(input.value);
-  });
-
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === "Escape") {
-      e.preventDefault();
-      closeInlineEditor(mathEl);
-    }
-  });
-
-  fontBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    mathEl.dataset.font = mathEl.dataset.font === "plain" ? "latex" : "plain";
-    applyMathFontClass(mathEl);
-  });
-
-  switchBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    mathEl.dataset.latex = input.value;
-    openInlineEditor(mathEl);
-  });
+  input.addEventListener("input", () => { mathEl.dataset.latex = input.value; preview.innerHTML = renderLatexToHtml(input.value); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); closeInlineEditor(mathEl); } });
+  fontBtn.addEventListener("click", (e) => { e.stopPropagation(); mathEl.dataset.font = mathEl.dataset.font === "plain" ? "latex" : "plain"; applyMathFontClass(mathEl); });
+  switchBtn.addEventListener("click", (e) => { e.stopPropagation(); mathEl.dataset.latex = input.value; openInlineEditor(mathEl); });
 
   input.focus();
   input.setSelectionRange(input.value.length, input.value.length);
@@ -2280,17 +1936,12 @@ function openLatexModeEditor(mathEl, currentLatex) {
 
 function openInlineEditor(mathEl) {
   if (activeInlineBlock && activeInlineBlock !== mathEl) closeInlineEditor(activeInlineBlock);
-  activeInlineBlock = mathEl;
-  activeCaseRow = null;
-  formulaModeActive = true;
-  updateFormulaModeBtn();
+  activeInlineBlock = mathEl; activeCaseRow = null; formulaModeActive = true; updateFormulaModeBtn();
 
   const currentLatex = mathEl.dataset.latex || "";
   const isPlain = mathEl.dataset.font === "plain";
   mathEl.removeAttribute("title");
-  mathEl.classList.remove("latex-mode");
-  mathEl.classList.add("editing");
-  mathEl.classList.toggle("plain-font", isPlain);
+  mathEl.classList.remove("latex-mode"); mathEl.classList.add("editing"); mathEl.classList.toggle("plain-font", isPlain);
   mathEl.innerHTML = `
     <div class="live-math-surface" contenteditable="true">${renderLatexToHtml(currentLatex, true)}</div>
     <div class="inline-math-bar">
@@ -2310,56 +1961,25 @@ function openInlineEditor(mathEl) {
 
   const updateCaseButtonVisibility = () => {
     const cell = findFocusedCaseCell(surface);
-    if (cell) {
-      activeCaseRow = cell.closest("tr");
-      addCaseRowBtn.classList.remove("hidden");
-    } else {
-      activeCaseRow = null;
-      addCaseRowBtn.classList.add("hidden");
-    }
+    if (cell) { activeCaseRow = cell.closest("tr"); addCaseRowBtn.classList.remove("hidden"); }
+    else { activeCaseRow = null; addCaseRowBtn.classList.add("hidden"); }
   };
 
-  ["focusin", "mouseup", "keyup"].forEach(evt => {
-    surface.addEventListener(evt, updateCaseButtonVisibility);
-  });
-
+  ["focusin", "mouseup", "keyup"].forEach(evt => surface.addEventListener(evt, updateCaseButtonVisibility));
   addCaseRowBtn.addEventListener("mousedown", (e) => e.preventDefault());
   addCaseRowBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    const targetRow = (activeCaseRow && surface.contains(activeCaseRow))
-      ? activeCaseRow
-      : surface.querySelector(".scs-m-cases-table tbody tr:last-child");
+    const targetRow = (activeCaseRow && surface.contains(activeCaseRow)) ? activeCaseRow : surface.querySelector(".scs-m-cases-table tbody tr:last-child");
     if (!targetRow) return;
     const newCell = appendSystemRowAfter(targetRow);
-    if (typeof SCSLatex !== "undefined") {
-      mathEl.dataset.latex = SCSLatex.domToLatex(surface).trim();
-    }
-    if (newCell) {
-      newCell.focus();
-      activeCaseRow = newCell.closest("tr");
-    }
+    if (typeof SCSLatex !== "undefined") mathEl.dataset.latex = SCSLatex.domToLatex(surface).trim();
+    if (newCell) { newCell.focus(); activeCaseRow = newCell.closest("tr"); }
     saveDocumentDraft(true);
   });
 
-  surface.addEventListener("input", () => {
-    if (typeof SCSLatex !== "undefined") {
-      mathEl.dataset.latex = SCSLatex.domToLatex(surface).trim();
-    }
-  });
-
-  surface.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === "Escape") {
-      e.preventDefault();
-      closeInlineEditor(mathEl);
-    }
-  });
-
-  fontBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    mathEl.dataset.font = mathEl.dataset.font === "plain" ? "latex" : "plain";
-    applyMathFontClass(mathEl);
-  });
-
+  surface.addEventListener("input", () => { if (typeof SCSLatex !== "undefined") mathEl.dataset.latex = SCSLatex.domToLatex(surface).trim(); });
+  surface.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); closeInlineEditor(mathEl); } });
+  fontBtn.addEventListener("click", (e) => { e.stopPropagation(); mathEl.dataset.font = mathEl.dataset.font === "plain" ? "latex" : "plain"; applyMathFontClass(mathEl); });
   switchBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     const latex = typeof SCSLatex !== "undefined" ? SCSLatex.domToLatex(surface).trim() : (mathEl.dataset.latex || "");
@@ -2368,45 +1988,30 @@ function openInlineEditor(mathEl) {
   });
 
   const firstCaseCell = surface.querySelector(".scs-m-case-cell");
-  if (firstCaseCell) {
-    firstCaseCell.focus();
-    updateCaseButtonVisibility();
-  } else {
-    surface.focus();
-  }
+  if (firstCaseCell) { firstCaseCell.focus(); updateCaseButtonVisibility(); } else surface.focus();
 }
 
 function closeInlineEditor(mathEl) {
   if (!mathEl) return;
   const latexInput = mathEl.querySelector(".inline-math-input");
   const surface = mathEl.querySelector(".live-math-surface");
-  const latex = (
-    latexInput ? latexInput.value :
-    (surface && typeof SCSLatex !== "undefined") ? SCSLatex.domToLatex(surface) :
-    mathEl.dataset.latex || ""
-  ).trim();
+  const latex = (latexInput ? latexInput.value : (surface && typeof SCSLatex !== "undefined") ? SCSLatex.domToLatex(surface) : mathEl.dataset.latex || "").trim();
 
-  if (!latex) {
-    mathEl.remove();
-  } else {
+  if (!latex) mathEl.remove();
+  else {
     mathEl.classList.remove("editing", "latex-mode");
     mathEl.dataset.latex = latex;
     mathEl.title = "Нажми, чтобы редактировать формулу вживую";
     mathEl.innerHTML = renderLatexToHtml(latex);
     applyMathFontClass(mathEl);
   }
-
   if (activeInlineBlock === mathEl) activeInlineBlock = null;
-  activeCaseRow = null;
-  formulaModeActive = false;
-  updateFormulaModeBtn();
-  updateStats();
-  saveDocumentDraft(true);
+  activeCaseRow = null; formulaModeActive = false; updateFormulaModeBtn();
+  updateStats(); saveDocumentDraft(true);
 }
 
 document.addEventListener("click", (event) => {
-  if (!activeInlineBlock) return;
-  if (activeInlineBlock.contains(event.target)) return;
+  if (!activeInlineBlock || activeInlineBlock.contains(event.target)) return;
   if (
     event.target.closest(".feed-formula-card") ||
     event.target.closest(".modal-card") ||
@@ -2420,7 +2025,6 @@ document.addEventListener("click", (event) => {
 
 function insertMathIntoDocument(latex) {
   if (activeTabId !== "document") switchTab("document");
-
   if (activeInlineBlock && pagesStackEl.contains(activeInlineBlock)) {
     const latexInput = activeInlineBlock.querySelector(".inline-math-input");
     if (latexInput) {
@@ -2430,20 +2034,17 @@ function insertMathIntoDocument(latex) {
       activeInlineBlock.dataset.latex = combined;
       const preview = activeInlineBlock.querySelector(".inline-math-preview");
       if (preview) preview.innerHTML = renderLatexToHtml(combined);
-      latexInput.focus();
-      saveDocumentDraft(true);
+      latexInput.focus(); saveDocumentDraft(true);
       showToast("Формула добавлена внутрь блока");
       return;
     }
-
     const surface = activeInlineBlock.querySelector(".live-math-surface");
     if (surface) {
       const current = typeof SCSLatex !== "undefined" ? SCSLatex.domToLatex(surface).trim() : (activeInlineBlock.dataset.latex || "");
       const combined = current ? `${current} ${latex}` : latex;
       activeInlineBlock.dataset.latex = combined;
       surface.innerHTML = renderLatexToHtml(combined, true);
-      surface.focus();
-      saveDocumentDraft(true);
+      surface.focus(); saveDocumentDraft(true);
       showToast("Формула добавлена внутрь блока");
       return;
     }
@@ -2461,27 +2062,16 @@ function insertMathIntoDocument(latex) {
   span.innerHTML = renderLatexToHtml(latex);
 
   const space = document.createTextNode(" ");
-
   const sel = window.getSelection();
   if (savedRange && page.contains(savedRange.commonAncestorContainer)) {
-    sel.removeAllRanges();
-    sel.addRange(savedRange);
-    savedRange.deleteContents();
-    savedRange.insertNode(space);
-    savedRange.insertNode(span);
+    sel.removeAllRanges(); sel.addRange(savedRange);
+    savedRange.deleteContents(); savedRange.insertNode(space); savedRange.insertNode(span);
     const newRange = document.createRange();
-    newRange.setStartAfter(space);
-    newRange.collapse(true);
-    sel.removeAllRanges();
-    sel.addRange(newRange);
-    savedRange = newRange.cloneRange();
-  } else {
-    page.appendChild(span);
-    page.appendChild(space);
-  }
+    newRange.setStartAfter(space); newRange.collapse(true);
+    sel.removeAllRanges(); sel.addRange(newRange); savedRange = newRange.cloneRange();
+  } else { page.appendChild(span); page.appendChild(space); }
 
-  updateStats();
-  saveDocumentDraft(true);
+  updateStats(); saveDocumentDraft(true);
 }
 
 function execFormat(command, value = null) {
@@ -2503,37 +2093,25 @@ function execFormat(command, value = null) {
           p.innerHTML = bq.innerHTML || "<br>";
           bq.replaceWith(p);
         }
-        updateFormatToolbarState();
-        updateStats();
-        return;
+        updateFormatToolbarState(); updateStats(); return;
       }
     }
-
     if (target === "h2") {
       const h2 = el?.closest?.("h2");
       if (h2 && page.contains(h2)) {
         document.execCommand("formatBlock", false, "P");
-        updateFormatToolbarState();
-        updateStats();
-        return;
+        updateFormatToolbarState(); updateStats(); return;
       }
     }
-
     document.execCommand("formatBlock", false, value);
   } else {
     document.execCommand(command, false, value);
   }
-  updateFormatToolbarState();
-  updateStats();
+  updateFormatToolbarState(); updateStats();
 }
 
-function closeModal(id) {
-  document.getElementById(id).classList.add("hidden");
-}
-
-function closeModalOnBackdrop(event, id) {
-  if (event.target.id === id) closeModal(id);
-}
+function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
+function closeModalOnBackdrop(event, id) { if (event.target.id === id) closeModal(id); }
 
 function updateStats() {
   const pages = getPages();
@@ -2542,9 +2120,7 @@ function updateStats() {
   document.getElementById("word-count").textContent = `Листов: ${pages.length} · Слов: ${words} · Символов: ${text.length}`;
 }
 
-function persistPresets() {
-  localStorage.setItem(STORAGE_PRESETS_KEY, JSON.stringify(presets));
-}
+function persistPresets() { localStorage.setItem(STORAGE_PRESETS_KEY, JSON.stringify(presets)); }
 
 function saveDocumentDraft(silent = false) {
   if (activeInlineBlock && !silent) closeInlineEditor(activeInlineBlock);
@@ -2562,22 +2138,13 @@ function saveDocumentDraft(silent = false) {
   if (!silent) showToast("Документ и пресеты сохранены");
 }
 
-function saveAll() {
-  persistPresets();
-  saveDocumentDraft(false);
-}
+function saveAll() { persistPresets(); saveDocumentDraft(false); }
 
 function clearDocument() {
-  activeInlineBlock = null;
-  activeCaseRow = null;
-  formulaModeActive = false;
-  updateFormulaModeBtn();
-  docTitleEl.value = "";
-  docTagEl.value = "";
-  pagesStackEl.innerHTML = "";
-  activePageEl = createPageElement("");
-  aiHistory = [];
-  renderAiHistory();
+  activeInlineBlock = null; activeCaseRow = null; formulaModeActive = false; updateFormulaModeBtn();
+  docTitleEl.value = ""; docTagEl.value = "";
+  pagesStackEl.innerHTML = ""; activePageEl = createPageElement("");
+  aiHistory = []; renderAiHistory();
   localStorage.removeItem(STORAGE_DOC_KEY);
   document.getElementById("save-state").textContent = "Лист очищен";
   updateStats();
@@ -2594,15 +2161,10 @@ function loadState() {
       const draft = JSON.parse(rawDoc);
       docTitleEl.value = draft.title || "";
       docTagEl.value = draft.tag || "";
-      if (Array.isArray(draft.pages) && draft.pages.length) {
-        loadedPages = draft.pages;
-      } else if (draft.html) {
-        loadedPages = [draft.html];
-      }
+      if (Array.isArray(draft.pages) && draft.pages.length) loadedPages = draft.pages;
+      else if (draft.html) loadedPages = [draft.html];
       aiHistory = Array.isArray(draft.aiHistory) ? draft.aiHistory : [];
-      if (draft.updatedAt) {
-        document.getElementById("save-state").textContent = `Загружен черновик от ${draft.updatedAt}`;
-      }
+      if (draft.updatedAt) document.getElementById("save-state").textContent = `Загружен черновик от ${draft.updatedAt}`;
     }
   } catch {}
 
@@ -2610,27 +2172,12 @@ function loadState() {
   loadedPages.forEach(html => createPageElement(html));
   activePageEl = getPages()[0] || null;
 
-  try {
-    presets = JSON.parse(localStorage.getItem(STORAGE_PRESETS_KEY) || "[]") || [];
-    mergeDuplicatePresetsByName();
-  } catch { presets = []; }
+  try { presets = JSON.parse(localStorage.getItem(STORAGE_PRESETS_KEY) || "[]") || []; mergeDuplicatePresetsByName(); } catch { presets = []; }
+  try { presetFolders = JSON.parse(localStorage.getItem(STORAGE_PRESET_FOLDERS_KEY) || "[]") || []; } catch { presetFolders = []; }
+  try { tabFolders = JSON.parse(localStorage.getItem(STORAGE_TAB_FOLDERS_KEY) || "[]") || []; } catch { tabFolders = []; }
 
-  try {
-    presetFolders = JSON.parse(localStorage.getItem(STORAGE_PRESET_FOLDERS_KEY) || "[]") || [];
-  } catch { presetFolders = []; }
-
-  try {
-    tabFolders = JSON.parse(localStorage.getItem(STORAGE_TAB_FOLDERS_KEY) || "[]") || [];
-  } catch { tabFolders = []; }
-
-  loadWorkspaceLayout();
-  loadDocFont();
-  renderAiHistory();
-  updateStats();
-  renderSymbolPalette();
-  renderTabs();
-  renderPresetFolderOptions();
-  renderPresetsSidebar();
+  loadWorkspaceLayout(); loadDocFont(); renderAiHistory(); updateStats();
+  renderSymbolPalette(); renderTabs(); renderPresetFolderOptions(); renderPresetsSidebar();
 }
 
 let toastTimer;
