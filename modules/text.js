@@ -1,4 +1,4 @@
-/* Модуль подблока «Текст» — шрифты, размер, цвет, заливка, выравнивание, интервал, табуляция, красная строка */
+/* Модуль подблока «Текст» — шрифты, размер, цвет, заливка, выравнивание, интервал, списки как в Word */
 window.SCSModules = window.SCSModules || {};
 
 window.SCS_FONTS = [
@@ -49,6 +49,12 @@ window.SCSModules.text = {
       .map(s => `<option value="${s}" ${s === (window.currentDocFontSize || 16) ? "selected" : ""}>${s} px</option>`)
       .join("");
 
+    const listStyleOptions = window.SCS_LIST_STYLES
+      ? Object.entries(window.SCS_LIST_STYLES)
+          .map(([key, cfg]) => `<option value="${key}">${cfg.label}</option>`)
+          .join("")
+      : "";
+
     return `
       <select id="font-select" class="font-select" title="Шрифт" onchange="changeDocFont(this.value)">
         ${fontOptions}
@@ -84,7 +90,7 @@ window.SCSModules.text = {
 
       <span class="ribbon-sep"></span>
 
-<input
+      <input
         type="number"
         id="line-height-input"
         class="font-select size-select"
@@ -93,7 +99,7 @@ window.SCSModules.text = {
         max="5"
         step="0.05"
         value="${window.currentLineHeight || 1.7}"
-        title="Межстрочный интервал (можно выбрать или ввести вручную, например 1.35)"
+        title="Межстрочный интервал (можно выбрать или ввести вручную)"
         oninput="applyLineHeight(this.value)"
       />
       <datalist id="line-height-presets">
@@ -111,8 +117,19 @@ window.SCSModules.text = {
 
       <span class="ribbon-sep"></span>
 
+      <!-- Списки как в Word -->
+      <button class="tool-btn" data-fmt="ul" onmousedown="event.preventDefault()" onclick="toggleDefaultBulletList()" title="Маркированный список">• Список</button>
+      <button class="tool-btn" data-fmt="ol" onmousedown="event.preventDefault()" onclick="toggleDefaultNumberList()" title="Нумерованный список (автонумерация)">1. Список</button>
+      <select class="font-select" title="Тип маркеров или автонумерации" onchange="if(this.value) applyWordList(this.value)">
+        <option value="">Вид списка…</option>
+        ${listStyleOptions}
+      </select>
+      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="indentListItem()" title="Сделать подпунктом (или клавиша Tab в списке)">→ Подпункт</button>
+      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="outdentListItem()" title="Поднять уровень (или Shift+Tab в списке)">← Уровень</button>
+
+      <span class="ribbon-sep"></span>
+
       <button class="tool-btn" data-fmt="h2" onmousedown="event.preventDefault()" onclick="execFormat('formatBlock', 'H2')">Подзаголовок</button>
-      <button class="tool-btn" data-fmt="ul" onmousedown="event.preventDefault()" onclick="execFormat('insertUnorderedList')">Список</button>
       <button class="tool-btn" data-fmt="blockquote" onmousedown="event.preventDefault()" onclick="execFormat('formatBlock', 'BLOCKQUOTE')">Цитата</button>
       <button class="tool-btn accent-tool" id="formula-mode-btn" onmousedown="event.preventDefault()" onclick="toggleFormulaMode()">Режим формулы</button>
       <button class="tool-btn accent-tool hidden" id="formula-constructs-btn" onmousedown="event.preventDefault()" onclick="openConstructsModal()">{ [ ( Блоки</button>
@@ -123,8 +140,8 @@ window.SCSModules.text = {
     if (fSel && typeof currentDocFont === "string") fSel.value = currentDocFont;
     const sSel = document.getElementById("font-size-select");
     if (sSel && window.currentDocFontSize) sSel.value = String(window.currentDocFontSize);
-    const lSel = document.getElementById("line-height-select");
-    if (lSel && window.currentLineHeight) lSel.value = String(window.currentLineHeight);
+    const lInp = document.getElementById("line-height-input");
+    if (lInp && window.currentLineHeight) lInp.value = String(window.currentLineHeight);
     if (typeof updateFormatToolbarState === "function") updateFormatToolbarState();
     if (typeof updateFormulaModeBtn === "function") updateFormulaModeBtn();
   }
