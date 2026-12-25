@@ -1,4 +1,4 @@
-/* Модуль списков как в Word — автонумерация, маркеры и многоуровневые подпункты (Tab / Shift+Tab) */
+/* Модуль списков как в Word — автонумерация, маркеры, подпункты (Tab / Shift+Tab) и защита Enter */
 window.SCSModules = window.SCSModules || {};
 
 window.SCS_LIST_STYLES = {
@@ -27,14 +27,27 @@ function getClosestListInfo() {
   const li = node?.closest?.("li");
   const list = node?.closest?.("ul, ol");
   if (list && page.contains(list)) {
-    return { page, li, list };
+    return { page, li, list, sel };
   }
-  return { page, li: null, list: null };
+  return { page, li: null, list: null, sel };
 }
 
 function clearListStyleClasses(listEl) {
   if (!listEl) return;
   Object.values(window.SCS_LIST_STYLES).forEach(st => listEl.classList.remove(st.cls));
+}
+
+function getSelectedListItems(list, sel) {
+  if (!list || !sel || sel.rangeCount === 0) return [];
+  const range = sel.getRangeAt(0);
+  const allItems = Array.from(list.children).filter(el => el.tagName === "LI");
+  if (sel.isCollapsed) {
+    let node = sel.anchorNode;
+    if (node && node.nodeType === 3) node = node.parentElement;
+    const currentLi = node?.closest?.("li");
+    return currentLi && currentLi.parentElement === list ? [currentLi] : [];
+  }
+  return allItems.filter(li => range.intersectsNode(li));
 }
 
 window.applyWordList = function (styleKey) {
@@ -47,16 +60,67 @@ window.applyWordList = function (styleKey) {
   const info = getClosestListInfo();
   const cmd = cfg.type === "ol" ? "insertOrderedList" : "insertUnorderedList";
 
-  // Если уже находимся в списке нужного типа — просто меняем стиль маркера/нумерации
-  if (info?.list && info.list.tagName.toLowerCase() === cfg.type) {
-    clearListStyleClasses(info.list);
-    info.list.classList.add(cfg.cls);
-  } else {
+  // 1. Если мы НЕ внутри списка — создаём новый список только для выделенного или нового текста
+  if (!info?.list) {
     document.execCommand(cmd, false, null);
     const updated = getClosestListInfo();
     if (updated?.list) {
       clearListStyleClasses(updated.list);
       updated.list.classList.add(cfg.cls);
+    }
+    if (typeof updateFormatToolbarState === "function") updateFormatToolbarState();
+    if (typeof saveDocumentDraft === "function") saveDocumentDraft(true);
+    return;
+  }
+
+  // 2. Если мы уже ВНУТРИ списка — меняем только выделенные пункты (или текущий пустой), не трогая остальные
+  const list = info.list;
+  const allItems = Array.from(list.children).filter(el => el.tagName === "LI");
+  const targetItems = getSelectedListItems(list, info.sel);
+
+  // Если выделены все пункты или в списке всего 1 пункт — меняем сам список
+  if (targetItems.length === 0 || targetItems.length === allItems.length) {
+    if (list.tagName.toLowerCase() !== cfg.type) {
+      document.execCommand(cmd, false, null);
+    }
+    const updated = getClosestListInfo();
+    if (updated?.list) {
+      clearListStyleClasses(updated.list);
+      updated.list.classList.add(cfg.cls);
+    }
+  } else {
+    // Разбиваем список на 3 части: «до», «новый стиль» и «после»
+    const firstIdx = allItems.indexOf(targetItems[0]);
+    const lastIdx = allItems.indexOf(targetItems[targetItems.length - 1]);
+
+    const newList = document.createElement(cfg.type);
+    newList.className = cfg.cls;
+    targetItems.forEach(li => newList.appendChild(li));
+
+    if (lastIdx < allItems.length - 1) {
+      const afterList = document.createElement(list.tagName.toLowerCase());
+      afterList.className = list.className;
+      for (let i = lastIdx + 1; i < allItems.length; i++) {
+        afterList.appendChild(allItems[i]);
+      }
+      list.after(afterList);
+    }
+
+    if (firstIdx === 0) {
+      list.before(newList);
+      if (list.children.length === 0) list.remove();
+    } else {
+      list.after(newList);
+    }
+
+    // Ставим курсор внутрь первого изменённого пункта
+    const focusLi = newList.querySelector("li");
+    if (focusLi) {
+      const r = document.createRange();
+      r.selectNodeContents(focusLi);
+      r.collapse(false);
+      info.sel.removeAllRanges();
+      info.sel.addRange(r);
     }
   }
 
@@ -91,7 +155,6 @@ window.indentListItem = function () {
   const parentStyleClass = Array.from(info.list.classList).find(c => c.startsWith("scs-list-"));
   document.execCommand("indent", false, null);
 
-  // Сохраняем стиль нумерации/маркеров на созданном вложенном подсписке
   const after = getClosestListInfo();
   if (after?.list && parentStyleClass) {
     after.list.classList.add(parentStyleClass);
@@ -108,18 +171,35 @@ window.outdentListItem = function () {
   if (typeof saveDocumentDraft === "function") saveDocumentDraft(true);
 };
 
-/* Поддержка Tab / Shift+Tab внутри списков для создания и подъёма подпунктов */
+/* Поддержка Tab / Shift+Tab и защита Enter (чтобы список не ломался без пробела) */
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Tab") return;
   const target = e.target;
   if (!target || !target.closest || !target.closest(".word-sheet")) return;
-  // Не перехватываем Tab внутри таблиц
   if (target.closest(".doc-table")) return;
 
   const info = getClosestListInfo();
-  if (info?.li) {
+  if (!info?.li) return;
+
+  if (e.key === "Tab") {
     e.preventDefault();
     if (e.shiftKey) window.outdentListItem();
     else window.indentListItem();
+    return;
+  }
+
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    const newLi = document.createElement("li");
+    const zwsp = document.createTextNode("\u200B");
+    newLi.appendChild(zwsp);
+    info.li.after(newLi);
+
+    const range = document.createRange();
+    range.setStart(zwsp, 1);
+    range.collapse(true);
+    info.sel.removeAllRanges();
+    info.sel.addRange(range);
+
+    if (typeof saveDocumentDraft === "function") saveDocumentDraft(true);
   }
 }, true);
