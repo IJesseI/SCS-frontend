@@ -1,12 +1,16 @@
 const API_URL = "http://aeagbohztksdqiqzuzrpsp3a.147.45.75.150.sslip.io";
 const STORAGE_DOC_KEY = "scs-editor-doc-v2";
 const STORAGE_PRESETS_KEY = "scs-editor-presets-v1";
+const STORAGE_PRESET_FOLDERS_KEY = "scs-preset-folders-v1";
+const STORAGE_TAB_FOLDERS_KEY = "scs-tab-folders-v1";
+const STORAGE_PROFILE_WORK_KEY = "scs-profile-saved-work-v1";
 const STORAGE_FONT_KEY = "scs-editor-font-v1";
-const STORAGE_LAYOUT_KEY = "scs-editor-layout-v2";
+const STORAGE_LAYOUT_KEY = "scs-editor-layout-v3";
 
 const DEFAULT_LAYOUT = {
-  aiWidth: 400,
-  presetsWidth: 380
+  pdfWidth: 280,
+  aiWidth: 380,
+  presetsWidth: 360
 };
 
 const GREEK_VARS = new Set([
@@ -120,6 +124,8 @@ const SYMBOL_CATEGORIES = [
 ];
 
 let presets = [];
+let presetFolders = [];
+let tabFolders = [];
 let openTabIds = [];
 let activeTabId = "document";
 let activeFormulaId = null;
@@ -148,17 +154,143 @@ const tabsBarEl = document.getElementById("tabs-bar");
 const documentViewEl = document.getElementById("document-view");
 const presetViewEl = document.getElementById("preset-view");
 const presetNameInputEl = document.getElementById("preset-name-input");
+const presetFolderSelectEl = document.getElementById("preset-folder-select");
 const formulaLatexInputEl = document.getElementById("formula-latex-input");
 const formulaLivePreviewEl = document.getElementById("formula-live-preview");
 const activeFormulaLabelEl = document.getElementById("active-formula-label");
 const presetFormulasListEl = document.getElementById("preset-formulas-list");
 const presetsFeedEl = document.getElementById("presets-feed");
 const presetsChipsEl = document.getElementById("presets-chips");
+const presetsFoldersEl = document.getElementById("presets-folders");
 
 function applyTheme() {
   document.body.classList.toggle("light", localStorage.getItem("scs-theme") === "light");
 }
 
+/* === PDF для чтения === */
+const pdfInputEl = document.getElementById("pdf-file-input");
+const pdfSidebarEl = document.getElementById("pdf-sidebar");
+const pdfFrameEl = document.getElementById("pdf-frame");
+const pdfDropzoneEl = document.getElementById("pdf-dropzone");
+
+function loadPdfFile(file) {
+  if (!file || file.type !== "application/pdf") {
+    showToast("Выберите PDF-файл");
+    return;
+  }
+  const url = URL.createObjectURL(file);
+  pdfFrameEl.src = url;
+  pdfFrameEl.classList.remove("hidden");
+  pdfDropzoneEl.classList.add("hidden");
+  showToast(`Открыт файл «${file.name}»`);
+}
+
+function clearPdfReader() {
+  pdfFrameEl.src = "";
+  pdfFrameEl.classList.add("hidden");
+  pdfDropzoneEl.classList.remove("hidden");
+}
+
+if (pdfInputEl) {
+  pdfInputEl.addEventListener("change", (e) => loadPdfFile(e.target.files?.[0]));
+}
+if (pdfSidebarEl) {
+  pdfSidebarEl.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    pdfSidebarEl.classList.add("dragover");
+  });
+  pdfSidebarEl.addEventListener("dragleave", () => pdfSidebarEl.classList.remove("dragover"));
+  pdfSidebarEl.addEventListener("drop", (e) => {
+    e.preventDefault();
+    pdfSidebarEl.classList.remove("dragover");
+    loadPdfFile(e.dataTransfer?.files?.[0]);
+  });
+}
+
+/* === Сохранение в локальный профиль === */
+function saveToLocalProfile() {
+  const snapshot = {
+    title: docTitleEl.value,
+    tag: docTagEl.value,
+    pages: getPages().map(p => p.innerHTML),
+    presets,
+    presetFolders,
+    tabFolders,
+    savedAt: new Date().toLocaleString("ru-RU")
+  };
+  localStorage.setItem(STORAGE_PROFILE_WORK_KEY, JSON.stringify(snapshot));
+  showToast(`Работа сохранена в локальный профиль (${snapshot.savedAt})`);
+}
+
+/* === Инженерный калькулятор === */
+function toggleCalc(force) {
+  const win = document.getElementById("calc-window");
+  if (!win) {
+    showToast("Не удалось открыть калькулятор: окно не найдено");
+    return;
+  }
+  const nextHidden = typeof force === "boolean" ? !force : !win.classList.contains("hidden");
+  win.classList.toggle("hidden", nextHidden);
+  if (!nextHidden) {
+    document.getElementById("calc-input")?.focus();
+  }
+}
+
+function calcAppend(val) {
+  const inp = document.getElementById("calc-input");
+  if (!inp) return;
+  const start = inp.selectionStart ?? inp.value.length;
+  const end = inp.selectionEnd ?? inp.value.length;
+  inp.setRangeText(val, start, end, "end");
+  inp.focus();
+}
+
+function calcClear() {
+  const inp = document.getElementById("calc-input");
+  if (inp) {
+    inp.value = "";
+    inp.focus();
+  }
+}
+
+function calcEval() {
+  const inp = document.getElementById("calc-input");
+  if (!inp) return;
+  try {
+    const expr = inp.value
+      .replace(/\^/g, "**")
+      .replace(/\bpi\b/gi, "Math.PI")
+      .replace(/−/g, "-");
+    const res = new Function(`with (Math) { return (${expr}); }`)();
+    if (!Number.isFinite(res)) throw new Error("Некорректный результат");
+    inp.value = String(res);
+  } catch {
+    showToast("Ошибка в выражении калькулятора");
+  }
+}
+
+function getCalcSelection() {
+  const inp = document.getElementById("calc-input");
+  if (!inp) return "";
+  const start = inp.selectionStart;
+  const end = inp.selectionEnd;
+  return (start !== end ? inp.value.slice(start, end) : inp.value).trim();
+}
+
+function calcInsertToDoc() {
+  const expr = getCalcSelection();
+  if (!expr) return showToast("Введите или выделите выражение в калькуляторе");
+  insertMathIntoDocument(expr);
+  showToast("Выражение из калькулятора вставлено на лист");
+}
+
+function calcAddToPreset() {
+  const expr = getCalcSelection();
+  if (!expr) return showToast("Введите или выделите выражение в калькуляторе");
+  addFormulaToPreset(expr);
+}
+
+/* === Страницы === */
 function getPages() {
   return Array.from(pagesStackEl.querySelectorAll(".word-sheet"));
 }
@@ -184,7 +316,6 @@ function createPageElement(initialHtml = "") {
   const sheet = document.createElement("div");
   sheet.className = "word-sheet";
   sheet.contentEditable = "true";
-  sheet.style.fontFamily = currentDocFont;
   sheet.dataset.placeholder = "Начни писать научный текст здесь... Нажми на любую формулу, чтобы редактировать её вживую.";
   sheet.innerHTML = initialHtml;
 
@@ -206,9 +337,9 @@ function createPageElement(initialHtml = "") {
     showToast("Лист удалён");
   });
 
-  sheet.addEventListener("focus", () => { activePageEl = sheet; });
-  sheet.addEventListener("keyup", () => { activePageEl = sheet; saveSelection(); });
-  sheet.addEventListener("mouseup", () => { activePageEl = sheet; saveSelection(); });
+  sheet.addEventListener("focus", () => { activePageEl = sheet; updateFormatToolbarState(); });
+  sheet.addEventListener("keyup", () => { activePageEl = sheet; saveSelection(); updateFormatToolbarState(); });
+  sheet.addEventListener("mouseup", () => { activePageEl = sheet; saveSelection(); updateFormatToolbarState(); });
   sheet.addEventListener("input", () => {
     activePageEl = sheet;
     normalizePageMedia(sheet);
@@ -231,7 +362,7 @@ function createPageElement(initialHtml = "") {
           insertNodeAtCursor(wrap);
           updateStats();
           saveDocumentDraft(true);
-          showToast("Картинка вставлена (тяните за правый нижний угол для масштаба)");
+          showToast("Картинка вставлена (пропорционально тянется и ужимается за угол)");
         };
         reader.readAsDataURL(file);
         return;
@@ -272,9 +403,12 @@ function insertNewSheet() {
   showToast(`Добавлен лист ${getPages().length}`);
 }
 
+/* === Шрифт только для нового текста / выделения === */
 function changeDocFont(fontValue) {
   currentDocFont = fontValue;
-  getPages().forEach(p => { p.style.fontFamily = fontValue; });
+  const page = getActivePage();
+  page.focus();
+  document.execCommand("fontName", false, fontValue);
   localStorage.setItem(STORAGE_FONT_KEY, fontValue);
 }
 
@@ -283,24 +417,44 @@ function loadDocFont() {
   const select = document.getElementById("font-select");
   if (saved) {
     currentDocFont = saved;
-    getPages().forEach(p => { p.style.fontFamily = saved; });
     if (select) select.value = saved;
   }
 }
 
-/* === Интерактивный режим макета === */
+/* === Индикация активного форматирования === */
+function updateFormatToolbarState() {
+  const setActive = (fmt, isActive) => {
+    const btn = document.querySelector(`.toolbar .tool-btn[data-fmt="${fmt}"]`);
+    if (btn) btn.classList.toggle("active", Boolean(isActive));
+  };
+  try {
+    setActive("bold", document.queryCommandState("bold"));
+    setActive("italic", document.queryCommandState("italic"));
+    setActive("ul", document.queryCommandState("insertUnorderedList"));
+    const block = (document.queryCommandValue("formatBlock") || "").toLowerCase();
+    setActive("h2", block === "h2");
+    setActive("blockquote", block === "blockquote");
+  } catch {}
+}
 
+document.addEventListener("selectionchange", updateFormatToolbarState);
+
+/* === Интерактивный режим макета (растягивание в ОБЕ стороны) === */
 function applyWorkspaceLayout(cfg) {
   currentLayout = {
-    aiWidth: Math.max(260, Math.min(640, Number(cfg.aiWidth) || DEFAULT_LAYOUT.aiWidth)),
-    presetsWidth: Math.max(260, Math.min(640, Number(cfg.presetsWidth) || DEFAULT_LAYOUT.presetsWidth))
+    pdfWidth: Math.max(180, Math.min(600, Number(cfg.pdfWidth) || DEFAULT_LAYOUT.pdfWidth)),
+    aiWidth: Math.max(180, Math.min(680, Number(cfg.aiWidth) || DEFAULT_LAYOUT.aiWidth)),
+    presetsWidth: Math.max(180, Math.min(680, Number(cfg.presetsWidth) || DEFAULT_LAYOUT.presetsWidth))
   };
   const root = document.documentElement;
+  root.style.setProperty("--pdf-width", `${currentLayout.pdfWidth}px`);
   root.style.setProperty("--ai-width", `${currentLayout.aiWidth}px`);
   root.style.setProperty("--presets-width", `${currentLayout.presetsWidth}px`);
 
+  const pdfBadge = document.getElementById("badge-pdf-width");
   const aiBadge = document.getElementById("badge-ai-width");
   const prBadge = document.getElementById("badge-presets-width");
+  if (pdfBadge) pdfBadge.textContent = `${Math.round(currentLayout.pdfWidth)}px`;
   if (aiBadge) aiBadge.textContent = `${Math.round(currentLayout.aiWidth)}px`;
   if (prBadge) prBadge.textContent = `${Math.round(currentLayout.presetsWidth)}px`;
 }
@@ -320,7 +474,7 @@ function toggleLayoutEditMode(forceState) {
   document.getElementById("layout-mode-banner").classList.toggle("hidden", !layoutEditMode);
   document.getElementById("btn-layout-mode").classList.toggle("active", layoutEditMode);
   if (layoutEditMode) {
-    showToast("Режим макета: перетаскивайте края панели AI или пресетов");
+    showToast("Режим макета: тяните левый или правый край панелей");
   }
 }
 
@@ -338,11 +492,15 @@ document.querySelectorAll(".panel-resize-handle").forEach(handle => {
     if (!layoutEditMode) return;
     e.preventDefault();
     const panel = handle.dataset.panel;
+    let startWidth = currentLayout.aiWidth;
+    if (panel === "pdf-right") startWidth = currentLayout.pdfWidth;
+    else if (panel.startsWith("presets")) startWidth = currentLayout.presetsWidth;
+
     activePanelDrag = {
       panel,
       handle,
       startX: e.clientX,
-      startWidth: panel === "ai" ? currentLayout.aiWidth : currentLayout.presetsWidth
+      startWidth
     };
     handle.classList.add("dragging");
     document.body.classList.add("is-resizing-panel");
@@ -352,10 +510,16 @@ document.querySelectorAll(".panel-resize-handle").forEach(handle => {
 document.addEventListener("mousemove", (e) => {
   if (activePanelDrag) {
     const dx = e.clientX - activePanelDrag.startX;
-    if (activePanelDrag.panel === "ai") {
+    if (activePanelDrag.panel === "pdf-right") {
+      applyWorkspaceLayout({ ...currentLayout, pdfWidth: activePanelDrag.startWidth + dx });
+    } else if (activePanelDrag.panel === "ai-right") {
       applyWorkspaceLayout({ ...currentLayout, aiWidth: activePanelDrag.startWidth + dx });
-    } else if (activePanelDrag.panel === "presets") {
+    } else if (activePanelDrag.panel === "ai-left") {
+      applyWorkspaceLayout({ ...currentLayout, aiWidth: activePanelDrag.startWidth - dx });
+    } else if (activePanelDrag.panel === "presets-left") {
       applyWorkspaceLayout({ ...currentLayout, presetsWidth: activePanelDrag.startWidth - dx });
+    } else if (activePanelDrag.panel === "presets-right") {
+      applyWorkspaceLayout({ ...currentLayout, presetsWidth: activePanelDrag.startWidth + dx });
     }
     return;
   }
@@ -363,10 +527,11 @@ document.addEventListener("mousemove", (e) => {
   if (activeMediaDrag) {
     const dx = e.clientX - activeMediaDrag.startX;
     const dy = e.clientY - activeMediaDrag.startY;
-    const newW = Math.max(120, Math.min(activeMediaDrag.maxWidth, activeMediaDrag.startWidth + dx));
+    // Пропорциональное ужимание и растягивание (до 60px)
+    const newW = Math.max(60, Math.min(activeMediaDrag.maxWidth, activeMediaDrag.startWidth + dx));
     activeMediaDrag.wrap.style.width = `${Math.round(newW)}px`;
     if (activeMediaDrag.isEmbed) {
-      const newH = Math.max(180, Math.min(820, activeMediaDrag.startHeight + dy));
+      const newH = Math.max(120, Math.min(820, activeMediaDrag.startHeight + dy));
       activeMediaDrag.wrap.style.height = `${Math.round(newH)}px`;
     }
   }
@@ -387,8 +552,7 @@ document.addEventListener("mouseup", () => {
   }
 });
 
-/* === Растягивание фото и графиков === */
-
+/* === Картинки === */
 function buildResizableImage(src, alt = "Изображение", initialWidth = 460) {
   const wrap = document.createElement("div");
   wrap.className = "resizable-media";
@@ -407,7 +571,7 @@ function buildResizableImage(src, alt = "Изображение", initialWidth =
 
   const handle = document.createElement("div");
   handle.className = "media-resize-handle";
-  handle.title = "Потяните, чтобы изменить размер";
+  handle.title = "Потяните, чтобы пропорционально изменить размер";
 
   wrap.appendChild(img);
   wrap.appendChild(delBtn);
@@ -435,7 +599,7 @@ function normalizePageMedia(sheet) {
     if (!wrap.querySelector(".media-resize-handle")) {
       const handle = document.createElement("div");
       handle.className = "media-resize-handle";
-      handle.title = "Потяните, чтобы изменить размер";
+      handle.title = "Потяните, чтобы пропорционально изменить размер";
       wrap.appendChild(handle);
     }
   });
@@ -493,7 +657,6 @@ pagesStackEl.addEventListener("click", (e) => {
 });
 
 /* === Таблицы === */
-
 function openTableModal() {
   saveSelection();
   document.getElementById("table-modal").classList.remove("hidden");
@@ -607,8 +770,7 @@ pagesStackEl.addEventListener("keydown", (e) => {
   }
 });
 
-/* === Конструкции: системы, общие матрицы, скобки === */
-
+/* === Конструкции === */
 function openConstructsModal() {
   saveSelection();
   const modal = document.getElementById("constructs-modal");
@@ -658,7 +820,6 @@ function insertGeneralMatrix() {
 }
 
 /* === Загрузка пользовательских шрифтов === */
-
 document.getElementById("custom-font-input").addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
@@ -679,7 +840,7 @@ document.getElementById("custom-font-input").addEventListener("change", async (e
     }
     if (select) select.value = optionValue;
     changeDocFont(optionValue);
-    showToast(`Шрифт «${familyName}» загружен и применён`);
+    showToast(`Шрифт «${familyName}» загружен (применяется к новому тексту)`);
   } catch (err) {
     showToast(`Не удалось загрузить шрифт: ${err.message}`);
   } finally {
@@ -688,7 +849,6 @@ document.getElementById("custom-font-input").addEventListener("change", async (e
 });
 
 /* === Модалка символов === */
-
 function openSymbolsModal() {
   saveSelection();
   renderModalSymbolPalette();
@@ -741,7 +901,6 @@ function insertSymbolIntoActiveTarget(label, code) {
 }
 
 /* === Вставка картинок === */
-
 function triggerImageInsert() {
   saveSelection();
   document.getElementById("doc-image-input").click();
@@ -757,7 +916,7 @@ document.getElementById("doc-image-input").addEventListener("change", (e) => {
     insertNodeAtCursor(wrap);
     updateStats();
     saveDocumentDraft(true);
-    showToast("Фото вставлено (тяните за правый нижний угол для масштаба)");
+    showToast("Фото вставлено (можно ужимать и растягивать пропорционально)");
   };
   reader.readAsDataURL(file);
   e.target.value = "";
@@ -783,21 +942,16 @@ function insertNodeAtCursor(node) {
   }
 }
 
-/* === Графики (Canvas + Desmos / GeoGebra) === */
-
+/* === Графики (Canvas + быстрая вставка Desmos / GeoGebra) === */
 function openGraphModal() {
   saveSelection();
-  switchGraphTab("canvas");
   document.getElementById("graph-modal").classList.remove("hidden");
   drawGraphPreview();
 }
 
-function switchGraphTab(tab) {
-  const isCanvas = tab === "canvas";
-  document.getElementById("graph-tab-canvas").classList.toggle("active", isCanvas);
-  document.getElementById("graph-tab-embed").classList.toggle("active", !isCanvas);
-  document.getElementById("graph-canvas-pane").classList.toggle("hidden", !isCanvas);
-  document.getElementById("graph-embed-pane").classList.toggle("hidden", isCanvas);
+function quickInsertEmbed(url) {
+  document.getElementById("graph-embed-url").value = url;
+  insertEmbedGraph();
 }
 
 function drawGraphPreview() {
@@ -892,7 +1046,7 @@ function insertCanvasGraph() {
   insertNodeAtCursor(wrap);
   updateStats();
   saveDocumentDraft(true);
-  showToast("График вставлен (тяните за правый нижний угол для масштаба)");
+  showToast("График вставлен (можно ужимать и растягивать пропорционально)");
 }
 
 function insertEmbedGraph() {
@@ -950,7 +1104,6 @@ function insertEmbedGraph() {
 }
 
 /* === Конструктор пресетов и индексы/степени === */
-
 function updateScriptModeUI() {
   const subBtn = document.getElementById("btn-mode-sub");
   const supBtn = document.getElementById("btn-mode-sup");
@@ -1135,6 +1288,7 @@ function addFormulaToPreset(latex) {
     targetPreset = {
       id: makeId(),
       name: "Пресет 1",
+      folderId: "",
       formulas: [{ id: firstFormulaId, latex }]
     };
     presets.push(targetPreset);
@@ -1289,10 +1443,65 @@ function renderAiHistory() {
   list.scrollTop = list.scrollHeight;
 }
 
-/* === Вкладки и пресеты === */
+/* === Папки для вкладок (листов) и пресетов === */
+function createTabFolder() {
+  const name = prompt("Название папки для группировки листов:");
+  if (!name || !name.trim()) return;
+  tabFolders.push({ id: makeId(), name: name.trim() });
+  localStorage.setItem(STORAGE_TAB_FOLDERS_KEY, JSON.stringify(tabFolders));
+  renderTabs();
+  showToast(`Создана папка листов «${name.trim()}»`);
+}
 
+function deleteTabFolder(id) {
+  tabFolders = tabFolders.filter(f => f.id !== id);
+  localStorage.setItem(STORAGE_TAB_FOLDERS_KEY, JSON.stringify(tabFolders));
+  renderTabs();
+}
+
+function createPresetFolder() {
+  const name = prompt("Название папки для пресетов:");
+  if (!name || !name.trim()) return;
+  presetFolders.push({ id: makeId(), name: name.trim() });
+  localStorage.setItem(STORAGE_PRESET_FOLDERS_KEY, JSON.stringify(presetFolders));
+  renderPresetFolderOptions();
+  renderPresetsSidebar();
+  showToast(`Создана папка пресетов «${name.trim()}»`);
+}
+
+function deletePresetFolder(id) {
+  presetFolders = presetFolders.filter(f => f.id !== id);
+  presets.forEach(p => { if (p.folderId === id) p.folderId = ""; });
+  localStorage.setItem(STORAGE_PRESET_FOLDERS_KEY, JSON.stringify(presetFolders));
+  persistPresets();
+  renderPresetFolderOptions();
+  renderPresetsSidebar();
+}
+
+function renderPresetFolderOptions() {
+  if (!presetFolderSelectEl) return;
+  const activePreset = getActivePreset();
+  const currentVal = activePreset?.folderId || "";
+  presetFolderSelectEl.innerHTML =
+    `<option value="">Без папки</option>` +
+    presetFolders.map(f => `<option value="${f.id}">${escapeHtml(f.name)}</option>`).join("");
+  presetFolderSelectEl.value = currentVal;
+}
+
+function assignActivePresetFolder(folderId) {
+  const preset = getActivePreset();
+  if (!preset) return;
+  preset.folderId = folderId || "";
+  persistPresets();
+  renderPresetsSidebar();
+}
+
+/* === Вкладки и пресеты === */
 function renderTabs() {
   const docTabHtml = `<button class="sheet-tab ${activeTabId === "document" ? "active" : ""}" onclick="switchTab('document')"><span>Документ</span></button>`;
+  const foldersHtml = tabFolders
+    .map(f => `<div class="tabs-folder-chip"><span>${escapeHtml(f.name)}</span><button class="tab-close" onclick="deleteTabFolder('${f.id}')" title="Удалить папку">&times;</button></div>`)
+    .join("");
   const presetTabsHtml = openTabIds
     .map(id => presets.find(p => p.id === id))
     .filter(Boolean)
@@ -1303,7 +1512,7 @@ function renderTabs() {
       </div>
     `)
     .join("");
-  tabsBarEl.innerHTML = docTabHtml + presetTabsHtml;
+  tabsBarEl.innerHTML = docTabHtml + foldersHtml + presetTabsHtml;
 }
 
 function switchTab(tabId) {
@@ -1355,7 +1564,7 @@ function createNewPreset() {
   closeModal("add-preset-modal");
   const index = presets.length + 1;
   const firstFormulaId = makeId();
-  const newPreset = { id: makeId(), name: `Пресет ${index}`, formulas: [{ id: firstFormulaId, latex: "" }] };
+  const newPreset = { id: makeId(), name: `Пресет ${index}`, folderId: "", formulas: [{ id: firstFormulaId, latex: "" }] };
   presets.push(newPreset);
   openTabIds.push(newPreset.id);
   activeFormulaId = firstFormulaId;
@@ -1374,6 +1583,7 @@ function renderActivePresetSheet() {
   const preset = getActivePreset();
   if (!preset) return;
   presetNameInputEl.value = preset.name;
+  renderPresetFolderOptions();
   const activeIdx = preset.formulas.findIndex(f => f.id === activeFormulaId);
   const activeFormula = activeIdx >= 0 ? preset.formulas[activeIdx] : preset.formulas[0];
   activeFormulaId = activeFormula.id;
@@ -1519,14 +1729,30 @@ function addCaseRowInPreset() {
 }
 
 function renderPresetsSidebar() {
-  presetsChipsEl.innerHTML = presets
-    .map(p => `
-      <div class="preset-chip-wrap">
-        <button class="preset-chip" onclick="switchTab('${p.id}')" title="Открыть лист пресета">${escapeHtml(p.name || "Пресет")}</button>
-        <button class="preset-chip-del" onclick="deletePresetById('${p.id}')" title="Удалить пресет">&times;</button>
-      </div>
-    `)
-    .join("");
+  const chipHtml = (p) => `
+    <div class="preset-chip-wrap">
+      <button class="preset-chip" onclick="switchTab('${p.id}')" title="Открыть лист пресета">${escapeHtml(p.name || "Пресет")}</button>
+      <button class="preset-chip-del" onclick="deletePresetById('${p.id}')" title="Удалить пресет">&times;</button>
+    </div>
+  `;
+
+  if (presetsFoldersEl) {
+    presetsFoldersEl.innerHTML = presetFolders.map(folder => {
+      const items = presets.filter(p => p.folderId === folder.id);
+      return `
+        <div class="folder-block">
+          <div class="folder-header">
+            <span>${escapeHtml(folder.name)}</span>
+            <button class="tab-close" onclick="deletePresetFolder('${folder.id}')" title="Удалить папку">&times;</button>
+          </div>
+          <div class="folder-items">${items.length ? items.map(chipHtml).join("") : '<span style="font-size:11px;color:var(--text-muted)">Пусто</span>'}</div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  const rootPresets = presets.filter(p => !p.folderId || !presetFolders.some(f => f.id === p.folderId));
+  presetsChipsEl.innerHTML = rootPresets.map(chipHtml).join("");
 
   const combined = [];
   for (const preset of presets) {
@@ -1607,7 +1833,6 @@ function insertFormulaWithSubstitutions() {
 }
 
 /* === Встроенное редактирование формул === */
-
 function findFocusedCaseCell(container) {
   const sel = window.getSelection();
   let node = sel && sel.rangeCount > 0 ? sel.anchorNode : document.activeElement;
@@ -1896,7 +2121,8 @@ document.addEventListener("click", (event) => {
     event.target.closest(".modal-card") ||
     event.target.closest("#formula-mode-btn") ||
     event.target.closest("#formula-constructs-btn") ||
-    event.target.closest(".dev-toolbar")
+    event.target.closest(".dev-toolbar") ||
+    event.target.closest("#calc-window")
   ) return;
   closeInlineEditor(activeInlineBlock);
 });
@@ -1970,6 +2196,7 @@ function insertMathIntoDocument(latex) {
 function execFormat(command, value = null) {
   getActivePage().focus();
   document.execCommand(command, false, value);
+  updateFormatToolbarState();
   updateStats();
 }
 
@@ -2057,9 +2284,16 @@ function loadState() {
   activePageEl = getPages()[0] || null;
 
   try {
-    const rawPresets = localStorage.getItem(STORAGE_PRESETS_KEY);
-    if (rawPresets) presets = JSON.parse(rawPresets) || [];
+    presets = JSON.parse(localStorage.getItem(STORAGE_PRESETS_KEY) || "[]") || [];
   } catch { presets = []; }
+
+  try {
+    presetFolders = JSON.parse(localStorage.getItem(STORAGE_PRESET_FOLDERS_KEY) || "[]") || [];
+  } catch { presetFolders = []; }
+
+  try {
+    tabFolders = JSON.parse(localStorage.getItem(STORAGE_TAB_FOLDERS_KEY) || "[]") || [];
+  } catch { tabFolders = []; }
 
   loadWorkspaceLayout();
   loadDocFont();
@@ -2067,6 +2301,7 @@ function loadState() {
   updateStats();
   renderSymbolPalette();
   renderTabs();
+  renderPresetFolderOptions();
   renderPresetsSidebar();
 }
 
