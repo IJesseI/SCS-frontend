@@ -1605,41 +1605,87 @@ function assignActivePresetFolder(folderId) {
   renderPresetsSidebar();
 }
 
-function onTabDragStart(e, tabId) {
+window.onTabDragStart = function (e, tabId) {
+  e.dataTransfer.effectAllowed = "move";
   e.dataTransfer.setData("text/plain", JSON.stringify({ type: "tab", id: tabId }));
-}
+};
 
-function onTabFolderDrop(e, folderId) {
+window.onTabFolderDrop = function (e, folderId) {
   e.preventDefault();
   e.currentTarget.classList.remove("dragover");
   try {
     const data = JSON.parse(e.dataTransfer.getData("text/plain") || "{}");
-    if (data.type === "tab") {
+    if (data.type === "tab" && data.id) {
       const folder = tabFolders.find(f => f.id === folderId);
       if (!folder) return;
-      folder.tabIds = folder.tabIds || [];
-      if (!folder.tabIds.includes(data.id)) folder.tabIds.push(data.id);
+      // Убираем лист из других папок
+      tabFolders.forEach(f => {
+        f.tabIds = (f.tabIds || []).filter(id => id !== data.id);
+      });
+      folder.tabIds.push(data.id);
       localStorage.setItem(STORAGE_TAB_FOLDERS_KEY, JSON.stringify(tabFolders));
+      renderTabs();
       showToast(`Лист перемещён в папку «${folder.name}»`);
     }
   } catch {}
-}
+};
+
+window.renameTabFolder = function (folderId) {
+  const folder = tabFolders.find(f => f.id === folderId);
+  if (!folder) return;
+  const next = prompt("Новое название папки листов:", folder.name || "");
+  if (!next || !next.trim()) return;
+  folder.name = next.trim();
+  localStorage.setItem(STORAGE_TAB_FOLDERS_KEY, JSON.stringify(tabFolders));
+  renderTabs();
+};
+
+window.toggleTabFolderOpen = function (folderId) {
+  const folder = tabFolders.find(f => f.id === folderId);
+  if (!folder) return;
+  folder.open = !folder.open;
+  localStorage.setItem(STORAGE_TAB_FOLDERS_KEY, JSON.stringify(tabFolders));
+  renderTabs();
+};
 
 function renderTabs() {
-  const docTabHtml = `<button class="sheet-tab ${activeTabId === "document" ? "active" : ""}" onclick="switchTab('document')"><span>Документ</span></button>`;
-  const foldersHtml = tabFolders
-    .map(f => `<div class="tabs-folder-chip" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="onTabFolderDrop(event, '${f.id}')"><span>${escapeHtml(f.name)} (${(f.tabIds || []).length})</span><button class="tab-close" onclick="deleteTabFolder('${f.id}')" title="Удалить папку">&times;</button></div>`)
-    .join("");
-  const presetTabsHtml = openTabIds
-    .map(id => presets.find(p => p.id === id))
-    .filter(Boolean)
-    .map(preset => `
-      <div class="sheet-tab ${activeTabId === preset.id ? "active" : ""}" draggable="true" ondragstart="onTabDragStart(event, '${preset.id}')" onclick="switchTab('${preset.id}')">
+  const tabInFolder = new Set();
+  tabFolders.forEach(f => (f.tabIds || []).forEach(id => tabInFolder.add(id)));
+
+  const makeTabHtml = (preset) => {
+    const style = preset.color ? `style="border-color:${escapeHtml(preset.color)}; color:${escapeHtml(preset.color)};"` : "";
+    return `
+      <div class="sheet-tab ${activeTabId === preset.id ? "active" : ""}" ${style} draggable="true" ondragstart="onTabDragStart(event, '${preset.id}')" ondblclick="renamePresetById('${preset.id}')" onclick="switchTab('${preset.id}')" title="Перетащи в папку · Двойной клик — переименовать">
         <span>${escapeHtml(preset.name || "Без названия")}</span>
+        <button class="tab-mini-btn" onclick="event.stopPropagation();recolorPresetById('${preset.id}')" title="Цвет">●</button>
         <button class="tab-close" onclick="closePresetTab(event, '${preset.id}')" title="Закрыть вкладку">&times;</button>
       </div>
-    `)
+    `;
+  };
+
+  const docTabHtml = `<button class="sheet-tab ${activeTabId === "document" ? "active" : ""}" onclick="switchTab('document')"><span>Документ</span></button>`;
+
+  const foldersHtml = tabFolders.map(f => {
+    const innerTabs = (f.tabIds || [])
+      .map(id => presets.find(p => p.id === id))
+      .filter(Boolean);
+    const expanded = f.open ? innerTabs.map(makeTabHtml).join("") : "";
+    return `
+      <div class="tabs-folder-chip" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="onTabFolderDrop(event, '${f.id}')">
+        <span onclick="toggleTabFolderOpen('${f.id}')" ondblclick="renameTabFolder('${f.id}')" title="Клик — открыть/скрыть · Двойной клик — переименовать">📁 ${escapeHtml(f.name)} (${innerTabs.length})</span>
+        <button class="tab-close" onclick="deleteTabFolder('${f.id}')" title="Удалить папку">&times;</button>
+      </div>
+      ${expanded}
+    `;
+  }).join("");
+
+  const presetTabsHtml = openTabIds
+    .filter(id => !tabInFolder.has(id))
+    .map(id => presets.find(p => p.id === id))
+    .filter(Boolean)
+    .map(makeTabHtml)
     .join("");
+
   tabsBarEl.innerHTML = docTabHtml + foldersHtml + presetTabsHtml;
 }
 
@@ -1711,6 +1757,8 @@ function renderActivePresetSheet() {
   const preset = getActivePreset();
   if (!preset) return;
   presetNameInputEl.value = preset.name;
+  const colorInput = document.getElementById("preset-color-input");
+  if (colorInput) colorInput.value = preset.color || "#6366f1";
   renderPresetFolderOptions();
   const activeIdx = preset.formulas.findIndex(f => f.id === activeFormulaId);
   const activeFormula = activeIdx >= 0 ? preset.formulas[activeIdx] : preset.formulas[0];
@@ -1803,6 +1851,70 @@ function insertSnippet(snippet) {
   input.focus();
 }
 
+function mergeDuplicatePresetsByName() {
+  const byName = new Map();
+  const result = [];
+  for (const p of presets) {
+    const key = (p.name || "").trim().toLowerCase();
+    if (!key) {
+      result.push(p);
+      continue;
+    }
+    if (!byName.has(key)) {
+      byName.set(key, p);
+      result.push(p);
+    } else {
+      const target = byName.get(key);
+      const existingFormulas = new Set(target.formulas.map(f => (f.latex || "").trim()));
+      for (const f of p.formulas || []) {
+        const clean = (f.latex || "").trim();
+        if (clean && !existingFormulas.has(clean)) {
+          target.formulas.push(f);
+          existingFormulas.add(clean);
+        }
+      }
+      if (!target.color && p.color) target.color = p.color;
+      if (activeTabId === p.id) activeTabId = target.id;
+      openTabIds = openTabIds.map(id => (id === p.id ? target.id : id)).filter((id, i, arr) => arr.indexOf(id) === i);
+    }
+  }
+  presets = result;
+}
+
+function changeActivePresetColor(color) {
+  const preset = getActivePreset();
+  if (!preset) return;
+  preset.color = color;
+  persistPresets();
+  renderTabs();
+  renderPresetsSidebar();
+}
+
+function renamePresetById(presetId) {
+  const preset = presets.find(p => p.id === presetId);
+  if (!preset) return;
+  const nextName = prompt("Новое название пресета (одинаковые имена объединятся):", preset.name || "");
+  if (nextName === null) return;
+  preset.name = nextName.trim() || "Пресет";
+  mergeDuplicatePresetsByName();
+  persistPresets();
+  renderTabs();
+  renderPresetsSidebar();
+  if (getActivePreset()) renderActivePresetSheet();
+  showToast("Название пресета обновлено");
+}
+
+function recolorPresetById(presetId) {
+  const preset = presets.find(p => p.id === presetId);
+  if (!preset) return;
+  const nextColor = prompt("Введите цвет (например: #6366f1, #22c55e, #ef4444):", preset.color || "#6366f1");
+  if (!nextColor) return;
+  preset.color = nextColor.trim();
+  persistPresets();
+  renderTabs();
+  renderPresetsSidebar();
+}
+
 presetNameInputEl.addEventListener("input", () => {
   const preset = getActivePreset();
   if (!preset) return;
@@ -1812,6 +1924,17 @@ presetNameInputEl.addEventListener("input", () => {
   renderPresetsSidebar();
 });
 
+presetNameInputEl.addEventListener("blur", () => {
+  const before = presets.length;
+  mergeDuplicatePresetsByName();
+  if (presets.length < before) {
+    persistPresets();
+    renderTabs();
+    renderPresetsSidebar();
+    if (getActivePreset()) renderActivePresetSheet();
+    showToast("Пресеты с одинаковым названием объединены");
+  }
+});
 formulaLatexInputEl.addEventListener("input", () => {
   const preset = getActivePreset();
   if (!preset) return;
@@ -1900,12 +2023,17 @@ window.onPresetFolderDrop = function (e, folderId) {
     } catch {}
   };
 
-  const chipHtml = (p) => `
-    <div class="preset-chip-wrap" draggable="true" ondragstart="onPresetDragStart(event, '${p.id}')">
-      <button class="preset-chip" onclick="switchTab('${p.id}')" title="Открыть или перетащить в папку">${escapeHtml(p.name || "Пресет")}</button>
-      <button class="preset-chip-del" onclick="deletePresetById('${p.id}')" title="Удалить пресет">&times;</button>
-    </div>
-  `;
+const chipHtml = (p) => {
+    const borderStyle = p.color ? `style="border-color:${escapeHtml(p.color)};"` : "";
+    const textStyle = p.color ? `style="color:${escapeHtml(p.color)};"` : "";
+    return `
+      <div class="preset-chip-wrap" ${borderStyle} draggable="true" ondragstart="onPresetDragStart(event, '${p.id}')">
+        <button class="preset-chip" ${textStyle} onclick="switchTab('${p.id}')" ondblclick="renamePresetById('${p.id}')" title="Клик — открыть · Двойной клик — переименовать · Перетащи в папку">${escapeHtml(p.name || "Пресет")}</button>
+        <button class="tab-mini-btn" onclick="event.stopPropagation();recolorPresetById('${p.id}')" title="Изменить цвет">●</button>
+        <button class="preset-chip-del" onclick="deletePresetById('${p.id}')" title="Удалить пресет">&times;</button>
+      </div>
+    `;
+  };
 
   if (presetsFoldersEl) {
     presetsFoldersEl.innerHTML = presetFolders.map(folder => {
@@ -2491,8 +2619,9 @@ function loadState() {
   loadedPages.forEach(html => createPageElement(html));
   activePageEl = getPages()[0] || null;
 
-  try {
+try {
     presets = JSON.parse(localStorage.getItem(STORAGE_PRESETS_KEY) || "[]") || [];
+    mergeDuplicatePresetsByName();
   } catch { presets = []; }
 
   try {
