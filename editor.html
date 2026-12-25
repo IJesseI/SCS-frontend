@@ -4,25 +4,34 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SCS Platform — Текстовый редактор</title>
-  <link rel="stylesheet" href="editor.css?v=4" />
+  <link rel="stylesheet" href="editor.css?v=5" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-left">
-      <a class="flat-btn" href="index.html">← На главную</a>
-      <span class="page-title">Текстовый редактор</span>
+      <a class="flat-btn ghost" href="index.html">← Главная</a>
+      <span class="page-title">Редактор</span>
+      <span class="topbar-divider"></span>
+      <div class="tabs-bar-inline" id="tabs-bar"></div>
     </div>
-<div class="topbar-right">
-      <button class="flat-btn" id="toggle-ai-eye-btn" onclick="togglePanelVisibility('ai')" title="Показать/скрыть панель AI">👁 AI</button>
-      <button class="flat-btn" id="toggle-presets-eye-btn" onclick="togglePanelVisibility('presets')" title="Показать/скрыть панель пресетов">👁 Пресеты</button>
-      <button class="flat-btn" onclick="createTabFolder()">+ Папка листов</button>
-      <button class="flat-btn" onclick="clearDocument()">Очистить лист</button>
-      <button class="flat-btn" onclick="saveToLocalProfile()">Сохранить в профиль</button>
-      <button class="flat-btn primary" onclick="saveAll()">Сохранить черновик</button>
+
+    <div class="topbar-right">
+      <button class="flat-btn ghost is-active" id="toggle-ai-eye-btn" onclick="togglePanelVisibility('ai')" title="Показать/скрыть AI">AI</button>
+      <button class="flat-btn ghost is-active" id="toggle-presets-eye-btn" onclick="togglePanelVisibility('presets')" title="Показать/скрыть пресеты">Пресеты</button>
+      <button class="flat-btn ghost" onclick="createTabFolder()" title="Новая папка листов">📁+</button>
+
+      <div class="save-split-wrap">
+        <button class="flat-btn primary" onclick="saveAll()">Сохранить</button>
+        <button class="flat-btn primary split-arrow" onclick="toggleSaveMenu(event)" title="Ещё действия">▾</button>
+        <div class="save-dropdown hidden" id="save-dropdown">
+          <button type="button" onclick="saveAll(); closeSaveMenu()">Сохранить черновик</button>
+          <button type="button" onclick="saveToLocalProfile(); closeSaveMenu()">Сохранить в профиль</button>
+          <div class="dropdown-sep"></div>
+          <button type="button" class="danger-item" onclick="clearDocument(); closeSaveMenu()">Очистить лист</button>
+        </div>
+      </div>
     </div>
   </header>
-
-  <div class="tabs-bar" id="tabs-bar"></div>
 
   <!-- Полоса режима макета -->
   <div class="layout-mode-banner hidden" id="layout-mode-banner">
@@ -33,9 +42,9 @@
     </div>
   </div>
 
-<!-- Сетка: AI | (Инстр. + Лист) | Пресеты -->
+  <!-- Сетка: AI | (Инстр. + Лист) | Пресеты -->
   <div class="editor-layout" id="editor-layout">
-    <!-- AI-ассистент (ручки с обеих сторон) -->
+    <!-- AI-ассистент -->
     <aside class="ai-sidebar" id="ai-sidebar">
       <div class="panel-resize-handle left-handle" data-panel="ai-left" title="Потяните левый край панели AI"></div>
       <div class="panel-layout-badge">AI-панель · <span id="badge-ai-width">380px</span></div>
@@ -61,9 +70,11 @@
     <!-- Центральная колонка -->
     <main class="center-column">
       <section class="sheet-view" id="document-view">
-        <div class="doc-meta-row">
-          <input type="text" id="doc-title" class="title-input" placeholder="Заголовок статьи..." />
-          <input type="text" id="doc-tag" class="tag-input" placeholder="Тег (например, Экономика)" />
+        <div class="doc-meta-stack">
+          <input type="text" id="doc-title" class="title-input" placeholder="Заголовок статьи…" />
+          <div class="doc-tag-row">
+            <input type="text" id="doc-tag" class="tag-chip-input" placeholder="+ Добавить тег" />
+          </div>
         </div>
 
         <div class="toolbar">
@@ -93,12 +104,10 @@
           >{ [ ( Скобки / Блоки</button>
         </div>
 
-        <!-- Панель разработчика строго слева от листа, почти впритык -->
+        <!-- Узкая вертикальная панель инструментов (только иконки + тултипы) -->
         <div class="sheet-with-dev">
-          <aside class="dev-toolbar" aria-label="Панель разработчика">
-            <div class="dev-block-header">Инстр.</div>
+          <aside class="dev-toolbar" aria-label="Панель инструментов">
             <div class="dev-tools-list">
-              
               <button
                 type="button"
                 class="dev-tool-btn"
@@ -107,7 +116,6 @@
                 onclick="openSymbolsModal()"
               >
                 <span class="dev-icon">Ω</span>
-                <span class="dev-label">Символ</span>
               </button>
 
               <button
@@ -118,10 +126,9 @@
                 onclick="openTableModal()"
               >
                 <span class="dev-icon">▦</span>
-                <span class="dev-label">Таблица</span>
               </button>
 
-             <button
+              <button
                 type="button"
                 class="dev-tool-btn"
                 title="Вставить фото (только JPEG, свободное изменение размера)"
@@ -129,7 +136,6 @@
                 onclick="triggerImageInsert()"
               >
                 <span class="dev-icon">▣</span>
-                <span class="dev-label">JPEG</span>
               </button>
               <input type="file" id="doc-image-input" accept="image/jpeg,.jpg,.jpeg" class="hidden" />
 
@@ -141,7 +147,6 @@
                 onclick="openGraphModal()"
               >
                 <span class="dev-icon">ƒ(x)</span>
-                <span class="dev-label">График</span>
               </button>
 
               <button
@@ -152,7 +157,6 @@
                 onclick="toggleCalc()"
               >
                 <span class="dev-icon">∑=</span>
-                <span class="dev-label">Кальк.</span>
               </button>
 
               <button
@@ -163,7 +167,6 @@
                 onclick="insertNewSheet()"
               >
                 <span class="dev-icon">⊞</span>
-                <span class="dev-label">Лист</span>
               </button>
 
               <button
@@ -174,7 +177,6 @@
                 onclick="toggleLayoutEditMode()"
               >
                 <span class="dev-icon">◫</span>
-                <span class="dev-label">Макет</span>
               </button>
 
               <button
@@ -184,7 +186,15 @@
                 onclick="resetWorkspaceLayout()"
               >
                 <span class="dev-icon">↺</span>
-                <span class="dev-label">Сброс</span>
+              </button>
+
+              <button
+                type="button"
+                class="dev-tool-btn danger-tool"
+                title="Очистить текущий лист"
+                onclick="clearDocument()"
+              >
+                <span class="dev-icon">⌫</span>
               </button>
             </div>
           </aside>
@@ -201,7 +211,7 @@
       </section>
 
       <section class="sheet-view hidden" id="preset-view">
-<div class="preset-sheet-header">
+        <div class="preset-sheet-header">
           <input type="text" id="preset-name-input" class="title-input" placeholder="Название пресета..." />
           <input type="color" id="preset-color-input" class="color-picker-btn" value="#6366f1" title="Цвет пресета" onchange="changeActivePresetColor(this.value)" />
           <select id="preset-folder-select" class="font-select" onchange="assignActivePresetFolder(this.value)">
@@ -268,17 +278,17 @@
       </section>
     </main>
 
-    <!-- Панель пресетов (ручки с обеих сторон + папки) -->
+    <!-- Панель пресетов -->
     <aside class="presets-sidebar" id="presets-sidebar">
       <div class="panel-resize-handle left-handle" data-panel="presets-left" title="Потяните левый край панели пресетов"></div>
-<div class="panel-layout-badge">Пресеты · <span id="badge-presets-width">360px</span></div>
+      <div class="panel-layout-badge">Пресеты · <span id="badge-presets-width">360px</span></div>
       <div class="ai-header" style="padding-bottom:6px;">
         <span class="ai-title">Пресеты</span>
         <button type="button" class="inline-mini-btn" onclick="togglePanelVisibility('presets')" title="Скрыть панель пресетов">👁</button>
       </div>
-      <div class="presets-header">
-        <button class="flat-btn primary full-width" onclick="openAddPresetModal()">+ Добавить пресет</button>
-        <button class="flat-btn full-width" onclick="createPresetFolder()">+ Папка пресетов</button>
+      <div class="presets-header-row">
+        <button class="flat-btn subtle presets-add-btn" onclick="openAddPresetModal()">+ Пресет</button>
+        <button class="flat-btn ghost icon-square-btn" onclick="createPresetFolder()" title="Создать папку пресетов">📁+</button>
       </div>
       <div class="presets-folders" id="presets-folders"></div>
       <div class="presets-chips" id="presets-chips"></div>
@@ -426,7 +436,7 @@
     </div>
   </div>
 
-  <!-- Модальное окно графиков (Canvas + сразу Desmos и GeoGebra рядом) -->
+  <!-- Модальное окно графиков -->
   <div class="modal-backdrop hidden" id="graph-modal" onclick="closeModalOnBackdrop(event, 'graph-modal')">
     <div class="modal-card modal-wide">
       <div class="modal-header">
@@ -499,13 +509,13 @@
     </div>
   </div>
 
-<!-- Инженерный калькулятор (можно перетаскивать за заголовок) -->
+  <!-- Инженерный калькулятор -->
   <div class="calc-window hidden" id="calc-window">
     <div class="modal-header" id="calc-drag-handle" title="Перетащите окно">
       <h2>Инженерный калькулятор</h2>
       <button class="icon-close" onclick="toggleCalc(false)" aria-label="Закрыть">&times;</button>
     </div>
-<div id="calc-preview" class="calc-preview" title="Визуальный вид выражения">0</div>
+    <div id="calc-preview" class="calc-preview" title="Визуальный вид выражения">0</div>
     <input type="text" id="calc-input" class="calc-display" placeholder="sin(pi/2) + sqrt(9) + ln(e)" autocomplete="off" />
     <div class="calc-hint">Перетаскивай за заголовок · Выдели часть формулы в поле ниже для вставки</div>
     <div class="calc-grid">
@@ -565,7 +575,7 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="latex.js?v=4"></script>
-  <script src="editor.js?v=4"></script>
+  <script src="latex.js?v=5"></script>
+  <script src="editor.js?v=5"></script>
 </body>
 </html>
