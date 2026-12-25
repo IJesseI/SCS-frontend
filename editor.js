@@ -236,8 +236,29 @@ function toggleCalc(force) {
   }
 }
 
+function normalizeCalcPowersForLatex(expr) {
+  let s = String(expr || "");
+  // 9^() -> 9 (пустые скобки в степени игнорируются)
+  s = s.replace(/\^\s*\(\s*\)/g, "");
+  // 9^(87789) -> 9^{87789} (всё внутри скобок считается одной степенью)
+  s = s.replace(/\^\s*\(([^()]+)\)/g, "^{$1}");
+  return s;
+}
+
+function normalizeCalcPowersForEval(expr) {
+  let s = String(expr || "");
+  // 9^() -> 9
+  s = s.replace(/\^\s*\(\s*\)/g, "");
+  // 9^(87789) -> 9**(87789)
+  s = s.replace(/\^\s*\(([^()]+)\)/g, "**($1)");
+  // Обычные степени 9^2 -> 9**2
+  s = s.replace(/\^/g, "**");
+  return s;
+}
+
 function exprToLatexPreview(expr) {
-  return String(expr || "")
+  let s = normalizeCalcPowersForLatex(expr);
+  return s
     .replace(/\bpi\b/gi, "\\pi ")
     .replace(/\bsqrt\s*\(([^()]*)\)/gi, "\\sqrt{$1}")
     .replace(/\bcbrt\s*\(([^()]*)\)/gi, "\\sqrt[3]{$1}")
@@ -308,8 +329,7 @@ function calcEval() {
   const inp = document.getElementById("calc-input");
   if (!inp) return;
   try {
-    const expr = inp.value
-      .replace(/\^/g, "**")
+    const expr = normalizeCalcPowersForEval(inp.value)
       .replace(/\bpi\b/gi, "Math.PI")
       .replace(/\bans\b/gi, `(${calcLastAns})`)
       .replace(/\bln\s*\(/gi, "Math.log(")
@@ -319,6 +339,7 @@ function calcEval() {
     if (!Number.isFinite(res)) throw new Error("Некорректный результат");
     calcLastAns = res;
     inp.value = String(res);
+    updateCalcPreview();
   } catch {
     showToast("Ошибка в выражении калькулятора");
   }
@@ -1702,10 +1723,14 @@ function renderActivePresetSheet() {
   renderActivePresetSheetListOnly(preset);
 }
 
+window.onFormulaDragStart = function (e, latex) {
+  e.dataTransfer.setData("text/plain", JSON.stringify({ type: "formula", latex }));
+};
+
 function renderActivePresetSheetListOnly(preset) {
   presetFormulasListEl.innerHTML = preset.formulas
     .map((f, idx) => `
-      <div class="preset-formula-item ${f.id === activeFormulaId ? "active" : ""}" onclick="selectPresetFormula('${f.id}')">
+      <div class="preset-formula-item ${f.id === activeFormulaId ? "active" : ""}" draggable="true" ondragstart='onFormulaDragStart(event, ${JSON.stringify(f.latex || "")})' onclick="selectPresetFormula('${f.id}')">
         <div class="formula-item-content">
           <div class="formula-item-render">${renderLatexToHtml(f.latex)}</div>
           <div class="formula-item-raw">#${idx + 1} · ${escapeHtml(f.latex || "пусто")}</div>
@@ -1715,7 +1740,6 @@ function renderActivePresetSheetListOnly(preset) {
     `)
     .join("");
 }
-
 function selectPresetFormula(formulaId) {
   activeFormulaId = formulaId;
   scriptMode = null;
@@ -1840,7 +1864,7 @@ window.onPresetDragStart = function (e, presetId) {
     e.dataTransfer.setData("text/plain", JSON.stringify({ type: "preset", id: presetId }));
   };
 
-  window.onPresetFolderDrop = function (e, folderId) {
+window.onPresetFolderDrop = function (e, folderId) {
     e.preventDefault();
     e.currentTarget.classList.remove("dragover");
     try {
@@ -1853,6 +1877,25 @@ window.onPresetDragStart = function (e, presetId) {
         renderPresetFolderOptions();
         renderPresetsSidebar();
         showToast(`Пресет «${preset.name}» перемещён в папку`);
+      } else if (data.type === "formula" && (data.latex || "").trim()) {
+        const folder = presetFolders.find(f => f.id === folderId);
+        if (!folder) return;
+        let targetPreset = presets.find(p => p.folderId === folderId);
+        if (!targetPreset) {
+          targetPreset = {
+            id: makeId(),
+            name: folder.name,
+            folderId,
+            formulas: []
+          };
+          presets.push(targetPreset);
+        }
+        targetPreset.formulas.push({ id: makeId(), latex: data.latex.trim() });
+        persistPresets();
+        renderPresetFolderOptions();
+        renderPresetsSidebar();
+        if (activeTabId === targetPreset.id) renderActivePresetSheet();
+        showToast(`Формула добавлена в папку «${folder.name}»`);
       }
     } catch {}
   };
@@ -1896,9 +1939,9 @@ window.onPresetDragStart = function (e, presetId) {
     return;
   }
 
-  presetsFeedEl.innerHTML = combined
+presetsFeedEl.innerHTML = combined
     .map((item, idx) => `
-      <button class="feed-formula-card" onclick="openVarsModal(${idx})">
+      <button class="feed-formula-card" draggable="true" ondragstart='onFormulaDragStart(event, ${JSON.stringify(item.latex)})' onclick="openVarsModal(${idx})">
         <div class="feed-formula-source">${escapeHtml(item.presetName)}</div>
         <div class="feed-formula-render">${renderLatexToHtml(item.latex)}</div>
       </button>
