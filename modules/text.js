@@ -113,6 +113,7 @@ window.SCSModules.text = {
       </datalist>
 
       <button class="tool-btn" onmousedown="event.preventDefault()" onclick="insertTabIndent()" title="Вставить табуляцию (отступ)">⇥ Tab</button>
+      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="removeTabIndent()" title="Обратный таб — убрать отступ (или Shift+Tab)">⇤ Back-Tab</button>
       <button class="tool-btn" id="first-line-indent-btn" onmousedown="event.preventDefault()" onclick="toggleFirstLineIndent()" title="Красная строка для абзаца">¶ Красная строка</button>
 
       <span class="ribbon-sep"></span>
