@@ -1189,3 +1189,36 @@ body.is-resizing-table-row * {
 .word-sheet p {
   margin: 4px 0;
 }
+/* === Фиксированный размер листа (A4, A5, пользовательский и др.) === */
+.ribbon-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dev-size-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.pages-stack.fixed-page-mode {
+  align-items: center;
+  padding: 20px 12px;
+  gap: 20px;
+}
+
+.pages-stack.fixed-page-mode .page-frame {
+  width: var(--fixed-page-w, 210mm);
+  max-width: 100%;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+}
+
+.pages-stack.fixed-page-mode .word-sheet {
+  width: 100%;
+  min-height: var(--fixed-page-h, 297mm);
+  border-bottom: none;
+}
