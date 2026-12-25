@@ -13,6 +13,8 @@ const DEFAULT_LAYOUT = {
   presetsWidth: 360
 };
 
+const RIBBON_ORDER = ["text", "styles", "tables", "insert", "calc", "dev"];
+
 const GREEK_VARS = new Set([
   "\\alpha", "\\beta", "\\gamma", "\\delta", "\\epsilon", "\\varepsilon",
   "\\zeta", "\\eta", "\\theta", "\\vartheta", "\\iota", "\\kappa",
@@ -122,12 +124,13 @@ const SYMBOL_CATEGORIES = [
     ]
   }
 ];
-let activeRibbonId = "text";
+
 let presets = [];
 let presetFolders = [];
 let tabFolders = [];
 let openTabIds = [];
 let activeTabId = "document";
+let activeRibbonId = "text";
 let activeFormulaId = null;
 let activeSymbolCat = 0;
 let activeModalSymbolCat = 0;
@@ -144,7 +147,14 @@ let formulaModeActive = false;
 let layoutEditMode = false;
 let currentLayout = { ...DEFAULT_LAYOUT };
 let currentDocFont = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+window.currentDocFontSize = Number(localStorage.getItem("scs-editor-font-size-v1")) || 16;
+window.currentLineHeight = localStorage.getItem("scs-editor-line-height-v1") || "1.7";
+window.currentFirstLineIndent = false;
 let activePageEl = null;
+let autoPageTimer = null;
+
+window.activeTableWrap = null;
+let tableResizeState = null;
 
 const docTitleEl = document.getElementById("doc-title");
 const docTagEl = document.getElementById("doc-tag");
@@ -215,6 +225,31 @@ function saveToLocalProfile() {
   };
   localStorage.setItem(STORAGE_PROFILE_WORK_KEY, JSON.stringify(snapshot));
   showToast(`Работа сохранена в локальный профиль (${snapshot.savedAt})`);
+}
+
+/* === Управление модульной лентой подблоков (Ribbon) === */
+function renderRibbonTabs() {
+  const tabsEl = document.getElementById("ribbon-tabs");
+  if (!tabsEl || !window.SCSModules) return;
+  tabsEl.innerHTML = RIBBON_ORDER
+    .filter(id => window.SCSModules[id])
+    .map(id => {
+      const mod = window.SCSModules[id];
+      const activeClass = id === activeRibbonId ? "active" : "";
+      return `<button type="button" class="ribbon-tab ${activeClass}" onclick="switchRibbonTab('${id}')">${mod.title}</button>`;
+    })
+    .join("");
+}
+
+function switchRibbonTab(id) {
+  if (!window.SCSModules || !window.SCSModules[id]) return;
+  activeRibbonId = id;
+  renderRibbonTabs();
+  const contentEl = document.getElementById("ribbon-content");
+  if (!contentEl) return;
+  const mod = window.SCSModules[id];
+  contentEl.innerHTML = mod.render();
+  if (typeof mod.onMount === "function") mod.onMount();
 }
 
 /* === Инженерный калькулятор === */
@@ -384,6 +419,46 @@ function getActivePage() {
 }
 function getAllPagesText() { return getPages().map(p => p.innerText || "").join("\n\n"); }
 
+function checkPageOverflowAndCreateNext(sheet) {
+  if (!sheet) return;
+  const stack = document.getElementById("pages-stack");
+  if (!stack || !stack.classList.contains("fixed-page-mode")) return;
+
+  if (sheet.scrollHeight > sheet.clientHeight + 2) {
+    const pages = getPages();
+    const idx = pages.indexOf(sheet);
+    let nextSheet = pages[idx + 1];
+
+    if (!nextSheet) {
+      nextSheet = createPageElement("");
+      showToast(`Лист ${idx + 1} заполнен — создан лист ${idx + 2}`);
+    }
+
+    const lastNode = sheet.lastChild;
+    if (lastNode && sheet.childNodes.length > 1) {
+      if (nextSheet.firstChild) {
+        nextSheet.insertBefore(lastNode, nextSheet.firstChild);
+      } else {
+        nextSheet.appendChild(lastNode);
+      }
+    }
+
+    activePageEl = nextSheet;
+    nextSheet.focus();
+    const sel = window.getSelection();
+    if (sel) {
+      const range = document.createRange();
+      range.selectNodeContents(nextSheet);
+      range.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+
+    updateStats();
+    saveDocumentDraft(true);
+  }
+}
+
 function createPageElement(initialHtml = "") {
   const frame = document.createElement("div");
   frame.className = "page-frame";
@@ -416,7 +491,6 @@ function createPageElement(initialHtml = "") {
   sheet.addEventListener("focus", () => { activePageEl = sheet; updateFormatToolbarState(); });
   sheet.addEventListener("keyup", () => { activePageEl = sheet; saveSelection(); updateFormatToolbarState(); });
   sheet.addEventListener("mouseup", () => { activePageEl = sheet; saveSelection(); updateFormatToolbarState(); });
-  sheet.addEventListener("input", () => { activePageEl = sheet; normalizePageMedia(sheet); updateStats(); });
   sheet.addEventListener("input", () => {
     activePageEl = sheet;
     normalizePageMedia(sheet);
@@ -424,6 +498,7 @@ function createPageElement(initialHtml = "") {
     clearTimeout(autoPageTimer);
     autoPageTimer = setTimeout(() => checkPageOverflowAndCreateNext(sheet), 40);
   });
+
   sheet.addEventListener("paste", (event) => {
     const items = event.clipboardData?.items;
     if (!items) return;
@@ -481,51 +556,8 @@ function insertNewSheet() {
   saveDocumentDraft(true);
   showToast(`Добавлен лист ${getPages().length}`);
 }
-/* === Автоматическое создание нового листа, если на текущем не хватает места === */
-let autoPageTimer = null;
 
-function checkPageOverflowAndCreateNext(sheet) {
-  if (!sheet) return;
-  const stack = document.getElementById("pages-stack");
-  if (!stack || !stack.classList.contains("fixed-page-mode")) return;
-
-  // Проверяем, вышел ли контент за нижнюю границу листа
-  if (sheet.scrollHeight > sheet.clientHeight + 2) {
-    const pages = getPages();
-    const idx = pages.indexOf(sheet);
-    let nextSheet = pages[idx + 1];
-
-    if (!nextSheet) {
-      nextSheet = createPageElement("");
-      showToast(`Лист ${idx + 1} заполнен — создан лист ${idx + 2}`);
-    }
-
-    // Переносим последний дочерний узел на новый лист, если это блок/текст
-    const lastNode = sheet.lastChild;
-    if (lastNode && sheet.childNodes.length > 1) {
-      if (nextSheet.firstChild) {
-        nextSheet.insertBefore(lastNode, nextSheet.firstChild);
-      } else {
-        nextSheet.appendChild(lastNode);
-      }
-    }
-
-    // Переводим фокус и курсор в начало перенесённого фрагмента / нового листа
-    activePageEl = nextSheet;
-    nextSheet.focus();
-    const sel = window.getSelection();
-    if (sel) {
-      const range = document.createRange();
-      range.selectNodeContents(nextSheet);
-      range.collapse(false);
-      sel.removeAllRanges();
-      sel.addRange(range);
-    }
-
-    updateStats();
-    saveDocumentDraft(true);
-  }
-}
+/* === Шрифты и расширенный текстовый блок === */
 function changeDocFont(fontValue) {
   currentDocFont = fontValue;
   const page = getActivePage();
@@ -533,10 +565,15 @@ function changeDocFont(fontValue) {
   document.execCommand("fontName", false, fontValue);
   localStorage.setItem(STORAGE_FONT_KEY, fontValue);
 }
-/* === Расширенные функции текстового блока === */
-window.currentDocFontSize = Number(localStorage.getItem("scs-editor-font-size-v1")) || 16;
-window.currentLineHeight = localStorage.getItem("scs-editor-line-height-v1") || "1.7";
-window.currentFirstLineIndent = false;
+
+function loadDocFont() {
+  const saved = localStorage.getItem(STORAGE_FONT_KEY);
+  const select = document.getElementById("font-select");
+  if (saved) {
+    currentDocFont = saved;
+    if (select) select.value = saved;
+  }
+}
 
 function changeDocFontSize(pxVal) {
   const size = Math.max(8, Math.min(72, Number(pxVal) || 16));
@@ -544,10 +581,8 @@ function changeDocFontSize(pxVal) {
   localStorage.setItem("scs-editor-font-size-v1", String(size));
 
   const page = getActivePage();
-  // Применяется и к новому тексту на листе
   page.style.fontSize = `${size}px`;
 
-  // И к выделенному тексту, если есть выделение
   const sel = window.getSelection();
   if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
     const range = sel.getRangeAt(0);
@@ -638,14 +673,6 @@ function toggleFirstLineIndent() {
   if (btn) btn.classList.toggle("active", window.currentFirstLineIndent);
   saveDocumentDraft(true);
 }
-function loadDocFont() {
-  const saved = localStorage.getItem(STORAGE_FONT_KEY);
-  const select = document.getElementById("font-select");
-  if (saved) {
-    currentDocFont = saved;
-    if (select) select.value = saved;
-  }
-}
 
 function updateFormatToolbarState() {
   const setActive = (fmt, isActive) => {
@@ -655,7 +682,12 @@ function updateFormatToolbarState() {
   try {
     setActive("bold", document.queryCommandState("bold"));
     setActive("italic", document.queryCommandState("italic"));
+    setActive("underline", document.queryCommandState("underline"));
     setActive("ul", document.queryCommandState("insertUnorderedList"));
+    setActive("align-left", document.queryCommandState("justifyLeft"));
+    setActive("align-center", document.queryCommandState("justifyCenter"));
+    setActive("align-right", document.queryCommandState("justifyRight"));
+    setActive("align-justify", document.queryCommandState("justifyFull"));
     const block = (document.queryCommandValue("formatBlock") || "").toLowerCase();
     setActive("h2", block === "h2");
     setActive("blockquote", block === "blockquote");
@@ -694,8 +726,8 @@ function loadWorkspaceLayout() {
 function toggleLayoutEditMode(forceState) {
   layoutEditMode = typeof forceState === "boolean" ? forceState : !layoutEditMode;
   document.body.classList.toggle("layout-edit-mode", layoutEditMode);
-  document.getElementById("layout-mode-banner").classList.toggle("hidden", !layoutEditMode);
-  document.getElementById("btn-layout-mode").classList.toggle("active", layoutEditMode);
+  document.getElementById("layout-mode-banner")?.classList.toggle("hidden", !layoutEditMode);
+  document.getElementById("btn-layout-mode")?.classList.toggle("active", layoutEditMode);
   if (layoutEditMode) showToast("Режим макета: тяните левый или правый край панелей");
 }
 
@@ -740,6 +772,23 @@ document.addEventListener("mousemove", (e) => {
     const newH = Math.max(40, Math.min(900, activeMediaDrag.startHeight + dy));
     activeMediaDrag.wrap.style.width = `${Math.round(newW)}px`;
     activeMediaDrag.wrap.style.height = `${Math.round(newH)}px`;
+    return;
+  }
+
+  if (tableResizeState) {
+    if (tableResizeState.type === "col") {
+      const newW = Math.max(50, Math.round(tableResizeState.startWidth + (e.clientX - tableResizeState.startX)));
+      Array.from(tableResizeState.table.rows).forEach(r => {
+        const targetCell = r.cells[tableResizeState.colIndex];
+        if (targetCell) targetCell.style.width = `${newW}px`;
+      });
+    } else if (tableResizeState.type === "row") {
+      const newH = Math.max(26, Math.round(tableResizeState.startHeight + (e.clientY - tableResizeState.startY)));
+      tableResizeState.row.style.height = `${newH}px`;
+      Array.from(tableResizeState.row.cells).forEach(c => {
+        c.style.height = `${newH}px`;
+      });
+    }
   }
 });
 
@@ -753,6 +802,12 @@ document.addEventListener("mouseup", () => {
   if (activeMediaDrag) {
     activeMediaDrag.wrap.classList.remove("resizing");
     activeMediaDrag = null;
+    saveDocumentDraft(true);
+  }
+  if (tableResizeState) {
+    tableResizeState.handle.classList.remove("dragging");
+    document.body.classList.remove("is-resizing-table-col", "is-resizing-table-row");
+    tableResizeState = null;
     saveDocumentDraft(true);
   }
 });
@@ -809,6 +864,49 @@ function normalizePageMedia(sheet) {
 }
 
 pagesStackEl.addEventListener("mousedown", (e) => {
+  const colResizer = e.target.closest(".tbl-col-resizer");
+  const rowResizer = e.target.closest(".tbl-row-resizer");
+  if (colResizer || rowResizer) {
+    e.preventDefault();
+    e.stopPropagation();
+    const cell = (colResizer || rowResizer).parentElement;
+    const row = cell.parentElement;
+    const table = cell.closest(".doc-table");
+    const wrap = cell.closest(".doc-table-wrap");
+    if (!cell || !row || !table || !wrap) return;
+    setActiveTable(wrap);
+
+    if (colResizer) {
+      colResizer.classList.add("dragging");
+      document.body.classList.add("is-resizing-table-col");
+      tableResizeState = {
+        type: "col",
+        handle: colResizer,
+        table,
+        colIndex: cell.cellIndex,
+        startX: e.clientX,
+        startWidth: cell.getBoundingClientRect().width
+      };
+    } else {
+      rowResizer.classList.add("dragging");
+      document.body.classList.add("is-resizing-table-row");
+      tableResizeState = {
+        type: "row",
+        handle: rowResizer,
+        row,
+        startY: e.clientY,
+        startHeight: row.getBoundingClientRect().height
+      };
+    }
+    return;
+  }
+
+  const tblWrap = e.target.closest(".doc-table-wrap");
+  if (tblWrap) {
+    ensureTableStructure(tblWrap);
+    setActiveTable(tblWrap);
+  }
+
   const handle = e.target.closest(".media-resize-handle");
   if (handle) {
     e.preventDefault();
@@ -830,6 +928,7 @@ pagesStackEl.addEventListener("mousedown", (e) => {
     };
     return;
   }
+
   const mathEl = e.target.closest(".doc-math");
   if (mathEl && !mathEl.classList.contains("editing") && !mathEl.classList.contains("latex-mode")) {
     e.preventDefault();
@@ -837,7 +936,7 @@ pagesStackEl.addEventListener("mousedown", (e) => {
     activePageEl = mathEl.closest(".word-sheet") || activePageEl;
     openInlineEditor(mathEl);
   }
-});
+}, true);
 
 pagesStackEl.addEventListener("click", (e) => {
   const delMedia = e.target.closest(".media-delete-btn");
@@ -858,9 +957,6 @@ pagesStackEl.addEventListener("click", (e) => {
 });
 
 /* === Таблицы (блоки с названием, параметрами и растягиванием строк/столбцов) === */
-window.activeTableWrap = null;
-let tableResizeState = null;
-
 function openTableModal() {
   saveSelection();
   const titleEl = document.getElementById("table-title-input");
@@ -882,22 +978,15 @@ function setActiveTable(wrap) {
     window.activeTableWrap.classList.remove("is-active");
   }
   window.activeTableWrap = wrap || null;
-  if (wrap) {
-    wrap.classList.add("is-active");
-  }
-  // Если открыт подблок «Таблицы», обновляем его кнопки параметров
-  if (typeof activeRibbonId !== "undefined" && activeRibbonId === "tables") {
-    switchRibbonTab("tables");
-  }
+  if (wrap) wrap.classList.add("is-active");
+  if (activeRibbonId === "tables") switchRibbonTab("tables");
 }
 
 function clearActiveTable() {
   if (window.activeTableWrap) {
     window.activeTableWrap.classList.remove("is-active");
     window.activeTableWrap = null;
-    if (typeof activeRibbonId !== "undefined" && activeRibbonId === "tables") {
-      switchRibbonTab("tables");
-    }
+    if (activeRibbonId === "tables") switchRibbonTab("tables");
   }
 }
 
@@ -905,8 +994,6 @@ function attachTableResizers(wrap) {
   if (!wrap) return;
   const table = wrap.querySelector(".doc-table");
   if (!table) return;
-
-  // Удаляем старые ручки, чтобы не дублировались
   table.querySelectorAll(".tbl-col-resizer, .tbl-row-resizer").forEach(el => el.remove());
 
   Array.from(table.rows).forEach((row) => {
@@ -980,7 +1067,7 @@ function confirmInsertTable() {
   insertNodeAtCursor(wrap);
   attachTableResizers(wrap);
   setActiveTable(wrap);
-  if (typeof switchRibbonTab === "function") switchRibbonTab("tables");
+  switchRibbonTab("tables");
   wrap.querySelector("tbody td, thead th")?.focus();
   updateStats();
   saveDocumentDraft(true);
@@ -1051,28 +1138,31 @@ function handleTableAction(wrap, act) {
     }
   }
 
-  if (typeof activeRibbonId !== "undefined" && activeRibbonId === "tables") {
-    switchRibbonTab("tables");
-  }
+  if (activeRibbonId === "tables") switchRibbonTab("tables");
   updateStats();
   saveDocumentDraft(true);
 }
 
-/* Глобальные функции для кнопок подблока «Таблицы» в ленте */
 function tableActionActive(act) {
   if (!window.activeTableWrap) return showToast("Сначала кликните внутрь таблицы");
-  handleTableAction(window.activeTableWrap, act);
+  const wrap = window.activeTableWrap;
+  handleTableAction(wrap, act);
+  if (act !== "del-tbl" && document.body.contains(wrap)) setActiveTable(wrap);
 }
 
 function toggleActiveTableHeader() {
   if (!window.activeTableWrap) return showToast("Сначала кликните внутрь таблицы");
-  handleTableAction(window.activeTableWrap, "toggle-header");
+  const wrap = window.activeTableWrap;
+  handleTableAction(wrap, "toggle-header");
+  if (document.body.contains(wrap)) setActiveTable(wrap);
 }
 
 function toggleActiveTableStyle(cls) {
   if (!window.activeTableWrap) return showToast("Сначала кликните внутрь таблицы");
-  window.activeTableWrap.classList.toggle(cls);
-  if (typeof switchRibbonTab === "function") switchRibbonTab("tables");
+  const wrap = window.activeTableWrap;
+  wrap.classList.toggle(cls);
+  switchRibbonTab("tables");
+  setActiveTable(wrap);
   saveDocumentDraft(true);
 }
 
@@ -1091,89 +1181,21 @@ function resetActiveTableSizes() {
   showToast("Размеры строк и столбцов сброшены");
 }
 
-/* Активация блока таблицы при клике внутрь */
-pagesStackEl.addEventListener("mousedown", (e) => {
-  const colResizer = e.target.closest(".tbl-col-resizer");
-  const rowResizer = e.target.closest(".tbl-row-resizer");
-  if (colResizer || rowResizer) {
-    e.preventDefault();
-    e.stopPropagation();
-    const cell = (colResizer || rowResizer).parentElement;
-    const row = cell.parentElement;
-    const table = cell.closest(".doc-table");
-    const wrap = cell.closest(".doc-table-wrap");
-    if (!cell || !row || !table || !wrap) return;
-    setActiveTable(wrap);
-
-    if (colResizer) {
-      colResizer.classList.add("dragging");
-      document.body.classList.add("is-resizing-table-col");
-      tableResizeState = {
-        type: "col",
-        handle: colResizer,
-        table,
-        colIndex: cell.cellIndex,
-        startX: e.clientX,
-        startWidth: cell.getBoundingClientRect().width
-      };
-    } else {
-      rowResizer.classList.add("dragging");
-      document.body.classList.add("is-resizing-table-row");
-      tableResizeState = {
-        type: "row",
-        handle: rowResizer,
-        row,
-        startY: e.clientY,
-        startHeight: row.getBoundingClientRect().height
-      };
-    }
-    return;
-  }
-
-  const wrap = e.target.closest(".doc-table-wrap");
-  if (wrap) {
-    ensureTableStructure(wrap);
-    setActiveTable(wrap);
-  }
-}, true);
-
-document.addEventListener("mousemove", (e) => {
-  if (!tableResizeState) return;
-  if (tableResizeState.type === "col") {
-    const newW = Math.max(50, Math.round(tableResizeState.startWidth + (e.clientX - tableResizeState.startX)));
-    Array.from(tableResizeState.table.rows).forEach(r => {
-      const targetCell = r.cells[tableResizeState.colIndex];
-      if (targetCell) targetCell.style.width = `${newW}px`;
-    });
-  } else if (tableResizeState.type === "row") {
-    const newH = Math.max(26, Math.round(tableResizeState.startHeight + (e.clientY - tableResizeState.startY)));
-    tableResizeState.row.style.height = `${newH}px`;
-    Array.from(tableResizeState.row.cells).forEach(c => {
-      c.style.height = `${newH}px`;
-    });
-  }
-});
-
-document.addEventListener("mouseup", () => {
-  if (!tableResizeState) return;
-  tableResizeState.handle.classList.remove("dragging");
-  document.body.classList.remove("is-resizing-table-col", "is-resizing-table-row");
-  tableResizeState = null;
-  saveDocumentDraft(true);
-});
-
 document.addEventListener("click", (e) => {
+  if (!e.target || !document.contains(e.target)) return;
   if (
     !e.target.closest(".doc-table-wrap") &&
     !e.target.closest(".ribbon-content") &&
     !e.target.closest(".ribbon-tabs") &&
-    !e.target.closest("#table-modal")
+    !e.target.closest(".ribbon-tabs-row") &&
+    !e.target.closest(".toolbar") &&
+    !e.target.closest("#table-modal") &&
+    !e.target.closest(".modal-card")
   ) {
     clearActiveTable();
   }
 });
 
-/* Навигация по ячейкам таблицы через Tab / Shift+Tab */
 pagesStackEl.addEventListener("keydown", (e) => {
   if (e.key !== "Tab") return;
   const cell = e.target.closest(".doc-table td, .doc-table th");
@@ -1183,13 +1205,9 @@ pagesStackEl.addEventListener("keydown", (e) => {
   const cells = Array.from(table.querySelectorAll("th, td"));
   const idx = cells.indexOf(cell);
   if (idx === -1) return;
-  if (e.shiftKey) {
-    if (idx > 0) cells[idx - 1].focus();
-  } else if (idx + 1 < cells.length) {
-    cells[idx + 1].focus();
-  } else {
-    handleTableAction(table.closest(".doc-table-wrap"), "add-row");
-  }
+  if (e.shiftKey) { if (idx > 0) cells[idx - 1].focus(); }
+  else if (idx + 1 < cells.length) cells[idx + 1].focus();
+  else handleTableAction(table.closest(".doc-table-wrap"), "add-row");
 });
 
 /* === Конструкции === */
@@ -1277,13 +1295,13 @@ function insertSymbolIntoActiveTarget(label, code) {
   saveDocumentDraft(true);
 }
 
-/* === Картинки === */
+/* === Загрузка JPEG === */
 function triggerImageInsert() {
   saveSelection();
-  document.getElementById("doc-image-input").click();
+  document.getElementById("doc-image-input")?.click();
 }
 
-document.getElementById("doc-image-input").addEventListener("change", (e) => {
+document.getElementById("doc-image-input")?.addEventListener("change", (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
   const isJpeg = file.type === "image/jpeg" || /\.jpe?g$/i.test(file.name);
@@ -2404,7 +2422,7 @@ document.addEventListener("click", (event) => {
     event.target.closest(".modal-card") ||
     event.target.closest("#formula-mode-btn") ||
     event.target.closest("#formula-constructs-btn") ||
-    event.target.closest(".dev-toolbar") ||
+    event.target.closest(".ribbon-content") ||
     event.target.closest("#calc-window")
   ) return;
   closeInlineEditor(activeInlineBlock);
@@ -2529,6 +2547,7 @@ function saveAll() { persistPresets(); saveDocumentDraft(false); }
 
 function clearDocument() {
   activeInlineBlock = null; activeCaseRow = null; formulaModeActive = false; updateFormulaModeBtn();
+  clearActiveTable();
   docTitleEl.value = ""; docTagEl.value = "";
   pagesStackEl.innerHTML = ""; activePageEl = createPageElement("");
   aiHistory = []; renderAiHistory();
@@ -2537,38 +2556,7 @@ function clearDocument() {
   updateStats();
   showToast("Лист документа очищен");
 }
-/* === Управление модульной лентой подблоков (Ribbon) === */
-const RIBBON_ORDER = ["text", "styles", "tables", "insert", "calc", "dev"];
 
-function renderRibbonTabs() {
-  const tabsEl = document.getElementById("ribbon-tabs");
-  if (!tabsEl || !window.SCSModules) return;
-  tabsEl.innerHTML = RIBBON_ORDER
-    .filter(id => window.SCSModules[id])
-    .map(id => {
-      const mod = window.SCSModules[id];
-      const activeClass = id === activeRibbonId ? "active" : "";
-      return `<button type="button" class="ribbon-tab ${activeClass}" onclick="switchRibbonTab('${id}')">${mod.title}</button>`;
-    })
-    .join("");
-}
-
-function switchRibbonTab(id) {
-  if (!window.SCSModules || !window.SCSModules[id]) return;
-  activeRibbonId = id;
-  renderRibbonTabs();
-  const contentEl = document.getElementById("ribbon-content");
-  if (!contentEl) return;
-  const mod = window.SCSModules[id];
-  contentEl.innerHTML = mod.render();
-  if (typeof mod.onMount === "function") mod.onMount();
-}
-
-function quickInsertTable(rows, cols) {
-  document.getElementById("table-rows-input").value = rows;
-  document.getElementById("table-cols-input").value = cols;
-  confirmInsertTable();
-}
 function loadState() {
   pagesStackEl.innerHTML = "";
   let loadedPages = [];
@@ -2584,7 +2572,7 @@ function loadState() {
       aiHistory = Array.isArray(draft.aiHistory) ? draft.aiHistory : [];
       if (draft.updatedAt) document.getElementById("save-state").textContent = `Загружен черновик от ${draft.updatedAt}`;
     }
-  switchRibbonTab("text");} catch {}
+  } catch {}
 
   if (!loadedPages.length) loadedPages = [""];
   loadedPages.forEach(html => createPageElement(html));
@@ -2594,11 +2582,16 @@ function loadState() {
   try { presetFolders = JSON.parse(localStorage.getItem(STORAGE_PRESET_FOLDERS_KEY) || "[]") || []; } catch { presetFolders = []; }
   try { tabFolders = JSON.parse(localStorage.getItem(STORAGE_TAB_FOLDERS_KEY) || "[]") || []; } catch { tabFolders = []; }
 
-  loadWorkspaceLayout(); loadDocFont(); renderAiHistory(); updateStats();
   loadWorkspaceLayout();
   if (typeof window.applyPageSize === "function") window.applyPageSize();
-  loadDocFont(); renderAiHistory(); updateStats();
-  renderSymbolPalette(); renderTabs(); renderPresetFolderOptions(); renderPresetsSidebar();
+  loadDocFont();
+  renderAiHistory();
+  updateStats();
+  renderSymbolPalette();
+  renderTabs();
+  renderPresetFolderOptions();
+  renderPresetsSidebar();
+  switchRibbonTab("text");
 }
 
 let toastTimer;
