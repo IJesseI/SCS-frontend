@@ -1458,7 +1458,42 @@ function insertNodeAtCursor(node) {
   }
 }
 
-/* === Графики === */
+/* === Графики (с поддержкой подписей осей, LaTeX и GeoGebra 2D/3D) === */
+function latexToJsExpr(raw) {
+  let s = String(raw || "").trim();
+  if (!s) return "";
+
+  // Убираем обрамление $...$ и префикс y = / f(x) =
+  s = s.replace(/^\$+|\$+$/g, "").replace(/^(?:y|f\s*\(\s*x\s*\))\s*=\s*/i, "");
+
+  // Простые дроби \frac{a}{b} -> ((a)/(b))
+  for (let i = 0; i < 4; i++) {
+    s = s.replace(/\\d?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "(($1)/($2))");
+  }
+  // Корни \sqrt{x} -> sqrt(x)
+  s = s.replace(/\\sqrt\s*\{([^{}]*)\}/g, "sqrt($1)");
+  // Степени x^{2} -> x**(2), x^2 -> x**2
+  s = s.replace(/\^\s*\{([^{}]*)\}/g, "**($1)");
+  s = s.replace(/\^\s*([a-zA-Z0-9]+)/g, "**($1)");
+  // Модуль \left|x\right| или |x|
+  s = s.replace(/\\left\||\\right\|/g, "|");
+  s = s.replace(/\|([^|]+)\|/g, "abs($1)");
+  // Умножение и константы
+  s = s.replace(/\\cdot|\\times/g, "*");
+  s = s.replace(/\\pi\b/g, "PI");
+  s = s.replace(/\\left|\\right/g, "");
+  // Математические функции из LaTeX
+  s = s.replace(/\\(sin|cos|tan|asin|acos|atan|sinh|cosh|tanh|exp|abs|floor|ceil)\b/g, "$1");
+  s = s.replace(/\\ln\b/g, "log");
+  s = s.replace(/\\log_?\{?10\}?/g, "log10");
+  // Оставшиеся фигурные скобки -> круглые
+  s = s.replace(/\{/g, "(").replace(/\}/g, ")");
+  // Убираем возможные пробелы перед скобками функций
+  s = s.replace(/\b(sin|cos|tan|sqrt|log|log10|exp|abs)\s+\(/g, "$1(");
+
+  return s;
+}
+
 function openGraphModal() {
   saveSelection();
   document.getElementById("graph-modal").classList.remove("hidden");
@@ -1472,19 +1507,23 @@ function quickInsertEmbed(url) {
 
 function drawGraphPreview() {
   const canvas = document.getElementById("graph-preview-canvas");
+  if (!canvas) return;
   const ctx = canvas.getContext("2d");
-  const expr = (document.getElementById("graph-expr-input").value || "").trim();
-  const xmin = parseFloat(document.getElementById("graph-xmin").value) || -10;
-  const xmax = parseFloat(document.getElementById("graph-xmax").value) || 10;
+  const rawExpr = (document.getElementById("graph-expr-input")?.value || "").trim();
+  const jsExpr = latexToJsExpr(rawExpr);
+  const xLabel = (document.getElementById("graph-xlabel")?.value || "x").trim();
+  const yLabel = (document.getElementById("graph-ylabel")?.value || "y").trim();
+  const xmin = parseFloat(document.getElementById("graph-xmin")?.value) || -10;
+  const xmax = parseFloat(document.getElementById("graph-xmax")?.value) || 10;
   const w = canvas.width;
   const h = canvas.height;
 
   ctx.fillStyle = "#0b1220";
   ctx.fillRect(0, 0, w, h);
-  if (!expr || xmax <= xmin) return;
+  if (!jsExpr || xmax <= xmin) return;
 
   let fn;
-  try { fn = new Function("x", `with (Math) { return (${expr}); }`); }
+  try { fn = new Function("x", `with (Math) { return (${jsExpr}); }`); }
   catch { showToast("Ошибка в выражении функции"); return; }
 
   const samples = [];
@@ -1499,54 +1538,73 @@ function drawGraphPreview() {
   }
   if (!Number.isFinite(ymin) || !Number.isFinite(ymax)) return;
   if (Math.abs(ymax - ymin) < 1e-9) { ymin -= 1; ymax += 1; }
-  const pad = (ymax - ymin) * 0.1;
+  const pad = (ymax - ymin) * 0.12;
   ymin -= pad; ymax += pad;
 
   const toX = (x) => ((x - xmin) / (xmax - xmin)) * w;
   const toY = (y) => h - ((y - ymin) / (ymax - ymin)) * h;
 
-  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+  // Сетка
+  ctx.strokeStyle = "#1e293b";
+  ctx.lineWidth = 1;
   for (let i = 1; i < 10; i++) {
-    const gx = (i / 10) * w; const gy = (i / 10) * h;
+    const gx = (i / 10) * w;
+    const gy = (i / 10) * h;
     ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
   }
-  ctx.strokeStyle = "#64748b"; ctx.lineWidth = 1.5;
-  if (xmin <= 0 && xmax >= 0) { const ox = toX(0); ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ox, h); ctx.stroke(); }
-  if (ymin <= 0 && ymax >= 0) { const oy = toY(0); ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(w, oy); ctx.stroke(); }
 
-  ctx.strokeStyle = "#6366f1"; ctx.lineWidth = 2.2; ctx.beginPath();
+  // Оси
+  ctx.strokeStyle = "#64748b";
+  ctx.lineWidth = 1.5;
+  const ox = xmin <= 0 && xmax >= 0 ? toX(0) : 28;
+  const oy = ymin <= 0 && ymax >= 0 ? toY(0) : h - 22;
+
+  ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ox, h); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(w, oy); ctx.stroke();
+
+  // Кривая графика
+  ctx.strokeStyle = "#6366f1";
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
   let started = false;
   for (const pt of samples) {
     if (!Number.isFinite(pt.y)) { started = false; continue; }
-    const px = toX(pt.x); const py = toY(pt.y);
+    const px = toX(pt.x);
+    const py = toY(pt.y);
     if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
   }
   ctx.stroke();
+
+  // Подписи осей X и Y
+  ctx.fillStyle = "#e2e8f0";
+  ctx.font = 'italic 13px "Cambria Math", Georgia, serif';
+  ctx.textAlign = "right";
+  ctx.fillText(xLabel, w - 10, Math.min(h - 8, Math.max(18, oy - 8)));
+  ctx.textAlign = "left";
+  ctx.fillText(yLabel, Math.min(w - 60, Math.max(8, ox + 8)), 16);
 }
 
 function insertCanvasGraph() {
   drawGraphPreview();
   const canvas = document.getElementById("graph-preview-canvas");
+  const rawExpr = (document.getElementById("graph-expr-input")?.value || "").trim();
   closeModal("graph-modal");
   if (activeTabId !== "document") switchTab("document");
-  insertNodeAtCursor(buildResizableImage(canvas.toDataURL("image/png"), `График: ${document.getElementById("graph-expr-input").value}`, 480));
+  insertNodeAtCursor(buildResizableImage(canvas.toDataURL("image/png"), `График: ${rawExpr}`, 480));
   updateStats();
   saveDocumentDraft(true);
   showToast("График вставлен");
 }
 
 function insertEmbedGraph() {
-  const raw = (document.getElementById("graph-embed-url").value || "").trim();
-  if (!raw) return showToast("Вставь ссылку на Desmos или GeoGebra");
+  const raw = (document.getElementById("graph-embed-url")?.value || "").trim();
+  if (!raw) return showToast("Вставь ссылку на GeoGebra");
 
   let embedUrl = raw;
   try {
     const u = new URL(raw);
-    if (u.hostname.includes("desmos.com") && !u.searchParams.has("embed")) {
-      u.searchParams.set("embed", "");
-      embedUrl = u.toString();
-    } else if (u.hostname.includes("geogebra.org") && u.pathname.startsWith("/m/")) {
+    if (u.hostname.includes("geogebra.org") && u.pathname.startsWith("/m/")) {
       const id = u.pathname.split("/m/")[1]?.split("/")[0];
       if (id) embedUrl = `https://www.geogebra.org/material/iframe/id/${id}`;
     }
@@ -1556,7 +1614,7 @@ function insertEmbedGraph() {
   wrap.className = "resizable-media embed-media";
   wrap.contentEditable = "false";
   wrap.style.width = "100%";
-  wrap.style.height = "360px";
+  wrap.style.height = "380px";
 
   const iframe = document.createElement("iframe");
   iframe.src = embedUrl;
@@ -1578,7 +1636,7 @@ function insertEmbedGraph() {
   insertNodeAtCursor(wrap);
   updateStats();
   saveDocumentDraft(true);
-  showToast("Интерактивный график добавлен");
+  showToast("Интерактивный график GeoGebra добавлен");
 }
 
 /* === Конструктор пресетов === */
