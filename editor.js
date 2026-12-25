@@ -684,6 +684,8 @@ function updateFormatToolbarState() {
     setActive("italic", document.queryCommandState("italic"));
     setActive("underline", document.queryCommandState("underline"));
     setActive("ul", document.queryCommandState("insertUnorderedList"));
+    setActive("ol", document.queryCommandState("insertOrderedList"));
+    setActive("align-left", document.queryCommandState("justifyLeft"));
     setActive("align-left", document.queryCommandState("justifyLeft"));
     setActive("align-center", document.queryCommandState("justifyCenter"));
     setActive("align-right", document.queryCommandState("justifyRight"));
