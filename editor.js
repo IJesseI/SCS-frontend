@@ -475,7 +475,51 @@ function insertNewSheet() {
   saveDocumentDraft(true);
   showToast(`Добавлен лист ${getPages().length}`);
 }
+/* === Автоматическое создание нового листа, если на текущем не хватает места === */
+let autoPageTimer = null;
 
+function checkPageOverflowAndCreateNext(sheet) {
+  if (!sheet) return;
+  const stack = document.getElementById("pages-stack");
+  if (!stack || !stack.classList.contains("fixed-page-mode")) return;
+
+  // Проверяем, вышел ли контент за нижнюю границу листа
+  if (sheet.scrollHeight > sheet.clientHeight + 2) {
+    const pages = getPages();
+    const idx = pages.indexOf(sheet);
+    let nextSheet = pages[idx + 1];
+
+    if (!nextSheet) {
+      nextSheet = createPageElement("");
+      showToast(`Лист ${idx + 1} заполнен — создан лист ${idx + 2}`);
+    }
+
+    // Переносим последний дочерний узел на новый лист, если это блок/текст
+    const lastNode = sheet.lastChild;
+    if (lastNode && sheet.childNodes.length > 1) {
+      if (nextSheet.firstChild) {
+        nextSheet.insertBefore(lastNode, nextSheet.firstChild);
+      } else {
+        nextSheet.appendChild(lastNode);
+      }
+    }
+
+    // Переводим фокус и курсор в начало перенесённого фрагмента / нового листа
+    activePageEl = nextSheet;
+    nextSheet.focus();
+    const sel = window.getSelection();
+    if (sel) {
+      const range = document.createRange();
+      range.selectNodeContents(nextSheet);
+      range.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+
+    updateStats();
+    saveDocumentDraft(true);
+  }
+}
 function changeDocFont(fontValue) {
   currentDocFont = fontValue;
   const page = getActivePage();
