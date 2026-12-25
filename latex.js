@@ -89,6 +89,31 @@
       .replace(/"/g, "&quot;");
   }
 
+  function makeDelimSvg(ch) {
+    if (!ch) return "";
+    let path = "";
+    if (ch === "(") {
+      path = '<path d="M8,2 C2,20 2,80 8,98" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/>';
+    } else if (ch === ")") {
+      path = '<path d="M2,2 C8,20 8,80 2,98" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/>';
+    } else if (ch === "[") {
+      path = '<path d="M8,2 L3,2 L3,98 L8,98" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/>';
+    } else if (ch === "]") {
+      path = '<path d="M2,2 L7,2 L7,98 L2,98" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/>';
+    } else if (ch === "|") {
+      path = '<path d="M5,2 L5,98" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/>';
+    } else if (ch === "‖") {
+      path = '<path d="M3,2 L3,98 M7,2 L7,98" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/>';
+    } else if (ch === "{") {
+      path = '<path d="M9,2 C5,2 6,12 6,26 L6,42 C6,48 3,50 1,50 C3,50 6,52 6,58 L6,74 C6,88 5,98 9,98" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/>';
+    } else if (ch === "}") {
+      path = '<path d="M1,2 C5,2 4,12 4,26 L4,42 C4,48 7,50 9,50 C7,50 4,52 4,58 L4,74 C4,88 5,98 1,98" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/>';
+    } else {
+      return `<span class="scs-m-delim">${esc(ch)}</span>`;
+    }
+    return `<span class="scs-m-delim-svg"><svg viewBox="0 0 10 100" preserveAspectRatio="none" aria-hidden="true">${path}</svg></span>`;
+  }
+
   function skipSpaces(str, i) {
     while (i < str.length && /\s/.test(str[i])) i++;
     return i;
@@ -140,7 +165,7 @@
     const rawRows = body.trim().split(/\\\\/);
     const rows = rawRows
       .map(r => r.trim())
-      .filter((r, idx, arr) => r.length > 0 || (arr.length === 1))
+      .filter((r, idx, arr) => r.length > 0 || arr.length === 1)
       .map(row => row.split("&").map(cell => cell.trim()));
     return rows.length ? rows : [[""]];
   }
@@ -155,12 +180,42 @@
         `<tr>${cols.map(c => `<td class="scs-m-cell"${ce}>${parseLatex(c, editable)}</td>`).join("")}</tr>`
       )
       .join("");
-    const lHtml = left ? `<span class="scs-m-delim">${esc(left)}</span>` : "";
-    const rHtml = right ? `<span class="scs-m-delim">${esc(right)}</span>` : "";
-    return `<span class="scs-m-matrix" data-node="matrix" data-env="${esc(env)}"${wrapCe}>${lHtml}<table class="scs-m-table"><tbody>${rowsHtml}</tbody></table>${rHtml}</span>`; }  function parseCases(body, editable) { const rows = splitMatrixRows(body); const ce = editable ? ' contenteditable="true"' : ""; const wrapCe = editable ? ' contenteditable="false"' : ""; const rowsHtml = rows .map(cols => `<tr>${cols.map(c => `<td class="scs-m-case-cell"${ce}>${parseLatex(c, editable)}</td>`).join("")}</tr>`
+    return `<span class="scs-m-matrix" data-node="matrix" data-env="${esc(env)}"${wrapCe}>${makeDelimSvg(left)}<table class="scs-m-table"><tbody>${rowsHtml}</tbody></table>${makeDelimSvg(right)}</span>`;
+  }
+
+  function parseCases(body, editable) {
+    const rows = splitMatrixRows(body);
+    const ce = editable ? ' contenteditable="true"' : "";
+    const wrapCe = editable ? ' contenteditable="false"' : "";
+    const rowsHtml = rows
+      .map(cols =>
+        `<tr>${cols.map(c => `<td class="scs-m-case-cell"${ce}>${parseLatex(c, editable)}</td>`).join("")}</tr>`
       )
       .join("");
-    return `<span class="scs-m-cases" data-node="cases" data-env="cases"${wrapCe}><span class="scs-m-cases-brace">${CASES_BRACE_SVG}</span><table class="scs-m-cases-table"><tbody>${rowsHtml}</tbody></table></span>`; }  function parseLatex(src, editable) { let i = 0; let out = ""; const n = src.length; const ce = editable ? ' contenteditable="true"' : ""; const wrapCe = editable ? ' contenteditable="false"' : "";  while (i < n) { const ch = src[i]; if (/\s/.test(ch)) { i++; continue; }  let base = "";  if (ch === "\\" && src.startsWith("\\begin{", i)) { const endName = src.indexOf("}", i + 7); if (endName !== -1) { const env = src.slice(i + 7, endName); const closeTag = `\\end{${env}}`;
+    return `<span class="scs-m-cases" data-node="cases" data-env="cases"${wrapCe}><span class="scs-m-cases-brace">${CASES_BRACE_SVG}</span><table class="scs-m-cases-table"><tbody>${rowsHtml}</tbody></table></span>`;
+  }
+
+  function parseLatex(src, editable) {
+    let i = 0;
+    let out = "";
+    const n = src.length;
+    const ce = editable ? ' contenteditable="true"' : "";
+    const wrapCe = editable ? ' contenteditable="false"' : "";
+
+    while (i < n) {
+      const ch = src[i];
+      if (/\s/.test(ch)) {
+        i++;
+        continue;
+      }
+
+      let base = "";
+
+      if (ch === "\\" && src.startsWith("\\begin{", i)) {
+        const endName = src.indexOf("}", i + 7);
+        if (endName !== -1) {
+          const env = src.slice(i + 7, endName);
+          const closeTag = `\\end{${env}}`;
           const endEnv = src.indexOf(closeTag, endName + 1);
           if (endEnv !== -1) {
             const body = src.slice(endName + 1, endEnv);
@@ -348,20 +403,57 @@
     if (type === "sqrt") {
       const degEl = node.querySelector(".scs-m-root-deg");
       const rad = domToLatex(node.querySelector(".scs-m-radicand")).trim();
-      return degEl ? `\\sqrt[${domToLatex(degEl).trim()}]{${rad}}` : `\\sqrt{${rad}}`; } if (type === "matrix") { const env = node.dataset.env \vert{}\vert{} "pmatrix"; const rows = Array.from(node.querySelectorAll(":scope > table > tbody > tr")).map(tr => Array.from(tr.querySelectorAll(":scope > td")).map(td => domToLatex(td).trim()).join(" & ") ); return `\\begin{${env}} ${rows.join(" \\\\ ")} \\end{${env}}`;
+      return degEl ? `\\sqrt[${domToLatex(degEl).trim()}]{${rad}}` : `\\sqrt{${rad}}`;
+    }
+    if (type === "matrix") {
+      const env = node.dataset.env || "pmatrix";
+      const rows = Array.from(node.querySelectorAll(":scope > table > tbody > tr")).map(tr =>
+        Array.from(tr.querySelectorAll(":scope > td")).map(td => domToLatex(td).trim()).join(" & ")
+      );
+      return `\\begin{${env}} ${rows.join(" \\\\ ")} \\end{${env}}`;
     }
     if (type === "cases") {
       const rows = Array.from(node.querySelectorAll(":scope > table > tbody > tr")).map(tr =>
         Array.from(tr.querySelectorAll(":scope > td")).map(td => domToLatex(td).trim()).join(" & ")
       );
-      return `\\begin{cases} ${rows.join(" \\\\ ")} \\end{cases}`; } if (type === "accent") { const cmd = node.dataset.cmd \vert{}\vert{} "vec"; const bodyEl = node.querySelector(".scs-m-accent-body"); return `\\${cmd}{${domToLatex(bodyEl).trim()}}`; } if (type === "overline") { return `\\overline{${Array.from(node.childNodes).map(domToLatex).join("").trim()}}`;
+      return `\\begin{cases} ${rows.join(" \\\\ ")} \\end{cases}`;
+    }
+    if (type === "accent") {
+      const cmd = node.dataset.cmd || "vec";
+      const bodyEl = node.querySelector(".scs-m-accent-body");
+      return `\\${cmd}{${domToLatex(bodyEl).trim()}}`;
+    }
+    if (type === "overline") {
+      return `\\overline{${Array.from(node.childNodes).map(domToLatex).join("").trim()}}`;
     }
     if (type === "underline") {
-      return `\\underline{${Array.from(node.childNodes).map(domToLatex).join("").trim()}}`; } if (type === "text") { const cmd = node.dataset.cmd \vert{}\vert{} "text"; return `\\${cmd}{${Array.from(node.childNodes).map(domToLatex).join("")}}`; } if (type === "bold") { const cmd = node.dataset.cmd \vert{}\vert{} "mathbf"; return `\\${cmd}{${Array.from(node.childNodes).map(domToLatex).join("").trim()}}`; } if (type === "styled") { const cmd = node.dataset.cmd \vert{}\vert{} "mathrm"; return `\\${cmd}{${Array.from(node.childNodes).map(domToLatex).join("").trim()}}`; } if (type === "left" && node.dataset.raw) { return `\\left${node.dataset.raw} `;
+      return `\\underline{${Array.from(node.childNodes).map(domToLatex).join("").trim()}}`;
+    }
+    if (type === "text") {
+      const cmd = node.dataset.cmd || "text";
+      return `\\${cmd}{${Array.from(node.childNodes).map(domToLatex).join("")}}`;
+    }
+    if (type === "bold") {
+      const cmd = node.dataset.cmd || "mathbf";
+      return `\\${cmd}{${Array.from(node.childNodes).map(domToLatex).join("").trim()}}`;
+    }
+    if (type === "styled") {
+      const cmd = node.dataset.cmd || "mathrm";
+      return `\\${cmd}{${Array.from(node.childNodes).map(domToLatex).join("").trim()}}`;
+    }
+    if (type === "left" && node.dataset.raw) {
+      return `\\left${node.dataset.raw} `;
     }
     if (type === "right" && node.dataset.raw) {
-      return `\\right${node.dataset.raw}`; } if (type === "bigop") { const cmd = node.dataset.cmd \vert{}\vert{} "sum"; const supEl = node.querySelector(".scs-m-lim-sup"); const subEl = node.querySelector(".scs-m-lim-sub"); let res = `\\${cmd}`;
-      if (subEl) res += `_{${domToLatex(subEl).trim()}}`; if (supEl) res += `^{${domToLatex(supEl).trim()}}`;
+      return `\\right${node.dataset.raw}`;
+    }
+    if (type === "bigop") {
+      const cmd = node.dataset.cmd || "sum";
+      const supEl = node.querySelector(".scs-m-lim-sup");
+      const subEl = node.querySelector(".scs-m-lim-sub");
+      let res = `\\${cmd}`;
+      if (subEl) res += `_{${domToLatex(subEl).trim()}}`;
+      if (supEl) res += `^{${domToLatex(supEl).trim()}}`;
       return res + " ";
     }
     if (type === "scripted") {
@@ -382,10 +474,19 @@
     }
     if (type === "sub") {
       const val = Array.from(node.childNodes).map(domToLatex).join("").trim();
-      return val ? `_{${val}}` : ""; } if (type === "sup") { const val = Array.from(node.childNodes).map(domToLatex).join("").trim(); return val ? `^{${val}}` : "";
+      return val ? `_{${val}}` : "";
+    }
+    if (type === "sup") {
+      const val = Array.from(node.childNodes).map(domToLatex).join("").trim();
+      return val ? `^{${val}}` : "";
     }
     if (type === "bb" && node.dataset.raw) {
-      return `\\mathbb{${node.dataset.raw}}`; } if (node.dataset && node.dataset.cmd) { const expected = SYMBOLS[node.dataset.cmd] \vert{}\vert{} node.dataset.cmd; if (node.textContent.trim() === expected) { return `\\${node.dataset.cmd} `;
+      return `\\mathbb{${node.dataset.raw}}`;
+    }
+    if (node.dataset && node.dataset.cmd) {
+      const expected = SYMBOLS[node.dataset.cmd] || node.dataset.cmd;
+      if (node.textContent.trim() === expected) {
+        return `\\${node.dataset.cmd} `;
       }
     }
 
@@ -397,7 +498,15 @@
     if (!trimmed) return "";
     const inner = parseLatex(trimmed, Boolean(editable));
     const cls = displayMode ? "scs-math scs-math-display" : "scs-math";
-    return `<span class="${cls}">${inner}</span>`; }  function renderRichText(raw) { let text = String(raw \vert{}\vert{} ""); const blocks = []; const pushBlock = (expr, display) => { blocks.push(renderToString(expr, display, false)); return `\u0000B${blocks.length - 1}\u0000`;
+    return `<span class="${cls}">${inner}</span>`;
+  }
+
+  function renderRichText(raw) {
+    let text = String(raw || "");
+    const blocks = [];
+    const pushBlock = (expr, display) => {
+      blocks.push(renderToString(expr, display, false));
+      return `\u0000B${blocks.length - 1}\u0000`;
     };
 
     text = text.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => pushBlock(expr, true));
