@@ -342,28 +342,36 @@
     </div>
   </div>
 
-  <!-- Модальное окно графиков -->
+<!-- Модальное окно графиков -->
   <div class="modal-backdrop hidden" id="graph-modal" onclick="closeModalOnBackdrop(event, 'graph-modal')">
     <div class="modal-card modal-wide">
       <div class="modal-header">
-        <h2>График функции / Desmos / GeoGebra</h2>
+        <h2>График функции / GeoGebra</h2>
         <button class="icon-close" onclick="closeModal('graph-modal')" aria-label="Закрыть">&times;</button>
       </div>
 
       <div class="graph-dual-grid">
-        <button type="button" class="flat-btn primary" onclick="quickInsertEmbed('https://www.desmos.com/calculator?embed')">+ Вставить Desmos сразу</button>
-        <button type="button" class="flat-btn primary" onclick="quickInsertEmbed('https://www.geogebra.org/classic')">+ Вставить GeoGebra сразу</button>
+        <button type="button" class="flat-btn primary" onclick="quickInsertEmbed('https://www.geogebra.org/classic')">+ Вставить GeoGebra Classic</button>
+        <button type="button" class="flat-btn primary" onclick="quickInsertEmbed('https://www.geogebra.org/3d')">+ Вставить GeoGebra 3D</button>
       </div>
 
       <div id="graph-canvas-pane" class="graph-pane">
-        <label class="composer-label" for="graph-expr-input">Встроенный график y = f(x) (например: Math.sin(x), x**2 - 3)</label>
-        <input type="text" id="graph-expr-input" class="latex-input" value="Math.sin(x)" autocomplete="off" />
+        <label class="composer-label" for="graph-expr-input">Встроенный график y = f(x) (поддерживает LaTeX: \sin(x), \frac{x^2}{2}, \sqrt{x}, \pi)</label>
+        <input type="text" id="graph-expr-input" class="latex-input" value="\sin(x)" autocomplete="off" />
+
+        <div class="graph-range-row">
+          <label>Подпись оси X: <input type="text" id="graph-xlabel" class="tag-input" style="width:120px;padding:6px 8px;" value="x" /></label>
+          <label>Подпись оси Y: <input type="text" id="graph-ylabel" class="tag-input" style="width:120px;padding:6px 8px;" value="y" /></label>
+        </div>
+
         <div class="graph-range-row">
           <label>x от: <input type="number" id="graph-xmin" class="tag-input small-num" value="-10" step="1" /></label>
           <label>x до: <input type="number" id="graph-xmax" class="tag-input small-num" value="10" step="1" /></label>
           <button type="button" class="flat-btn" onclick="drawGraphPreview()">Обновить</button>
         </div>
-        <canvas id="graph-preview-canvas" width="480" height="220" class="graph-canvas"></canvas>
+
+        <canvas id="graph-preview-canvas" width="480" height="240" class="graph-canvas"></canvas>
+
         <div class="modal-footer">
           <button class="flat-btn" onclick="closeModal('graph-modal')">Отмена</button>
           <button class="flat-btn primary" onclick="insertCanvasGraph()">Вставить график</button>
@@ -371,46 +379,17 @@
       </div>
 
       <div class="graph-pane">
-        <label class="composer-label" for="graph-embed-url">Или своя ссылка Desmos / GeoGebra:</label>
+        <label class="composer-label" for="graph-embed-url">Или своя ссылка GeoGebra:</label>
         <div class="ai-input-wrap">
           <input
             type="url"
             id="graph-embed-url"
             class="latex-input"
-            value="https://www.desmos.com/calculator?embed"
+            value="https://www.geogebra.org/3d"
             autocomplete="off"
           />
           <button type="button" class="flat-btn primary" onclick="insertEmbedGraph()">Вставить</button>
         </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="modal-backdrop hidden" id="add-preset-modal" onclick="closeModalOnBackdrop(event, 'add-preset-modal')">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2>Добавить пресет</h2>
-        <button class="icon-close" onclick="closeModal('add-preset-modal')" aria-label="Закрыть">&times;</button>
-      </div>
-      <p class="modal-desc">Выбери, как добавить набор формул в правую панель:</p>
-      <div class="modal-actions-stack">
-        <button class="flat-btn primary full-width" onclick="createNewPreset()">Создать свой пресет</button>
-        <button class="flat-btn full-width" onclick="loadExistingPresetStub()">Загрузить существующий</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="modal-backdrop hidden" id="vars-modal" onclick="closeModalOnBackdrop(event, 'vars-modal')">
-    <div class="modal-card modal-wide">
-      <div class="modal-header">
-        <h2>Настройка обозначений</h2>
-        <button class="icon-close" onclick="closeModal('vars-modal')" aria-label="Закрыть">&times;</button>
-      </div>
-      <div class="modal-preview" id="vars-modal-preview"></div>
-      <div class="vars-list" id="vars-list"></div>
-      <div class="modal-footer">
-        <button class="flat-btn" onclick="insertFormulaWithDefault()">Оставить стандартные</button>
-        <button class="flat-btn primary" onclick="insertFormulaWithSubstitutions()">Вставить с заменой</button>
       </div>
     </div>
   </div>
