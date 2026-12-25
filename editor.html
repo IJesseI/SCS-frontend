@@ -521,8 +521,9 @@
       <h2>Инженерный калькулятор</h2>
       <button class="icon-close" onclick="toggleCalc(false)" aria-label="Закрыть">&times;</button>
     </div>
+<div id="calc-preview" class="calc-preview" title="Визуальный вид выражения">0</div>
     <input type="text" id="calc-input" class="calc-display" placeholder="sin(pi/2) + sqrt(9) + ln(e)" autocomplete="off" />
-    <div class="calc-hint">Перетаскивай за заголовок · Выдели часть формулы для вставки</div>
+    <div class="calc-hint">Перетаскивай за заголовок · Выдели часть формулы в поле ниже для вставки</div>
     <div class="calc-grid">
       <button type="button" class="calc-btn" onclick="calcAppend('sin(')">sin</button>
       <button type="button" class="calc-btn" onclick="calcAppend('cos(')">cos</button>
