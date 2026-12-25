@@ -1220,5 +1220,7 @@ body.is-resizing-table-row * {
 .pages-stack.fixed-page-mode .word-sheet {
   width: 100%;
   min-height: var(--fixed-page-h, 297mm);
+  height: var(--fixed-page-h, 297mm);
+  overflow: hidden;
   border-bottom: none;
 }
