@@ -2384,7 +2384,7 @@ function clearDocument() {
   showToast("Лист документа очищен");
 }
 /* === Управление модульной лентой подблоков (Ribbon) === */
-const RIBBON_ORDER = ["text", "tables", "insert", "calc", "dev"];
+const RIBBON_ORDER = ["text", "styles", "tables", "insert", "calc", "dev"];
 
 function renderRibbonTabs() {
   const tabsEl = document.getElementById("ribbon-tabs");
