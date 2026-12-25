@@ -1205,3 +1205,210 @@ body.light .pages-viewport {
   .word-sheet { padding: 28px 20px; min-height: 560px; }
   .construct-grid { grid-template-columns: 1fr; }
 }
+/* Новая сетка: PDF | AI | (Инстр. + Лист) | Пресеты */
+.editor-layout {
+  grid-template-columns: var(--pdf-width, 280px) var(--ai-width) minmax(0, 1fr) var(--presets-width) !important;
+  gap: 12px !important;
+}
+
+.center-column {
+  align-items: stretch !important;
+}
+
+.sheet-with-dev {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px; /* Почти впритык слева от листа */
+  width: 100%;
+}
+
+.dev-toolbar {
+  flex-shrink: 0;
+  width: 68px;
+  top: 112px;
+}
+
+/* Пунктирный блок PDF слева от AI */
+.pdf-sidebar {
+  background: var(--surface);
+  border: 2px dashed var(--border);
+  padding: 12px;
+  position: sticky;
+  top: 112px;
+  height: calc(100vh - 132px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 180px;
+}
+
+.pdf-sidebar.dragover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.pdf-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.pdf-dropzone {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 12px;
+}
+
+.pdf-frame {
+  flex: 1;
+  width: 100%;
+  border: 1px solid var(--border);
+  background: #ffffff;
+}
+
+/* Двусторонние ручки ресайза для AI и Пресетов */
+.ai-sidebar, .presets-sidebar {
+  position: sticky;
+  min-width: 180px;
+}
+
+/* Папки в пресетах и вкладках */
+.folder-block {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  margin-bottom: 6px;
+}
+
+.folder-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--surface);
+}
+
+.folder-items {
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tabs-folder-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px dashed var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* Подсветка активного форматирования */
+.tool-btn.active {
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+  color: #ffffff !important;
+}
+
+/* Растягивающиеся SVG-скобки для матриц */
+.scs-m-matrix {
+  display: inline-flex;
+  align-items: stretch !important;
+  vertical-align: middle;
+  margin: 4px 6px;
+}
+
+.scs-m-delim-svg {
+  display: flex;
+  align-items: stretch;
+  width: 10px;
+  flex-shrink: 0;
+}
+
+.scs-m-delim-svg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.scs-m-table {
+  border-collapse: separate;
+  border-spacing: 10px 4px;
+}
+
+/* Модалка графиков: Desmos/GeoGebra рядом */
+.graph-dual-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+/* Инженерный калькулятор */
+.calc-window {
+  position: fixed;
+  bottom: 24px;
+  left: 24px;
+  width: 340px;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  box-shadow: var(--shadow);
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+
+.calc-display {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 8px 10px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 15px;
+}
+
+.calc-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.calc-btn {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 8px 4px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.calc-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.calc-actions {
+  display: flex;
+  gap: 6px;
+}
