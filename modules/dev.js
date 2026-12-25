@@ -1,29 +1,48 @@
-/* Модуль подблока «Режим разработчика» — макет, размер листа, сброс, очистка */
+/* Модуль подблока «Режим разработчика» — размер листа (по умолчанию A4), редактор табуляции, макет, сброс, очистка */
 window.SCSModules = window.SCSModules || {};
 
 window.SCS_PAGE_PRESETS = {
-  auto: { label: "Авто (на всю ширину)", width: null, height: null },
   a4: { label: "A4 (210 × 297 мм)", width: "210mm", height: "297mm" },
   a5: { label: "A5 (148 × 210 мм)", width: "148mm", height: "210mm" },
   a3: { label: "A3 (297 × 420 мм)", width: "297mm", height: "420mm" },
   b5: { label: "B5 (176 × 250 мм)", width: "176mm", height: "250mm" },
   letter: { label: "Letter (216 × 279 мм)", width: "216mm", height: "279mm" },
   legal: { label: "Legal (216 × 356 мм)", width: "216mm", height: "356mm" },
+  auto: { label: "Авто (на всю ширину)", width: null, height: null },
   custom: { label: "Пользовательский (мм)", width: null, height: null }
 };
 
 const STORAGE_PAGE_SIZE_KEY = "scs-page-size-v1";
+const STORAGE_TAB_SIZE_KEY = "scs-tab-size-v1";
+
+window.loadTabSizeSetting = function () {
+  const val = parseInt(localStorage.getItem(STORAGE_TAB_SIZE_KEY), 10);
+  if (Number.isFinite(val) && val >= 1 && val <= 16) return val;
+  return 4;
+};
+
+window.applyTabSizeSetting = function (val) {
+  const size = Math.max(1, Math.min(16, parseInt(val, 10) || 4));
+  window.currentTabSpaces = size;
+  localStorage.setItem(STORAGE_TAB_SIZE_KEY, String(size));
+};
 
 window.loadPageSizeSetting = function () {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_PAGE_SIZE_KEY) || "null") || {
-      preset: "auto",
-      customW: 210,
-      customH: 297
-    };
-  } catch {
-    return { preset: "auto", customW: 210, customH: 297 };
-  }
+    const saved = JSON.parse(localStorage.getItem(STORAGE_PAGE_SIZE_KEY) || "null");
+    if (saved && saved.preset && window.SCS_PAGE_PRESETS[saved.preset]) {
+      return {
+        preset: saved.preset,
+        customW: Math.max(50, Math.min(1000, Number(saved.customW) || 210)),
+        customH: Math.max(50, Math.min(2000, Number(saved.customH) || 297))
+      };
+    }
+  } catch {}
+  return {
+    preset: "a4",
+    customW: 210,
+    customH: 297
+  };
 };
 
 window.applyPageSize = function (cfg) {
@@ -80,6 +99,8 @@ window.SCSModules.dev = {
   title: "Режим разработчика",
   render() {
     const cfg = window.loadPageSizeSetting();
+    const tabSize = window.loadTabSizeSetting();
+
     const options = Object.entries(window.SCS_PAGE_PRESETS)
       .map(([key, item]) => `<option value="${key}" ${cfg.preset === key ? "selected" : ""}>${item.label}</option>`)
       .join("");
@@ -103,6 +124,12 @@ window.SCSModules.dev = {
         </select>
       </label>
       ${customInputs}
+      <span class="ribbon-sep"></span>
+      <label class="ribbon-field" title="Количество пробелов на один шаг Tab / Shift+Tab">
+        <span class="ribbon-hint">Табуляция:</span>
+        <input type="number" id="dev-tab-size-input" class="font-select size-select" min="1" max="16" value="${tabSize}" oninput="applyTabSizeSetting(this.value)" />
+        <span class="ribbon-hint">пробелов</span>
+      </label>
       <span class="ribbon-sep"></span>
       <button class="tool-btn accent-tool" id="btn-layout-mode" onclick="toggleLayoutEditMode()">◫ Режим макета (тянуть панели)</button>
       <button class="tool-btn" onclick="resetWorkspaceLayout()">↺ Сбросить ширину панелей</button>
