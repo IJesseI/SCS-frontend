@@ -84,14 +84,27 @@ window.SCSModules.text = {
 
       <span class="ribbon-sep"></span>
 
-      <select id="line-height-select" class="font-select size-select" title="Межстрочный интервал" onchange="applyLineHeight(this.value)">
-        <option value="1.0">1.0</option>
-        <option value="1.15">1.15</option>
-        <option value="1.5">1.5</option>
-        <option value="1.7" selected>1.7</option>
-        <option value="2.0">2.0</option>
-        <option value="2.5">2.5</option>
-      </select>
+<input
+        type="number"
+        id="line-height-input"
+        class="font-select size-select"
+        list="line-height-presets"
+        min="0.8"
+        max="5"
+        step="0.05"
+        value="${window.currentLineHeight || 1.7}"
+        title="Межстрочный интервал (можно выбрать или ввести вручную, например 1.35)"
+        oninput="applyLineHeight(this.value)"
+      />
+      <datalist id="line-height-presets">
+        <option value="1.0"></option>
+        <option value="1.15"></option>
+        <option value="1.25"></option>
+        <option value="1.5"></option>
+        <option value="1.7"></option>
+        <option value="2.0"></option>
+        <option value="2.5"></option>
+      </datalist>
 
       <button class="tool-btn" onmousedown="event.preventDefault()" onclick="insertTabIndent()" title="Вставить табуляцию (отступ)">⇥ Tab</button>
       <button class="tool-btn" id="first-line-indent-btn" onmousedown="event.preventDefault()" onclick="toggleFirstLineIndent()" title="Красная строка для абзаца">¶ Красная строка</button>
