@@ -342,58 +342,74 @@
     </div>
   </div>
 
-<!-- Модальное окно графиков -->
+<!-- Модальное окно графиков (с клавиатурой, таблицей пресетов, делениями и шагом) -->
   <div class="modal-backdrop hidden" id="graph-modal" onclick="closeModalOnBackdrop(event, 'graph-modal')">
-    <div class="modal-card modal-wide">
+    <div class="modal-card modal-graph-wide">
       <div class="modal-header">
         <h2>График функции / GeoGebra</h2>
         <button class="icon-close" onclick="closeModal('graph-modal')" aria-label="Закрыть">&times;</button>
       </div>
 
-      <div class="graph-dual-grid">
-        <button type="button" class="flat-btn primary" onclick="quickInsertEmbed('https://www.geogebra.org/classic')">+ Вставить GeoGebra Classic</button>
-        <button type="button" class="flat-btn primary" onclick="quickInsertEmbed('https://www.geogebra.org/3d')">+ Вставить GeoGebra 3D</button>
-      </div>
+      <div class="graph-modal-split">
+        <!-- Левая колонка: сам график и настройки -->
+        <div class="graph-left-col">
+          <div class="graph-dual-grid">
+            <button type="button" class="flat-btn primary" onclick="quickInsertEmbed('https://www.geogebra.org/classic')">+ GeoGebra Classic</button>
+            <button type="button" class="flat-btn primary" onclick="quickInsertEmbed('https://www.geogebra.org/3d')">+ GeoGebra 3D</button>
+          </div>
 
-      <div id="graph-canvas-pane" class="graph-pane">
-        <label class="composer-label" for="graph-expr-input">Встроенный график y = f(x) (поддерживает LaTeX: \sin(x), \frac{x^2}{2}, \sqrt{x}, \pi)</label>
-        <input type="text" id="graph-expr-input" class="latex-input" value="\sin(x)" autocomplete="off" />
+          <div id="graph-canvas-pane" class="graph-pane">
+            <label class="composer-label" for="graph-expr-input">Функция y = f(x) (можно выбирать справа из клавиатуры или пресетов)</label>
+            <input type="text" id="graph-expr-input" class="latex-input" value="\sin(x)" autocomplete="off" />
 
-        <div class="graph-range-row">
-          <label>Подпись оси X: <input type="text" id="graph-xlabel" class="tag-input" style="width:120px;padding:6px 8px;" value="x" /></label>
-          <label>Подпись оси Y: <input type="text" id="graph-ylabel" class="tag-input" style="width:120px;padding:6px 8px;" value="y" /></label>
+            <div class="graph-range-row">
+              <label>Ось X: <input type="text" id="graph-xlabel" class="tag-input" style="width:90px;padding:5px 8px;" value="x" /></label>
+              <label>Ось Y: <input type="text" id="graph-ylabel" class="tag-input" style="width:90px;padding:5px 8px;" value="y" /></label>
+              <label>x от: <input type="number" id="graph-xmin" class="tag-input small-num" value="-10" step="1" /></label>
+              <label>x до: <input type="number" id="graph-xmax" class="tag-input small-num" value="10" step="1" /></label>
+            </div>
+
+            <div class="graph-range-row">
+              <label class="checkbox-row" style="margin:0;">
+                <input type="checkbox" id="graph-show-ticks" checked onchange="drawGraphPreview()" />
+                <span>Деления на осях</span>
+              </label>
+              <label>Шаг X: <input type="number" id="graph-step-x" class="tag-input small-num" value="2" min="0.1" step="0.5" onchange="drawGraphPreview()" /></label>
+              <label>Шаг Y: <input type="number" id="graph-step-y" class="tag-input small-num" value="0.5" min="0.05" step="0.25" onchange="drawGraphPreview()" /></label>
+              <button type="button" class="flat-btn" onclick="drawGraphPreview()">Обновить</button>
+            </div>
+
+            <canvas id="graph-preview-canvas" width="520" height="260" class="graph-canvas"></canvas>
+
+            <div class="modal-footer">
+              <button class="flat-btn" onclick="closeModal('graph-modal')">Отмена</button>
+              <button class="flat-btn primary" onclick="insertCanvasGraph()">Вставить график</button>
+            </div>
+          </div>
+
+          <div class="graph-pane">
+            <label class="composer-label" for="graph-embed-url">Или своя ссылка GeoGebra:</label>
+            <div class="ai-input-wrap">
+              <input type="url" id="graph-embed-url" class="latex-input" value="https://www.geogebra.org/3d" autocomplete="off" />
+              <button type="button" class="flat-btn primary" onclick="insertEmbedGraph()">Вставить</button>
+            </div>
+          </div>
         </div>
 
-        <div class="graph-range-row">
-          <label>x от: <input type="number" id="graph-xmin" class="tag-input small-num" value="-10" step="1" /></label>
-          <label>x до: <input type="number" id="graph-xmax" class="tag-input small-num" value="10" step="1" /></label>
-          <button type="button" class="flat-btn" onclick="drawGraphPreview()">Обновить</button>
-        </div>
+        <!-- Правая колонка: клавиатура + таблица пресетов -->
+        <div class="graph-right-col">
+          <div class="composer-label">Клавиатура (вставка в поле формулы)</div>
+          <div class="symbol-palette">
+            <div class="symbol-tabs" id="graph-symbol-tabs"></div>
+            <div class="symbol-grid" id="graph-symbol-grid" style="max-height:150px;"></div>
+          </div>
 
-        <canvas id="graph-preview-canvas" width="480" height="240" class="graph-canvas"></canvas>
-
-        <div class="modal-footer">
-          <button class="flat-btn" onclick="closeModal('graph-modal')">Отмена</button>
-          <button class="flat-btn primary" onclick="insertCanvasGraph()">Вставить график</button>
-        </div>
-      </div>
-
-      <div class="graph-pane">
-        <label class="composer-label" for="graph-embed-url">Или своя ссылка GeoGebra:</label>
-        <div class="ai-input-wrap">
-          <input
-            type="url"
-            id="graph-embed-url"
-            class="latex-input"
-            value="https://www.geogebra.org/3d"
-            autocomplete="off"
-          />
-          <button type="button" class="flat-btn primary" onclick="insertEmbedGraph()">Вставить</button>
+          <div class="composer-label" style="margin-top:4px;">Таблица пресетов (клик подставит в график)</div>
+          <div class="graph-presets-table-wrap" id="graph-presets-list"></div>
         </div>
       </div>
     </div>
   </div>
-
   <!-- Инженерный калькулятор -->
   <div class="calc-window hidden" id="calc-window">
     <div class="modal-header" id="calc-drag-handle" title="Перетащите окно">
