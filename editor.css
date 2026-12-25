@@ -543,34 +543,34 @@ body.is-resizing-panel {
   color: #ffffff !important;
 }
 
-/* Прокручиваемая область страниц как в Word */
+/* Прокручиваемая область страниц без лишних полей вокруг */
 .pages-viewport {
   flex: 1;
   min-width: 0;
   height: calc(100vh - 255px);
   min-height: 520px;
-  overflow-y: scroll;
+  overflow-y: auto;
   overflow-x: auto;
-  background: rgba(2, 6, 23, 0.22);
+  background: var(--paper);
   border: 1px solid var(--border);
-  padding: 20px 12px 32px;
+  padding: 0;
 }
 
 body.light .pages-viewport {
-  background: #dde4ec;
+  background: var(--paper);
 }
 
 .pages-stack {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 24px;
+  align-items: stretch;
+  gap: 12px;
   width: 100%;
 }
 
 .page-frame {
   width: 100%;
-  max-width: 794px;
+  max-width: none;
   display: flex;
   flex-direction: column;
 }
@@ -605,12 +605,12 @@ body.light .pages-viewport {
 
 .word-sheet {
   width: 100%;
-  max-width: 794px;
+  max-width: none;
   min-height: 980px;
   background: var(--paper);
-  border: 1px solid var(--border);
-  padding: 52px 58px;
-  box-shadow: var(--shadow);
+  border: none;
+  border-bottom: 1px solid var(--border);
+  padding: 28px 32px;
   color: var(--text);
   font-size: 16px;
   line-height: 1.7;
@@ -1088,12 +1088,12 @@ body.light .pages-viewport {
 
 .empty-state { font-size: 12px; color: var(--text-muted); text-align: center; padding: 16px 10px; border: 1px dashed var(--border); }
 
-/* Инженерный калькулятор */
+/* Инженерный калькулятор (перетаскиваемый) */
 .calc-window {
   position: fixed;
-  bottom: 24px;
-  left: 24px;
-  width: 340px;
+  top: 120px;
+  left: 120px;
+  width: 420px;
   background: var(--surface);
   border: 1px solid var(--accent);
   box-shadow: var(--shadow);
@@ -1102,6 +1102,19 @@ body.light .pages-viewport {
   flex-direction: column;
   gap: 8px;
   padding: 12px;
+}
+
+.calc-window .modal-header {
+  cursor: move;
+  user-select: none;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+
+.folder-block.dragover,
+.tabs-folder-chip.dragover {
+  border-color: var(--accent) !important;
+  background: var(--accent-soft) !important;
 }
 
 .calc-display {
