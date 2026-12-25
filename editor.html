@@ -306,20 +306,34 @@
     </div>
   </div>
 
-  <!-- Модальное окно таблицы -->
+<!-- Модальное окно таблицы -->
   <div class="modal-backdrop hidden" id="table-modal" onclick="closeModalOnBackdrop(event, 'table-modal')">
     <div class="modal-card">
       <div class="modal-header">
         <h2>Вставить таблицу</h2>
         <button class="icon-close" onclick="closeModal('table-modal')" aria-label="Закрыть">&times;</button>
       </div>
+      <div class="graph-pane">
+        <label class="composer-label" for="table-title-input">Название таблицы (необязательно)</label>
+        <input
+          type="text"
+          id="table-title-input"
+          class="latex-input"
+          placeholder="Например: Таблица 1. Динамика показателей"
+          autocomplete="off"
+        />
+      </div>
       <div class="graph-range-row">
-        <label>Строк: <input type="number" id="table-rows-input" class="tag-input small-num" value="3" min="1" max="20" /></label>
-        <label>Столбцов: <input type="number" id="table-cols-input" class="tag-input small-num" value="3" min="1" max="10" /></label>
+        <label>Строк: <input type="number" id="table-rows-input" class="tag-input small-num" value="3" min="1" max="30" /></label>
+        <label>Столбцов: <input type="number" id="table-cols-input" class="tag-input small-num" value="3" min="1" max="15" /></label>
       </div>
       <label class="checkbox-row">
         <input type="checkbox" id="table-header-check" checked />
         <span>С верхней строкой заголовков</span>
+      </label>
+      <label class="checkbox-row">
+        <input type="checkbox" id="table-striped-check" />
+        <span>Чередовать цвет строк (полосы)</span>
       </label>
       <div class="modal-footer">
         <button class="flat-btn" onclick="closeModal('table-modal')">Отмена</button>
