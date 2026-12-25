@@ -1335,3 +1335,65 @@ body.is-resizing-table-row * {
   display: inline-block;
   min-width: 22px;
 }
+/* === Двухколоночное окно графиков с клавиатурой и таблицей пресетов === */
+.modal-card.modal-graph-wide {
+  max-width: 1020px;
+  width: 96vw;
+}
+
+.graph-modal-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.95fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.graph-left-col,
+.graph-right-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.graph-presets-table-wrap {
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.graph-presets-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.graph-presets-table th,
+.graph-presets-table td {
+  border-bottom: 1px solid var(--border);
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.graph-presets-table th {
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  position: sticky;
+  top: 0;
+}
+
+.graph-presets-table tr.graph-preset-row {
+  cursor: pointer;
+}
+
+.graph-presets-table tr.graph-preset-row:hover {
+  background: var(--accent-soft);
+}
+
+@media (max-width: 900px) {
+  .graph-modal-split { grid-template-columns: 1fr; }
+}
