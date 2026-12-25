@@ -1458,44 +1458,119 @@ function insertNodeAtCursor(node) {
   }
 }
 
-/* === Графики (с поддержкой подписей осей, LaTeX и GeoGebra 2D/3D) === */
+/* === Графики (с клавиатурой, таблицей пресетов, подписями осей, делениями и шагом) === */
+let activeGraphSymbolCat = 0;
+
 function latexToJsExpr(raw) {
   let s = String(raw || "").trim();
   if (!s) return "";
 
-  // Убираем обрамление $...$ и префикс y = / f(x) =
   s = s.replace(/^\$+|\$+$/g, "").replace(/^(?:y|f\s*\(\s*x\s*\))\s*=\s*/i, "");
 
-  // Простые дроби \frac{a}{b} -> ((a)/(b))
   for (let i = 0; i < 4; i++) {
     s = s.replace(/\\d?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "(($1)/($2))");
   }
-  // Корни \sqrt{x} -> sqrt(x)
   s = s.replace(/\\sqrt\s*\{([^{}]*)\}/g, "sqrt($1)");
-  // Степени x^{2} -> x**(2), x^2 -> x**2
   s = s.replace(/\^\s*\{([^{}]*)\}/g, "**($1)");
   s = s.replace(/\^\s*([a-zA-Z0-9]+)/g, "**($1)");
-  // Модуль \left|x\right| или |x|
   s = s.replace(/\\left\||\\right\|/g, "|");
   s = s.replace(/\|([^|]+)\|/g, "abs($1)");
-  // Умножение и константы
   s = s.replace(/\\cdot|\\times/g, "*");
   s = s.replace(/\\pi\b/g, "PI");
   s = s.replace(/\\left|\\right/g, "");
-  // Математические функции из LaTeX
   s = s.replace(/\\(sin|cos|tan|asin|acos|atan|sinh|cosh|tanh|exp|abs|floor|ceil)\b/g, "$1");
   s = s.replace(/\\ln\b/g, "log");
   s = s.replace(/\\log_?\{?10\}?/g, "log10");
-  // Оставшиеся фигурные скобки -> круглые
   s = s.replace(/\{/g, "(").replace(/\}/g, ")");
-  // Убираем возможные пробелы перед скобками функций
   s = s.replace(/\b(sin|cos|tan|sqrt|log|log10|exp|abs)\s+\(/g, "$1(");
 
   return s;
 }
 
+function renderGraphSymbolPalette() {
+  const tabsEl = document.getElementById("graph-symbol-tabs");
+  const gridEl = document.getElementById("graph-symbol-grid");
+  if (!tabsEl || !gridEl) return;
+
+  tabsEl.innerHTML = SYMBOL_CATEGORIES
+    .map((cat, idx) => `<button type="button" class="symbol-tab ${idx === activeGraphSymbolCat ? "active" : ""}" onclick="selectGraphSymbolCategory(${idx})">${cat.name}</button>`)
+    .join("");
+
+  const items = SYMBOL_CATEGORIES[activeGraphSymbolCat].items;
+  gridEl.innerHTML = items
+    .map(([label, code]) => `<button type="button" class="symbol-btn" data-code="${escapeHtml(code)}" title="${escapeHtml(code)}">${escapeHtml(label)}</button>`)
+    .join("");
+
+  gridEl.querySelectorAll(".symbol-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const inp = document.getElementById("graph-expr-input");
+      if (!inp) return;
+      const start = inp.selectionStart ?? inp.value.length;
+      const end = inp.selectionEnd ?? inp.value.length;
+      inp.setRangeText(btn.dataset.code, start, end, "end");
+      inp.focus();
+      drawGraphPreview();
+    });
+  });
+}
+
+function selectGraphSymbolCategory(idx) {
+  activeGraphSymbolCat = idx;
+  renderGraphSymbolPalette();
+}
+
+function renderGraphPresetsTable() {
+  const wrap = document.getElementById("graph-presets-list");
+  if (!wrap) return;
+
+  const rows = [];
+  for (const preset of presets || []) {
+    const pName = (preset.name || "Пресет").trim();
+    for (const f of preset.formulas || []) {
+      const latex = (f.latex || "").trim();
+      if (!latex) continue;
+      rows.push({ pName, latex });
+    }
+  }
+
+  if (!rows.length) {
+    wrap.innerHTML = `<div class="empty-state">Нет сохранённых пресетов. Создай их в правой панели редактора.</div>`;
+    return;
+  }
+
+  wrap.innerHTML = `
+    <table class="graph-presets-table">
+      <thead>
+        <tr>
+          <th>Пресет</th>
+          <th>Формула</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows.map((r, i) => `
+          <tr class="graph-preset-row" data-idx="${i}">
+            <td style="color:var(--text-muted);font-size:12px;">${escapeHtml(r.pName)}</td>
+            <td>${renderLatexToHtml(r.latex)}</td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table>
+  `;
+
+  wrap.querySelectorAll(".graph-preset-row").forEach((tr, i) => {
+    tr.addEventListener("click", () => {
+      const inp = document.getElementById("graph-expr-input");
+      if (!inp) return;
+      inp.value = rows[i].latex;
+      drawGraphPreview();
+    });
+  });
+}
+
 function openGraphModal() {
   saveSelection();
+  renderGraphSymbolPalette();
+  renderGraphPresetsTable();
   document.getElementById("graph-modal").classList.remove("hidden");
   drawGraphPreview();
 }
@@ -1503,6 +1578,10 @@ function openGraphModal() {
 function quickInsertEmbed(url) {
   document.getElementById("graph-embed-url").value = url;
   insertEmbedGraph();
+}
+
+function formatTickVal(v) {
+  return Number.isInteger(v) ? String(v) : Number(v.toFixed(2)).toString();
 }
 
 function drawGraphPreview() {
@@ -1515,6 +1594,9 @@ function drawGraphPreview() {
   const yLabel = (document.getElementById("graph-ylabel")?.value || "y").trim();
   const xmin = parseFloat(document.getElementById("graph-xmin")?.value) || -10;
   const xmax = parseFloat(document.getElementById("graph-xmax")?.value) || 10;
+  const showTicks = Boolean(document.getElementById("graph-show-ticks")?.checked);
+  const stepX = Math.max(0.05, parseFloat(document.getElementById("graph-step-x")?.value) || 2);
+  const stepY = Math.max(0.05, parseFloat(document.getElementById("graph-step-y")?.value) || 0.5);
   const w = canvas.width;
   const h = canvas.height;
 
@@ -1524,7 +1606,7 @@ function drawGraphPreview() {
 
   let fn;
   try { fn = new Function("x", `with (Math) { return (${jsExpr}); }`); }
-  catch { showToast("Ошибка в выражении функции"); return; }
+  catch { return; }
 
   const samples = [];
   let ymin = Infinity;
@@ -1544,24 +1626,52 @@ function drawGraphPreview() {
   const toX = (x) => ((x - xmin) / (xmax - xmin)) * w;
   const toY = (y) => h - ((y - ymin) / (ymax - ymin)) * h;
 
-  // Сетка
+  const ox = xmin <= 0 && xmax >= 0 ? toX(0) : 28;
+  const oy = ymin <= 0 && ymax >= 0 ? toY(0) : h - 22;
+
+  // Сетка по шагу X и Y
   ctx.strokeStyle = "#1e293b";
   ctx.lineWidth = 1;
-  for (let i = 1; i < 10; i++) {
-    const gx = (i / 10) * w;
-    const gy = (i / 10) * h;
-    ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+  const startX = Math.ceil(xmin / stepX) * stepX;
+  for (let x = startX; x <= xmax; x += stepX) {
+    const px = toX(x);
+    ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
+  }
+  const startY = Math.ceil(ymin / stepY) * stepY;
+  for (let y = startY; y <= ymax; y += stepY) {
+    const py = toY(y);
+    ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke();
   }
 
   // Оси
   ctx.strokeStyle = "#64748b";
   ctx.lineWidth = 1.5;
-  const ox = xmin <= 0 && xmax >= 0 ? toX(0) : 28;
-  const oy = ymin <= 0 && ymax >= 0 ? toY(0) : h - 22;
-
   ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ox, h); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(w, oy); ctx.stroke();
+
+  // Деления и подписи шагов
+  if (showTicks) {
+    ctx.strokeStyle = "#94a3b8";
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "10px system-ui, sans-serif";
+    ctx.lineWidth = 1;
+
+    ctx.textAlign = "center";
+    for (let x = startX; x <= xmax; x += stepX) {
+      if (Math.abs(x) < 1e-6 && xmin <= 0 && xmax >= 0) continue;
+      const px = toX(x);
+      ctx.beginPath(); ctx.moveTo(px, oy - 4); ctx.lineTo(px, oy + 4); ctx.stroke();
+      ctx.fillText(formatTickVal(x), px, Math.min(h - 4, oy + 14));
+    }
+
+    ctx.textAlign = "right";
+    for (let y = startY; y <= ymax; y += stepY) {
+      if (Math.abs(y) < 1e-6 && ymin <= 0 && ymax >= 0) continue;
+      const py = toY(y);
+      ctx.beginPath(); ctx.moveTo(ox - 4, py); ctx.lineTo(ox + 4, py); ctx.stroke();
+      ctx.fillText(formatTickVal(y), Math.max(24, ox - 7), py + 3);
+    }
+  }
 
   // Кривая графика
   ctx.strokeStyle = "#6366f1";
@@ -1638,7 +1748,6 @@ function insertEmbedGraph() {
   saveDocumentDraft(true);
   showToast("Интерактивный график GeoGebra добавлен");
 }
-
 /* === Конструктор пресетов === */
 function updateScriptModeUI() {
   const subBtn = document.getElementById("btn-mode-sub");
