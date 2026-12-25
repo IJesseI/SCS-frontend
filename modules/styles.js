@@ -61,7 +61,6 @@ window.applyWordStyle = function (styleId) {
     wrapper.appendChild(frag);
     range.insertNode(wrapper);
 
-    // Ставим курсор сразу после применённого фрагмента
     const after = document.createRange();
     after.setStartAfter(wrapper);
     after.collapse(true);
@@ -72,7 +71,6 @@ window.applyWordStyle = function (styleId) {
     const target = document.createElement(isBlockStyle ? (st.tag || "P") : "SPAN");
     target.className = isBlockStyle ? "scs-styled-block" : "scs-styled-run";
     applyInlineProps(target);
-    // Неразрывный пробел нулевой ширины, чтобы браузер удержал курсор внутри нового стиля
     const zwsp = document.createTextNode("\u200B");
     target.appendChild(zwsp);
 
@@ -82,40 +80,6 @@ window.applyWordStyle = function (styleId) {
     inside.collapse(true);
     sel.removeAllRanges();
     sel.addRange(inside);
-  }
-
-  saveDocumentDraft(true);
-  showToast(`Применён стиль «${st.name}»`);
-};
-  if (!block || !page.contains(block) || block === page) {
-    document.execCommand("formatBlock", false, st.tag || "P");
-    const newSel = window.getSelection();
-    if (newSel && newSel.rangeCount > 0) {
-      let n = newSel.anchorNode;
-      if (n && n.nodeType === 3) n = n.parentElement;
-      block = n?.closest?.("p, h1, h2, h3, blockquote, div");
-    }
-  }
-
-  if (block && block !== page) {
-    block.style.fontSize = `${st.fontSize || 16}px`;
-    block.style.fontWeight = st.fontWeight || "400";
-    block.style.fontStyle = st.fontStyle || "normal";
-    block.style.lineHeight = st.lineHeight || "1.7";
-    block.style.textIndent = st.indent ? "1.25cm" : "";
-    block.style.color = st.color || "";
-    block.style.backgroundColor = st.bg || "";
-    block.style.borderLeft = st.borderLeft || "";
-    block.style.padding = st.padding || "";
-    if (st.fontFamily) block.style.fontFamily = st.fontFamily;
-  }
-
-  if (st.fontSize) {
-    window.currentDocFontSize = st.fontSize;
-    page.style.fontSize = `${st.fontSize}px`;
-  }
-  if (st.lineHeight) {
-    window.currentLineHeight = st.lineHeight;
   }
 
   saveDocumentDraft(true);
