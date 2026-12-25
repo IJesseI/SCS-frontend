@@ -1117,6 +1117,19 @@ body.light .pages-viewport {
   background: var(--accent-soft) !important;
 }
 
+.calc-preview {
+  width: 100%;
+  min-height: 44px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 8px 12px;
+  font-size: 18px;
+  overflow-x: auto;
+  display: flex;
+  align-items: center;
+}
+
 .calc-display {
   width: 100%;
   background: var(--bg);
@@ -1124,7 +1137,7 @@ body.light .pages-viewport {
   color: var(--text);
   padding: 8px 10px;
   font-family: ui-monospace, Consolas, monospace;
-  font-size: 15px;
+  font-size: 13px;
   outline: none;
 }
 .calc-display:focus { border-color: var(--accent); }
