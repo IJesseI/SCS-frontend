@@ -2545,6 +2545,9 @@ function loadState() {
   try { tabFolders = JSON.parse(localStorage.getItem(STORAGE_TAB_FOLDERS_KEY) || "[]") || []; } catch { tabFolders = []; }
 
   loadWorkspaceLayout(); loadDocFont(); renderAiHistory(); updateStats();
+  loadWorkspaceLayout();
+  if (typeof window.applyPageSize === "function") window.applyPageSize();
+  loadDocFont(); renderAiHistory(); updateStats();
   renderSymbolPalette(); renderTabs(); renderPresetFolderOptions(); renderPresetsSidebar();
 }
 
