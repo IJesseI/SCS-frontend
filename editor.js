@@ -2960,9 +2960,62 @@ function rebuildAxisIntervals(line) {
     .map(el => ({ el, pos: parseFloat(el.dataset.pos) || 0 }))
     .sort((a, b) => a.pos - b.pos);
 
-  for (let i = 0; i < pts.length - 1; i++) {
+for (let i = 0; i < pts.length - 1; i++) {
     const left = pts[i].pos;
     const width = Math.max(4, pts[i + 1].pos - left);
+
+    const topBox = document.createElement("div");
+    topBox.className = "doc-axis-interval pos-top";
+    topBox.contentEditable = "true";
+    topBox.dataset.idx = String(i);
+    topBox.dataset.placeholder = "Текст сверху";
+    topBox.style.left = `${left}%`;
+    topBox.style.width = `${width}%`;
+    if (prevTop[i]) topBox.innerHTML = prevTop[i];
+
+    const botBox = document.createElement("div");
+    botBox.className = "doc-axis-interval pos-bottom";
+    botBox.contentEditable = "true";
+    botBox.dataset.idx = String(i);
+    botBox.dataset.placeholder = "Текст снизу";
+    botBox.style.left = `${left}%`;
+    botBox.style.width = `${width}%`;
+    if (prevBottom[i]) botBox.innerHTML = prevBottom[i];
+
+    line.appendChild(topBox);
+    line.appendChild(botBox);
+  }
+```[cite: 17]
+
+на:
+```js
+  const boundaries = [0, ...pts.map(p => p.pos), 98];
+
+  for (let i = 0; i < boundaries.length - 1; i++) {
+    const left = boundaries[i];
+    const width = Math.max(4, boundaries[i + 1] - left);
+
+    const topBox = document.createElement("div");
+    topBox.className = "doc-axis-interval pos-top";
+    topBox.contentEditable = "true";
+    topBox.dataset.idx = String(i);
+    topBox.dataset.placeholder = "Текст сверху";
+    topBox.style.left = `${left}%`;
+    topBox.style.width = `${width}%`;
+    if (prevTop[i]) topBox.innerHTML = prevTop[i];
+
+    const botBox = document.createElement("div");
+    botBox.className = "doc-axis-interval pos-bottom";
+    botBox.contentEditable = "true";
+    botBox.dataset.idx = String(i);
+    botBox.dataset.placeholder = "Текст снизу";
+    botBox.style.left = `${left}%`;
+    botBox.style.width = `${width}%`;
+    if (prevBottom[i]) botBox.innerHTML = prevBottom[i];
+
+    line.appendChild(topBox);
+    line.appendChild(botBox);
+  }
 
     const topBox = document.createElement("div");
     topBox.className = "doc-axis-interval pos-top";
