@@ -1054,139 +1054,7 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
   .graph-modal-split { grid-template-columns: 1fr; }
 }
 
-/* === Компактная мобильная версия (AI сверху, лист по центру, пресеты снизу, всё доступно без Desktop-режима) === */
-@media (max-width: 900px), (hover: none) and (pointer: coarse) {
-  html, body {
-    height: 100%;
-    overflow: hidden;
-  }
-
-  .topbar {
-    display: flex !important;
-    align-items: center !important;
-    gap: 6px !important;
-    padding: 6px 8px !important;
-    overflow-x: auto !important;
-    white-space: nowrap !important;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .topbar > *,
-  .topbar-left > *,
-  .topbar-right > * {
-    flex-shrink: 0 !important;
-  }
-
-  .editor-layout {
-    display: flex !important;
-    flex-direction: column !important;
-    height: calc(100dvh - 46px) !important;
-    width: 100vw !important;
-    padding: 0 !important;
-    gap: 0 !important;
-    overflow: hidden !important;
-    grid-template-columns: none !important;
-  }
-
-  /* AI-ассистент сверху */
-  #ai-sidebar,
-  .ai-sidebar {
-    order: 1;
-    position: static !important;
-    width: 100% !important;
-    max-width: none !important;
-    height: 20dvh !important;
-    min-height: 110px;
-    padding: 8px !important;
-    border-right: none !important;
-    border-left: none !important;
-    border-bottom: 1px solid var(--border);
-    overflow-y: auto !important;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  /* Центр: лента + лист документа */
-  .center-column,
-  .sheet-view {
-    order: 2;
-    flex: 1 1 auto !important;
-    width: 100% !important;
-    min-height: 0 !important;
-    display: flex !important;
-    flex-direction: column !important;
-    overflow: hidden !important;
-    padding-top: 0 !important;
-    gap: 0 !important;
-  }
-
-  .ribbon-tabs {
-    display: flex !important;
-    flex-wrap: nowrap !important;
-    overflow-x: auto !important;
-    white-space: nowrap !important;
-    -webkit-overflow-scrolling: touch;
-    gap: 4px !important;
-    padding: 4px 6px !important;
-    scrollbar-width: none;
-  }
-
-  .toolbar,
-  .ribbon-content {
-    display: flex !important;
-    flex-wrap: nowrap !important;
-    align-items: center !important;
-    overflow-x: auto !important;
-    white-space: nowrap !important;
-    -webkit-overflow-scrolling: touch;
-    gap: 6px !important;
-    padding: 6px 8px !important;
-    scrollbar-width: none;
-  }
-
-  .ribbon-tabs::-webkit-scrollbar,
-  .ribbon-content::-webkit-scrollbar,
-  .toolbar::-webkit-scrollbar {
-    display: none;
-  }
-
-  .ribbon-content > *,
-  .ribbon-tabs > *,
-  .toolbar > * {
-    flex-shrink: 0 !important;
-  }
-
-  .pages-viewport,
-  #pages-viewport {
-    flex: 1 1 auto !important;
-    height: auto !important;
-    min-height: 0 !important;
-    overflow-y: auto !important;
-    overflow-x: auto !important;
-    padding: 8px !important;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .pages-stack.fixed-page-mode .page-frame,
-  .pages-stack.fixed-page-mode .word-sheet,
-  .word-sheet {
-    width: 100% !important;
-    max-width: 100% !important;
-    height: auto !important;
-    min-height: 45vh !important;
-    padding: 16px !important;
-    box-sizing: border-box !important;
-    user-select: text !important;
-    -webkit-user-select: text !important;
-    touch-action: manipulation;
-  }
-
-  /* Пресеты снизу */
-  #presets-sidebar,
-  .presets-sidebar {
-    order: 3;
-    position: static !important;
-    width: 100% !important;
-    max-width: none !i/* === Компактная мобильная версия: лист ≥ 60% (3/5) экрана === */
+/* === Компактная мобильная версия: лист ≥ 60% (3/5) экрана === */
 @media (max-width: 900px) {
   html, body {
     height: 100%;
@@ -1328,7 +1196,6 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
     touch-action: manipulation;
   }
 
-  /* Скрываем нижнюю строку статистики на телефоне, чтобы не съедала место */
   .footer-info {
     display: none !important;
   }
