@@ -132,6 +132,7 @@ window.SCSModules.text = {
 
       <button class="tool-btn" data-fmt="h2" onmousedown="event.preventDefault()" onclick="execFormat('formatBlock', 'H2')">Подзаголовок</button>
       <button class="tool-btn" data-fmt="blockquote" onmousedown="event.preventDefault()" onclick="execFormat('formatBlock', 'BLOCKQUOTE')">Цитата</button>
+      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openTocAddModal()" title="Пометить как заголовок 1/2/3 для оглавления">§ В оглавление</button>
       <button class="tool-btn accent-tool" id="formula-mode-btn" onmousedown="event.preventDefault()" onclick="toggleFormulaMode()">Режим формулы</button>
       <button class="tool-btn accent-tool hidden" id="formula-constructs-btn" onmousedown="event.preventDefault()" onclick="openConstructsModal()">{ [ ( Блоки</button>
     `;
