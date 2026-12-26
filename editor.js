@@ -6,16 +6,11 @@ const STORAGE_TAB_FOLDERS_KEY = "scs-tab-folders-v1";
 const STORAGE_PROFILE_WORK_KEY = "scs-profile-saved-work-v1";
 const STORAGE_FONT_KEY = "scs-editor-font-v1";
 const STORAGE_LAYOUT_KEY = "scs-editor-layout-v3";
-const STORAGE_SPLIT3_KEY = "scs-split3-mode-v1";
 
 const DEFAULT_LAYOUT = {
   pdfWidth: 280,
   aiWidth: 380,
-  presetsWidth: 360,
-  aiHeight: 260,
-  presetsHeight: 260,
-  splitAiPct: 24,
-  splitPresetsPct: 24
+  presetsWidth: 360
 };
 
 const RIBBON_ORDER = ["text", "styles", "tables", "insert", "calc", "dev"];
@@ -182,6 +177,7 @@ function applyTheme() {
   document.body.classList.toggle("light", localStorage.getItem("scs-theme") === "light");
 }
 
+/* === Выпадающее меню кнопки «Сохранить» === */
 function toggleSaveMenu(e) {
   e.stopPropagation();
   document.getElementById("save-dropdown")?.classList.toggle("hidden");
@@ -195,6 +191,7 @@ document.addEventListener("click", (e) => {
   if (!e.target.closest(".save-split-wrap")) closeSaveMenu();
 });
 
+/* === Глазик: скрытие/показ панели AI и панели пресетов === */
 let hiddenPanels = { ai: false, presets: false };
 
 function togglePanelVisibility(panel) {
@@ -215,6 +212,7 @@ function togglePanelVisibility(panel) {
   if (prBtn) prBtn.classList.toggle("is-active", !hiddenPanels.presets);
 }
 
+/* === Сохранение в локальный профиль === */
 function saveToLocalProfile() {
   const snapshot = {
     title: docTitleEl.value,
@@ -229,6 +227,7 @@ function saveToLocalProfile() {
   showToast(`Работа сохранена в локальный профиль (${snapshot.savedAt})`);
 }
 
+/* === Управление модульной лентой подблоков (Ribbon) === */
 function renderRibbonTabs() {
   const tabsEl = document.getElementById("ribbon-tabs");
   if (!tabsEl || !window.SCSModules) return;
@@ -251,37 +250,9 @@ function switchRibbonTab(id) {
   const mod = window.SCSModules[id];
   contentEl.innerHTML = mod.render();
   if (typeof mod.onMount === "function") mod.onMount();
-  if (id === "dev") ensureDevSplit3Button(contentEl);
 }
 
-let split3Mode = localStorage.getItem(STORAGE_SPLIT3_KEY) === "1";
-
-function ensureDevSplit3Button(container) {
-  if (!container || container.querySelector("#btn-split3-mode")) return;
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.id = "btn-split3-mode";
-  btn.className = "tool-btn" + (split3Mode ? " active" : "");
-  btn.textContent = "⊞ Экран на 3";
-  btn.title = "Разделить экран на 3 фиксированные части: ИИ сверху, текст посередине, пресеты снизу";
-  btn.addEventListener("click", () => toggleSplit3Mode());
-  container.appendChild(btn);
-}
-
-function applySplit3Mode() {
-  document.body.classList.toggle("split3-mode", split3Mode);
-  const btn = document.getElementById("btn-split3-mode");
-  if (btn) btn.classList.toggle("active", split3Mode);
-  ensureMobileResizeHandles();
-}
-
-function toggleSplit3Mode(forceState) {
-  split3Mode = typeof forceState === "boolean" ? forceState : !split3Mode;
-  localStorage.setItem(STORAGE_SPLIT3_KEY, split3Mode ? "1" : "0");
-  applySplit3Mode();
-  showToast(split3Mode ? "Экран разделён на 3 части (можно тянуть в режиме макета)" : "Обычный режим экрана");
-}
-
+/* === Инженерный калькулятор === */
 function toggleCalc(force) {
   const win = document.getElementById("calc-window");
   if (!win) return showToast("Не удалось открыть калькулятор");
@@ -440,6 +411,7 @@ function calcAddToPreset() {
   addFormulaToPreset(expr);
 }
 
+/* === Страницы === */
 function getPages() { return Array.from(pagesStackEl.querySelectorAll(".word-sheet")); }
 function getActivePage() {
   if (activePageEl && pagesStackEl.contains(activePageEl)) return activePageEl;
@@ -585,6 +557,7 @@ function insertNewSheet() {
   showToast(`Добавлен лист ${getPages().length}`);
 }
 
+/* === Помощник: определяет, куда применять настройки (ячейка таблицы, заголовок таблицы или лист) === */
 function getActiveEditableTarget() {
   const sel = window.getSelection();
   if (sel && sel.rangeCount > 0) {
@@ -608,6 +581,7 @@ function focusEditableWithoutLosingTableSelection() {
   return target;
 }
 
+/* === Шрифты и расширенный текстовый блок (работает и в таблицах) === */
 function changeDocFont(fontValue) {
   currentDocFont = fontValue;
   const target = focusEditableWithoutLosingTableSelection();
@@ -696,6 +670,7 @@ function applyLineHeight(val) {
   saveDocumentDraft(true);
 }
 
+/* === Табуляция и обратный таб (с учётом настройки из «Режима разработчика») === */
 function getTabSpacesCount() {
   if (typeof window.currentTabSpaces === "number") return window.currentTabSpaces;
   if (typeof window.loadTabSizeSetting === "function") {
@@ -837,29 +812,22 @@ function updateFormatToolbarState() {
 
 document.addEventListener("selectionchange", updateFormatToolbarState);
 
+/* === Режим макета === */
 function applyWorkspaceLayout(cfg) {
   currentLayout = {
     pdfWidth: Math.max(180, Math.min(600, Number(cfg.pdfWidth) || DEFAULT_LAYOUT.pdfWidth)),
     aiWidth: Math.max(180, Math.min(680, Number(cfg.aiWidth) || DEFAULT_LAYOUT.aiWidth)),
-    presetsWidth: Math.max(180, Math.min(680, Number(cfg.presetsWidth) || DEFAULT_LAYOUT.presetsWidth)),
-    aiHeight: Math.max(100, Math.min(800, Number(cfg.aiHeight) || DEFAULT_LAYOUT.aiHeight)),
-    presetsHeight: Math.max(100, Math.min(800, Number(cfg.presetsHeight) || DEFAULT_LAYOUT.presetsHeight)),
-    splitAiPct: Math.max(12, Math.min(55, Number(cfg.splitAiPct) || DEFAULT_LAYOUT.splitAiPct)),
-    splitPresetsPct: Math.max(12, Math.min(55, Number(cfg.splitPresetsPct) || DEFAULT_LAYOUT.splitPresetsPct))
+    presetsWidth: Math.max(180, Math.min(680, Number(cfg.presetsWidth) || DEFAULT_LAYOUT.presetsWidth))
   };
   const root = document.documentElement;
   root.style.setProperty("--pdf-width", `${currentLayout.pdfWidth}px`);
   root.style.setProperty("--ai-width", `${currentLayout.aiWidth}px`);
   root.style.setProperty("--presets-width", `${currentLayout.presetsWidth}px`);
-  root.style.setProperty("--ai-height", `${currentLayout.aiHeight}px`);
-  root.style.setProperty("--presets-height", `${currentLayout.presetsHeight}px`);
-  root.style.setProperty("--split-ai-pct", `${currentLayout.splitAiPct}%`);
-  root.style.setProperty("--split-presets-pct", `${currentLayout.splitPresetsPct}%`);
 
   const aiBadge = document.getElementById("badge-ai-width");
   const prBadge = document.getElementById("badge-presets-width");
-  if (aiBadge) aiBadge.textContent = split3Mode ? `${Math.round(currentLayout.splitAiPct)}%` : `${Math.round(currentLayout.aiWidth)}px`;
-  if (prBadge) prBadge.textContent = split3Mode ? `${Math.round(currentLayout.splitPresetsPct)}%` : `${Math.round(currentLayout.presetsWidth)}px`;
+  if (aiBadge) aiBadge.textContent = `${Math.round(currentLayout.aiWidth)}px`;
+  if (prBadge) prBadge.textContent = `${Math.round(currentLayout.presetsWidth)}px`;
 }
 
 function loadWorkspaceLayout() {
@@ -888,75 +856,28 @@ function resetWorkspaceLayout() {
 let activePanelDrag = null;
 let activeMediaDrag = null;
 
-function ensureMobileResizeHandles() {
-  const aiEl = document.getElementById("ai-sidebar");
-  const prEl = document.getElementById("presets-sidebar");
-  if (aiEl && !aiEl.querySelector('[data-panel="ai-bottom"]')) {
-    const h = document.createElement("div");
-    h.className = "panel-resize-handle bottom-handle";
-    h.dataset.panel = "ai-bottom";
-    h.title = "Потяните, чтобы изменить высоту панели AI";
-    aiEl.appendChild(h);
-  }
-  if (prEl && !prEl.querySelector('[data-panel="presets-top"]')) {
-    const h = document.createElement("div");
-    h.className = "panel-resize-handle top-handle";
-    h.dataset.panel = "presets-top";
-    h.title = "Потяните, чтобы изменить высоту панели пресетов";
-    prEl.appendChild(h);
-  }
-}
+document.querySelectorAll(".panel-resize-handle").forEach(handle => {
+  handle.addEventListener("mousedown", (e) => {
+    if (!layoutEditMode) return;
+    e.preventDefault();
+    const panel = handle.dataset.panel;
+    let startWidth = currentLayout.aiWidth;
+    if (panel === "pdf-right") startWidth = currentLayout.pdfWidth;
+    else if (panel.startsWith("presets")) startWidth = currentLayout.presetsWidth;
 
-document.addEventListener("pointerdown", (e) => {
-  const handle = e.target.closest(".panel-resize-handle");
-  if (!handle || !layoutEditMode) return;
-  e.preventDefault();
-  e.stopPropagation();
-  const panel = handle.dataset.panel;
-  let startWidth = currentLayout.aiWidth;
-  if (panel === "pdf-right") startWidth = currentLayout.pdfWidth;
-  else if (panel.startsWith("presets")) startWidth = currentLayout.presetsWidth;
-
-  activePanelDrag = {
-    panel,
-    handle,
-    startX: e.clientX,
-    startY: e.clientY,
-    startWidth,
-    startAiHeight: currentLayout.aiHeight,
-    startPresetsHeight: currentLayout.presetsHeight,
-    startSplitAiPct: currentLayout.splitAiPct,
-    startSplitPresetsPct: currentLayout.splitPresetsPct
-  };
-  handle.classList.add("dragging");
-  document.body.classList.add("is-resizing-panel");
+    activePanelDrag = { panel, handle, startX: e.clientX, startWidth };
+    handle.classList.add("dragging");
+    document.body.classList.add("is-resizing-panel");
+  });
 });
 
-document.addEventListener("pointermove", (e) => {
+document.addEventListener("mousemove", (e) => {
   if (activePanelDrag) {
     const dx = e.clientX - activePanelDrag.startX;
-    const dy = e.clientY - activePanelDrag.startY;
-    const vh = Math.max(300, window.innerHeight || 700);
-
     if (activePanelDrag.panel === "ai-right") applyWorkspaceLayout({ ...currentLayout, aiWidth: activePanelDrag.startWidth + dx });
     else if (activePanelDrag.panel === "ai-left") applyWorkspaceLayout({ ...currentLayout, aiWidth: activePanelDrag.startWidth - dx });
     else if (activePanelDrag.panel === "presets-left") applyWorkspaceLayout({ ...currentLayout, presetsWidth: activePanelDrag.startWidth - dx });
     else if (activePanelDrag.panel === "presets-right") applyWorkspaceLayout({ ...currentLayout, presetsWidth: activePanelDrag.startWidth + dx });
-    else if (activePanelDrag.panel === "ai-bottom") {
-      if (split3Mode) {
-        const dpct = (dy / vh) * 100;
-        applyWorkspaceLayout({ ...currentLayout, splitAiPct: activePanelDrag.startSplitAiPct + dpct });
-      } else {
-        applyWorkspaceLayout({ ...currentLayout, aiHeight: activePanelDrag.startAiHeight + dy });
-      }
-    } else if (activePanelDrag.panel === "presets-top") {
-      if (split3Mode) {
-        const dpct = (-dy / vh) * 100;
-        applyWorkspaceLayout({ ...currentLayout, splitPresetsPct: activePanelDrag.startSplitPresetsPct + dpct });
-      } else {
-        applyWorkspaceLayout({ ...currentLayout, presetsHeight: activePanelDrag.startPresetsHeight - dy });
-      }
-    }
     return;
   }
 
@@ -987,7 +908,7 @@ document.addEventListener("pointermove", (e) => {
   }
 });
 
-document.addEventListener("pointerup", () => {
+document.addEventListener("mouseup", () => {
   if (activePanelDrag) {
     activePanelDrag.handle.classList.remove("dragging");
     document.body.classList.remove("is-resizing-panel");
@@ -1007,6 +928,7 @@ document.addEventListener("pointerup", () => {
   }
 });
 
+/* === Картинки === */
 function buildResizableImage(src, alt = "Изображение", initialWidth = 460) {
   const wrap = document.createElement("div");
   wrap.className = "resizable-media";
@@ -1057,7 +979,7 @@ function normalizePageMedia(sheet) {
   });
 }
 
-pagesStackEl.addEventListener("pointerdown", (e) => {
+pagesStackEl.addEventListener("mousedown", (e) => {
   const colResizer = e.target.closest(".tbl-col-resizer");
   const rowResizer = e.target.closest(".tbl-row-resizer");
   if (colResizer || rowResizer) {
@@ -1150,6 +1072,7 @@ pagesStackEl.addEventListener("click", (e) => {
   }
 });
 
+/* === Таблицы (блоки с названием, параметрами и растягиванием строк/столбцов) === */
 function openTableModal() {
   saveSelection();
   const titleEl = document.getElementById("table-title-input");
@@ -1403,6 +1326,7 @@ pagesStackEl.addEventListener("keydown", (e) => {
   else handleTableAction(table.closest(".doc-table-wrap"), "add-row");
 });
 
+/* === Конструкции === */
 function openConstructsModal() {
   saveSelection();
   const modal = document.getElementById("constructs-modal");
@@ -1444,6 +1368,7 @@ function insertGeneralMatrix() {
   insertConstructLatex(`A = \\begin{${env}} a_{11} & a_{12} & \\cdots & a_{1n} \\\\ a_{21} & a_{22} & \\cdots & a_{2n} \\\\ \\vdots & \\vdots & \\ddots & \\vdots \\\\ a_{m1} & a_{m2} & \\cdots & a_{mn} \\end{${env}}`);
 }
 
+/* === Символы === */
 function openSymbolsModal() {
   saveSelection();
   renderModalSymbolPalette();
@@ -1486,6 +1411,7 @@ function insertSymbolIntoActiveTarget(label, code) {
   saveDocumentDraft(true);
 }
 
+/* === Загрузка JPEG === */
 function triggerImageInsert() {
   saveSelection();
   document.getElementById("doc-image-input")?.click();
@@ -1532,6 +1458,7 @@ function insertNodeAtCursor(node) {
   }
 }
 
+/* === Графики (с клавиатурой, таблицей пресетов, подписями осей, делениями и шагом) === */
 let activeGraphSymbolCat = 0;
 
 function latexToJsExpr(raw) {
@@ -1702,6 +1629,7 @@ function drawGraphPreview() {
   const ox = xmin <= 0 && xmax >= 0 ? toX(0) : 28;
   const oy = ymin <= 0 && ymax >= 0 ? toY(0) : h - 22;
 
+  // Сетка по шагу X и Y
   ctx.strokeStyle = "#1e293b";
   ctx.lineWidth = 1;
   const startX = Math.ceil(xmin / stepX) * stepX;
@@ -1715,11 +1643,13 @@ function drawGraphPreview() {
     ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke();
   }
 
+  // Оси
   ctx.strokeStyle = "#64748b";
   ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ox, h); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(w, oy); ctx.stroke();
 
+  // Деления и подписи шагов
   if (showTicks) {
     ctx.strokeStyle = "#94a3b8";
     ctx.fillStyle = "#94a3b8";
@@ -1743,6 +1673,7 @@ function drawGraphPreview() {
     }
   }
 
+  // Кривая графика
   ctx.strokeStyle = "#6366f1";
   ctx.lineWidth = 2.4;
   ctx.beginPath();
@@ -1755,6 +1686,7 @@ function drawGraphPreview() {
   }
   ctx.stroke();
 
+  // Подписи осей X и Y
   ctx.fillStyle = "#e2e8f0";
   ctx.font = 'italic 13px "Cambria Math", Georgia, serif';
   ctx.textAlign = "right";
@@ -1816,7 +1748,7 @@ function insertEmbedGraph() {
   saveDocumentDraft(true);
   showToast("Интерактивный график GeoGebra добавлен");
 }
-
+/* === Конструктор пресетов === */
 function updateScriptModeUI() {
   const subBtn = document.getElementById("btn-mode-sub");
   const supBtn = document.getElementById("btn-mode-sup");
@@ -2070,6 +2002,7 @@ function renderAiHistory() {
   list.scrollTop = list.scrollHeight;
 }
 
+/* === Папки === */
 function createTabFolder() {
   const name = prompt("Название папки для группировки листов:");
   if (!name || !name.trim()) return;
@@ -2168,7 +2101,7 @@ function renderTabs() {
   const makeTabHtml = (preset) => {
     const style = preset.color ? `style="border-color:${escapeHtml(preset.color)}; color:${escapeHtml(preset.color)};"` : "";
     return `
-      <div class="sheet-tab ${activeTabId === preset.id ? "active" : ""}" data-tab-id="${preset.id}" ${style} draggable="true" ondragstart="onTabDragStart(event, '${preset.id}')" ondblclick="renamePresetById('${preset.id}')" onclick="switchTab('${preset.id}')" title="Перетащи в папку · Двойной клик — переименовать">
+      <div class="sheet-tab ${activeTabId === preset.id ? "active" : ""}" ${style} draggable="true" ondragstart="onTabDragStart(event, '${preset.id}')" ondblclick="renamePresetById('${preset.id}')" onclick="switchTab('${preset.id}')" title="Перетащи в папку · Двойной клик — переименовать">
         <span>${escapeHtml(preset.name || "Без названия")}</span>
         <button class="tab-mini-btn" onclick="event.stopPropagation();recolorPresetById('${preset.id}')" title="Цвет">●</button>
         <button class="tab-close" onclick="closePresetTab(event, '${preset.id}')" title="Закрыть вкладку">&times;</button>
@@ -2182,7 +2115,7 @@ function renderTabs() {
     const innerTabs = (f.tabIds || []).map(id => presets.find(p => p.id === id)).filter(Boolean);
     const expanded = f.open ? innerTabs.map(makeTabHtml).join("") : "";
     return `
-      <div class="tabs-folder-chip" data-tab-folder-id="${f.id}" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="onTabFolderDrop(event, '${f.id}')">
+      <div class="tabs-folder-chip" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="onTabFolderDrop(event, '${f.id}')">
         <span onclick="toggleTabFolderOpen('${f.id}')" ondblclick="renameTabFolder('${f.id}')" title="Клик — открыть/скрыть · Двойной клик — переименовать">📁 ${escapeHtml(f.name)} (${innerTabs.length})</span>
         <button class="tab-close" onclick="deleteTabFolder('${f.id}')" title="Удалить папку">&times;</button>
       </div>
@@ -2319,51 +2252,7 @@ function deletePresetById(presetId) {
 
 function deleteActivePreset() { const preset = getActivePreset(); if (preset) deletePresetById(preset.id); }
 
-let lastPresetLiveRange = null;
-
-document.addEventListener("selectionchange", () => {
-  const sel = window.getSelection();
-  if (!sel || sel.rangeCount === 0 || !formulaLivePreviewEl) return;
-  const r = sel.getRangeAt(0);
-  if (formulaLivePreviewEl.contains(r.commonAncestorContainer)) {
-    lastPresetLiveRange = r.cloneRange();
-  }
-});
-
 function insertSnippet(snippet) {
-  if (
-    lastPresetLiveRange &&
-    formulaLivePreviewEl &&
-    formulaLivePreviewEl.contains(lastPresetLiveRange.commonAncestorContainer) &&
-    typeof SCSLatex !== "undefined"
-  ) {
-    const html = renderLatexToHtml(snippet, true);
-    const tmp = document.createElement("span");
-    tmp.innerHTML = html;
-    const frag = document.createDocumentFragment();
-    while (tmp.firstChild) frag.appendChild(tmp.firstChild);
-
-    const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(lastPresetLiveRange);
-    lastPresetLiveRange.deleteContents();
-    const lastNode = frag.lastChild;
-    lastPresetLiveRange.insertNode(frag);
-
-    if (lastNode) {
-      const nextRange = document.createRange();
-      nextRange.setStartAfter(lastNode);
-      nextRange.collapse(true);
-      sel.removeAllRanges();
-      sel.addRange(nextRange);
-      lastPresetLiveRange = nextRange.cloneRange();
-    }
-
-    formulaLivePreviewEl.dispatchEvent(new Event("input"));
-    formulaLivePreviewEl.focus();
-    return;
-  }
-
   const input = formulaLatexInputEl;
   input.setRangeText(snippet, input.selectionStart, input.selectionEnd, "end");
   input.dispatchEvent(new Event("input"));
@@ -2503,7 +2392,7 @@ function renderPresetsSidebar() {
     const borderStyle = p.color ? `style="border-color:${escapeHtml(p.color)};"` : "";
     const textStyle = p.color ? `style="color:${escapeHtml(p.color)};"` : "";
     return `
-      <div class="preset-chip-wrap" data-preset-id="${p.id}" ${borderStyle} draggable="true" ondragstart="onPresetDragStart(event, '${p.id}')">
+      <div class="preset-chip-wrap" ${borderStyle} draggable="true" ondragstart="onPresetDragStart(event, '${p.id}')">
         <button class="preset-chip" ${textStyle} onclick="switchTab('${p.id}')" ondblclick="renamePresetById('${p.id}')" title="Клик — открыть · Двойной клик — переименовать · Перетащи в папку">${escapeHtml(p.name || "Пресет")}</button>
         <button class="tab-mini-btn" onclick="event.stopPropagation();recolorPresetById('${p.id}')" title="Изменить цвет">●</button>
         <button class="preset-chip-del" onclick="deletePresetById('${p.id}')" title="Удалить пресет">&times;</button>
@@ -2515,7 +2404,7 @@ function renderPresetsSidebar() {
     presetsFoldersEl.innerHTML = presetFolders.map(folder => {
       const items = presets.filter(p => p.folderId === folder.id);
       return `
-        <div class="folder-block" data-folder-id="${folder.id}" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="onPresetFolderDrop(event, '${folder.id}')">
+        <div class="folder-block" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="onPresetFolderDrop(event, '${folder.id}')">
           <div class="folder-header">
             <span>${escapeHtml(folder.name)}</span>
             <button class="tab-close" onclick="deletePresetFolder('${folder.id}')" title="Удалить папку">&times;</button>
@@ -2627,6 +2516,7 @@ function openVarsModal(index) {
 function insertFormulaWithDefault() { if (!selectedFormulaForModal) return; closeModal("vars-modal"); insertMathIntoDocument(selectedFormulaForModal); }
 function insertFormulaWithSubstitutions() { if (!selectedFormulaForModal) return; const finalLatex = applySubstitutions(selectedFormulaForModal, currentVarSubstitutions); closeModal("vars-modal"); insertMathIntoDocument(finalLatex); }
 
+/* === Встроенное редактирование формул === */
 function findFocusedCaseCell(container) {
   const sel = window.getSelection();
   let node = sel && sel.rangeCount > 0 ? sel.anchorNode : document.activeElement;
@@ -2683,7 +2573,7 @@ function toggleFormulaMode() {
   span.contentEditable = "false";
   span.dataset.latex = "";
   span.dataset.font = "latex";
-  const space = document.createTextNode("\u200B ");
+  const space = document.createTextNode(" ");
 
   const page = getActivePage();
   if (savedRange && page.contains(savedRange.commonAncestorContainer)) {
@@ -2859,7 +2749,7 @@ function insertMathIntoDocument(latex) {
   span.title = "Нажми, чтобы редактировать формулу вживую";
   span.innerHTML = renderLatexToHtml(latex);
 
-  const space = document.createTextNode("\u200B ");
+  const space = document.createTextNode(" ");
   const sel = window.getSelection();
   if (savedRange && page.contains(savedRange.commonAncestorContainer)) {
     sel.removeAllRanges(); sel.addRange(savedRange);
@@ -2939,8 +2829,6 @@ function loadState() {
   try { presetFolders = JSON.parse(localStorage.getItem(STORAGE_PRESET_FOLDERS_KEY) || "[]") || []; } catch { presetFolders = []; }
   try { tabFolders = JSON.parse(localStorage.getItem(STORAGE_TAB_FOLDERS_KEY) || "[]") || []; } catch { tabFolders = []; }
 
-  ensureMobileResizeHandles();
-  applySplit3Mode();
   loadWorkspaceLayout();
   if (typeof window.applyPageSize === "function") window.applyPageSize();
   loadDocFont();
@@ -2961,320 +2849,6 @@ function showToast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove("show"), 2300);
 }
-
-function insertAxisBlock() {
-  if (activeTabId !== "document") switchTab("document");
-
-  const wrap = document.createElement("div");
-  wrap.className = "doc-axis-wrap";
-  wrap.contentEditable = "false";
-
-  wrap.innerHTML = `
-    <div class="doc-axis-tools">
-      <button type="button" data-axis-act="add-dot">+ Точка</button>
-      <button type="button" data-axis-act="add-tick">+ Чёрточка</button>
-      <button type="button" data-axis-act="del-axis" class="danger">Удалить ось</button>
-    </div>
-    <div class="doc-axis-canvas">
-      <div class="doc-axis-line">
-        <div class="doc-axis-arrow"></div>
-        <div class="doc-axis-label" contenteditable="true" title="Подпись оси">x</div>
-      </div>
-    </div>
-  `;
-
-  insertNodeAtCursor(wrap);
-  const afterP = document.createElement("p");
-  afterP.innerHTML = "<br>";
-  wrap.after(afterP);
-  const line = wrap.querySelector(".doc-axis-line");
-  addAxisPoint(line, 25, "dot", "A");
-  addAxisPoint(line, 75, "dot", "B");
-  rebuildAxisIntervals(line);
-  updateStats();
-  saveDocumentDraft(true);
-  showToast("Ось вставлена: тяните точки, подписывайте и пишите в блоках между ними");
-}
-
-function addAxisPoint(line, posPercent, type = "dot", labelText = "") {
-  if (!line) return;
-  const clamped = Math.max(2, Math.min(96, posPercent));
-
-  const pt = document.createElement("div");
-  pt.className = `doc-axis-point ${type === "tick" ? "is-tick" : "is-dot"}`;
-  pt.dataset.pos = String(clamped);
-  pt.style.left = `${clamped}%`;
-  pt.innerHTML = `
-    <button type="button" class="doc-axis-pt-del" title="Удалить метку">&times;</button>
-    <div class="doc-axis-marker" title="Потяните, чтобы переместить"></div>
-    <div class="doc-axis-pt-label" contenteditable="true" title="Кликните, чтобы подписать">${escapeHtml(labelText)}</div>
-  `;
-
-  line.appendChild(pt);
-  return pt;
-}
-
-function rebuildAxisIntervals(line) {
-  if (!line) return;
-
-  const prevTop = {};
-  const prevBottom = {};
-  line.querySelectorAll(".doc-axis-interval").forEach(el => {
-    const idx = el.dataset.idx;
-    if (el.classList.contains("pos-top")) prevTop[idx] = el.innerHTML;
-    else prevBottom[idx] = el.innerHTML;
-  });
-  line.querySelectorAll(".doc-axis-interval").forEach(el => el.remove());
-
-  const pts = Array.from(line.querySelectorAll(".doc-axis-point"))
-    .map(el => ({ el, pos: parseFloat(el.dataset.pos) || 0 }))
-    .sort((a, b) => a.pos - b.pos);
-
-  const boundaries = [0, ...pts.map(p => p.pos), 98];
-
-  for (let i = 0; i < boundaries.length - 1; i++) {
-    const left = boundaries[i];
-    const width = Math.max(4, boundaries[i + 1] - left);
-
-    const topBox = document.createElement("div");
-    topBox.className = "doc-axis-interval pos-top";
-    topBox.contentEditable = "true";
-    topBox.dataset.idx = String(i);
-    topBox.dataset.placeholder = "Текст сверху";
-    topBox.style.left = `${left}%`;
-    topBox.style.width = `${width}%`;
-    if (prevTop[i]) topBox.innerHTML = prevTop[i];
-
-    const botBox = document.createElement("div");
-    botBox.className = "doc-axis-interval pos-bottom";
-    botBox.contentEditable = "true";
-    botBox.dataset.idx = String(i);
-    botBox.dataset.placeholder = "Текст снизу";
-    botBox.style.left = `${left}%`;
-    botBox.style.width = `${width}%`;
-    if (prevBottom[i]) botBox.innerHTML = prevBottom[i];
-
-    line.appendChild(topBox);
-    line.appendChild(botBox);
-  }
-}
-
-let activeAxisDrag = null;
-
-pagesStackEl.addEventListener("click", (e) => {
-  const axisBtn = e.target.closest("[data-axis-act]");
-  if (axisBtn) {
-    e.preventDefault();
-    e.stopPropagation();
-    const wrap = axisBtn.closest(".doc-axis-wrap");
-    const line = wrap?.querySelector(".doc-axis-line");
-    const act = axisBtn.dataset.axisAct;
-
-    if (act === "del-axis") {
-      wrap?.remove();
-    } else if (act === "add-dot" || act === "add-tick") {
-      const existing = line.querySelectorAll(".doc-axis-point").length;
-      const pos = Math.min(92, 15 + existing * 18);
-      addAxisPoint(line, pos, act === "add-tick" ? "tick" : "dot", `t${existing + 1}`);
-      rebuildAxisIntervals(line);
-    }
-    saveDocumentDraft(true);
-    return;
-  }
-
-  const delPt = e.target.closest(".doc-axis-pt-del");
-  if (delPt) {
-    e.preventDefault();
-    e.stopPropagation();
-    const pt = delPt.closest(".doc-axis-point");
-    const line = pt?.closest(".doc-axis-line");
-    pt?.remove();
-    rebuildAxisIntervals(line);
-    saveDocumentDraft(true);
-  }
-});
-
-pagesStackEl.addEventListener("pointerdown", (e) => {
-  const marker = e.target.closest(".doc-axis-marker");
-  if (!marker) return;
-  const pt = marker.closest(".doc-axis-point");
-  const line = pt?.closest(".doc-axis-line");
-  if (!pt || !line) return;
-
-  e.preventDefault();
-  e.stopPropagation();
-  activeAxisDrag = { pt, line, rect: line.getBoundingClientRect() };
-});
-
-document.addEventListener("pointermove", (e) => {
-  if (!activeAxisDrag) return;
-  const { pt, line, rect } = activeAxisDrag;
-  const pct = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100;
-  const clamped = Math.max(2, Math.min(96, pct));
-  pt.dataset.pos = String(clamped);
-  pt.style.left = `${clamped}%`;
-  rebuildAxisIntervals(line);
-});
-
-document.addEventListener("pointerup", () => {
-  if (!activeAxisDrag) return;
-  activeAxisDrag = null;
-  saveDocumentDraft(true);
-});
-
-pagesStackEl.addEventListener("mouseup", (e) => {
-  const sheet = e.target.closest(".word-sheet");
-  if (!sheet) return;
-  if (e.target.closest(".doc-math, .doc-axis-wrap, .doc-table-wrap, .resizable-media")) return;
-
-  const clickX = e.clientX;
-  const clickY = e.clientY;
-
-  setTimeout(() => {
-    const sel = window.getSelection();
-    if (!sel || !sel.isCollapsed) return;
-
-    const nonEditables = Array.from(sheet.querySelectorAll(".doc-math"));
-    for (const el of nonEditables) {
-      const r = el.getBoundingClientRect();
-      const sameRow = clickY >= r.top - 6 && clickY <= r.bottom + 6;
-      if (sameRow && clickX > r.right - 2) {
-        let next = el.nextSibling;
-        if (!next || next.nodeType !== 3 || next.nodeValue === "") {
-          next = document.createTextNode("\u200B");
-          el.after(next);
-        }
-        const range = document.createRange();
-        range.setStart(next, next.nodeValue.length);
-        range.collapse(true);
-        sel.removeAllRanges();
-        sel.addRange(range);
-        sheet.focus();
-        break;
-      }
-    }
-  }, 0);
-});
-
-
-let touchDndState = null;
-
-function clearDndHighlights() {
-  document.querySelectorAll(".folder-block.dragover, .tabs-folder-chip.dragover").forEach(el => {
-    el.classList.remove("dragover");
-  });
-}
-
-function movePresetToFolder(presetId, folderId) {
-  const preset = presets.find(p => p.id === presetId);
-  const folder = presetFolders.find(f => f.id === folderId);
-  if (!preset || !folder) return;
-  preset.folderId = folderId || "";
-  persistPresets();
-  renderPresetFolderOptions();
-  renderPresetsSidebar();
-  showToast(`Пресет «${preset.name}» перемещён в папку «${folder.name}»`);
-}
-
-function moveTabToFolder(tabId, folderId) {
-  const folder = tabFolders.find(f => f.id === folderId);
-  if (!folder) return;
-  tabFolders.forEach(f => { f.tabIds = (f.tabIds || []).filter(id => id !== tabId); });
-  if (!Array.isArray(folder.tabIds)) folder.tabIds = [];
-  folder.tabIds.push(tabId);
-  localStorage.setItem(STORAGE_TAB_FOLDERS_KEY, JSON.stringify(tabFolders));
-  renderTabs();
-  showToast(`Лист перемещён в папку «${folder.name}»`);
-}
-
-document.addEventListener("pointerdown", (e) => {
-  if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
-  if (e.target.closest("button.tab-close, button.tab-mini-btn, button.preset-chip-del")) return;
-
-  const presetEl = e.target.closest(".preset-chip-wrap[data-preset-id]");
-  if (presetEl) {
-    touchDndState = {
-      type: "preset",
-      id: presetEl.dataset.presetId,
-      el: presetEl,
-      startX: e.clientX,
-      startY: e.clientY,
-      active: false,
-      ghost: null,
-      targetFolder: null
-    };
-    return;
-  }
-
-  const tabEl = e.target.closest(".sheet-tab[data-tab-id]");
-  if (tabEl) {
-    touchDndState = {
-      type: "tab",
-      id: tabEl.dataset.tabId,
-      el: tabEl,
-      startX: e.clientX,
-      startY: e.clientY,
-      active: false,
-      ghost: null,
-      targetFolder: null
-    };
-  }
-}, { passive: true });
-
-document.addEventListener("pointermove", (e) => {
-  if (!touchDndState) return;
-  const dx = e.clientX - touchDndState.startX;
-  const dy = e.clientY - touchDndState.startY;
-  if (!touchDndState.active) {
-    if (Math.hypot(dx, dy) < 10) return;
-    touchDndState.active = true;
-    const ghost = touchDndState.el.cloneNode(true);
-    ghost.className += " touch-dnd-ghost";
-    ghost.style.left = `${e.clientX}px`;
-    ghost.style.top = `${e.clientY}px`;
-    document.body.appendChild(ghost);
-    touchDndState.ghost = ghost;
-  }
-
-  if (touchDndState.ghost) {
-    touchDndState.ghost.style.left = `${e.clientX}px`;
-    touchDndState.ghost.style.top = `${e.clientY}px`;
-    touchDndState.ghost.style.display = "none";
-    const under = document.elementFromPoint(e.clientX, e.clientY);
-    touchDndState.ghost.style.display = "";
-
-    clearDndHighlights();
-    touchDndState.targetFolder = null;
-
-    if (touchDndState.type === "preset") {
-      const folderEl = under?.closest?.(".folder-block[data-folder-id]");
-      if (folderEl) {
-        folderEl.classList.add("dragover");
-        touchDndState.targetFolder = folderEl.dataset.folderId;
-      }
-    } else if (touchDndState.type === "tab") {
-      const folderEl = under?.closest?.(".tabs-folder-chip[data-tab-folder-id]");
-      if (folderEl) {
-        folderEl.classList.add("dragover");
-        touchDndState.targetFolder = folderEl.dataset.tabFolderId;
-      }
-    }
-  }
-}, { passive: true });
-
-document.addEventListener("pointerup", () => {
-  if (!touchDndState) return;
-  const state = touchDndState;
-  touchDndState = null;
-
-  if (state.ghost) state.ghost.remove();
-  clearDndHighlights();
-
-  if (state.active && state.targetFolder) {
-    if (state.type === "preset") movePresetToFolder(state.id, state.targetFolder);
-    else if (state.type === "tab") moveTabToFolder(state.id, state.targetFolder);
-  }
-});
 
 applyTheme();
 loadState();
