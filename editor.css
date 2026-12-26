@@ -439,7 +439,7 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
 .dev-tool-btn.danger-tool:hover { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
 .dev-icon { font-size: 15px; font-weight: 700; line-height: 1; }
 
-.preset-sheet-header { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.preset-sheet-header { display: flex; gap: 10px; flex-wrap: wrap; }
 
 .title-input {
   flex: 1;
@@ -732,38 +732,6 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
 .graph-range-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
 .graph-canvas { width: 100%; height: auto; background: #0b1220; border: 1px solid var(--border); }
 
-/* Отображение корней и дробей в формулах */
-.scs-m-sqrt {
-  display: inline-flex;
-  align-items: stretch;
-  vertical-align: middle;
-}
-
-.scs-m-sqrt-body {
-  border-top: 1px solid currentColor;
-  padding: 0 3px;
-  margin-left: -1px;
-  display: inline-block;
-  min-width: 10px;
-}
-
-.scs-m-frac {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  vertical-align: middle;
-  margin: 0 3px;
-}
-
-.scs-m-num {
-  border-bottom: 1px solid currentColor;
-  padding: 0 4px 1px;
-}
-
-.scs-m-den {
-  padding: 1px 4px 0;
-}
-
 /* Блок формулы в документе */
 .doc-math {
   display: inline-flex;
@@ -833,17 +801,6 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
 }
 .inline-math-preview { padding: 6px 8px; background: var(--bg); border: 1px dashed var(--border); font-size: 16px; min-height: 28px; }
 
-/* Защита от выхода текста за рамку координатной оси */
-.coord-axis-block,
-.axis-block,
-.number-line-wrap,
-.word-sheet > div[contenteditable="false"] {
-  max-width: 100% !important;
-  overflow-x: auto !important;
-  box-sizing: border-box !important;
-  word-break: normal !important;
-}
-
 /* Правая панель пресетов */
 .presets-sidebar {
   background: var(--surface);
@@ -859,13 +816,6 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
 }
 .presets-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
 .presets-title { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-
-.presets-header-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.presets-add-btn { flex: 1; }
 
 .presets-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .preset-chip-wrap {
@@ -903,12 +853,6 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
 .folder-header { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; }
 .folder-items { display: flex; flex-wrap: wrap; gap: 4px; }
 
-.presets-feed-title {
-  font-size: 11px;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
 .presets-feed { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
 .feed-group-block { border: 1px solid var(--border); background: var(--bg); }
 .feed-group-header {
@@ -986,7 +930,6 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
 .formula-delete-btn:hover { color: var(--danger); }
 
 /* Подвал со статистикой */
-.footer-info,
 .statusbar {
   display: flex;
   align-items: center;
@@ -996,6 +939,37 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
   border-top: 1px solid var(--border);
   font-size: 12px;
   color: var(--text-muted);
+}
+/* Отображение корней и дробей в формулах */
+.scs-m-sqrt {
+  display: inline-flex;
+  align-items: stretch;
+  vertical-align: middle;
+}
+
+.scs-m-sqrt-body {
+  border-top: 1px solid currentColor;
+  padding: 0 3px;
+  margin-left: -1px;
+  display: inline-block;
+  min-width: 10px;
+}
+
+.scs-m-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  margin: 0 3px;
+}
+
+.scs-m-num {
+  border-bottom: 1px solid currentColor;
+  padding: 0 4px 1px;
+}
+
+.scs-m-den {
+  padding: 1px 4px 0;
 }
 
 /* Модальные окна */
@@ -1146,16 +1120,16 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
     grid-template-columns: none !important;
   }
 
-  /* AI сверху (~20% экрана) */
+  /* AI сверху (~22% экрана) */
   #ai-sidebar,
   .ai-sidebar {
     order: 1;
     position: static !important;
-    flex: 0 0 20dvh !important;
+    flex: 0 0 22dvh !important;
     width: 100% !important;
     max-width: none !important;
-    height: 20dvh !important;
-    min-height: 120px !important;
+    height: 22dvh !important;
+    min-height: 135px !important;
     padding: 6px 8px !important;
     gap: 4px !important;
     border: none !important;
@@ -1176,6 +1150,7 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
     padding-top: 0 !important;
   }
 
+  /* Только активная вкладка (не перебивает .hidden) */
   .sheet-view:not(.hidden) {
     flex: 1 1 auto !important;
     min-height: 0 !important;
@@ -1186,54 +1161,40 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
     gap: 2px !important;
   }
 
-  /* Компактный заголовок статьи */
+  /* Заголовок, тег и лента не растягиваются */
+  .title-input,
   #doc-title,
-  .title-input {
+  .ribbon-tabs-row,
+  .toolbar,
+  .ribbon-content {
     flex: 0 0 auto !important;
-    height: auto !important;
     min-height: 0 !important;
-    padding: 5px 10px !important;
-    font-size: 14px !important;
-    line-height: 1.2 !important;
-    margin: 0 !important;
   }
 
-  /* Вкладки подблоков (ТЕКСТ, СТИЛИ, ТАБЛИЦЫ...) — всегда видимые */
-  .ribbon-tabs-row {
-    flex: 0 0 auto !important;
-    display: flex !important;
-    align-items: center !important;
-    gap: 6px !important;
-    padding: 2px 6px !important;
-    min-height: 30px !important;
-    overflow-x: auto !important;
-    white-space: nowrap !important;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
+  .title-input,
+  #doc-title {
+    height: auto !important;
+    padding: 6px 10px !important;
+    font-size: 15px !important;
   }
 
   .ribbon-tabs {
     display: flex !important;
     flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    white-space: nowrap !important;
+    -webkit-overflow-scrolling: touch;
     gap: 4px !important;
-    flex: 0 0 auto !important;
+    padding: 2px 6px !important;
+    scrollbar-width: none;
   }
 
-  .ribbon-tab {
-    flex: 0 0 auto !important;
-    padding: 5px 10px !important;
-    font-size: 11px !important;
-  }
-
-  /* Строка инструментов — горизонтальный скролл */
   .toolbar,
   .ribbon-content {
-    flex: 0 0 auto !important;
     display: flex !important;
     flex-wrap: nowrap !important;
     align-items: center !important;
     overflow-x: auto !important;
-    overflow-y: hidden !important;
     white-space: nowrap !important;
     -webkit-overflow-scrolling: touch;
     gap: 4px !important;
@@ -1241,15 +1202,16 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
     scrollbar-width: none;
   }
 
-  .ribbon-tabs-row::-webkit-scrollbar,
+  .ribbon-tabs::-webkit-scrollbar,
   .ribbon-content::-webkit-scrollbar,
   .toolbar::-webkit-scrollbar {
     display: none;
   }
 
   .ribbon-content > *,
+  .ribbon-tabs > *,
   .toolbar > * {
-    flex: 0 0 auto !important;
+    flex-shrink: 0 !important;
   }
 
   /* Сам лист документа */
@@ -1270,7 +1232,7 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
     width: 100% !important;
     max-width: 100% !important;
     height: auto !important;
-    min-height: 40dvh !important;
+    min-height: 45dvh !important;
     padding: 12px !important;
     box-sizing: border-box !important;
     user-select: text !important;
@@ -1282,42 +1244,62 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
     display: none !important;
   }
 
-  /* Пресеты снизу: компактно и в одну строку с прокруткой */
+  /* Пресеты снизу (~18% экрана) */
   #presets-sidebar,
   .presets-sidebar {
     order: 3;
     position: static !important;
-    flex: 0 0 auto !important;
+    flex: 0 0 18dvh !important;
     width: 100% !important;
     max-width: none !important;
+    height: 18dvh !important;
+    min-height: 115px !important;
+    padding: 6px 8px !important;
+    gap: 4px !important;
+    border: none !important;
+    border-top: 1px solid var(--border) !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  /* Пресеты в одну строку с горизонтальной прокруткой */
+  #presets-sidebar,
+  .presets-sidebar {
+    flex: 0 0 auto !important;
     height: auto !important;
     min-height: 0 !important;
     max-height: 22dvh !important;
     padding: 6px 8px !important;
-    gap: 5px !important;
-    border: none !important;
-    border-top: 1px solid var(--border) !important;
+    gap: 6px !important;
     overflow: hidden !important;
   }
 
   .presets-chips,
-  .presets-folders,
-  .presets-feed,
-  .feed-group-body {
+  .presets-folders {
     display: flex !important;
-    flex-direction: row !important;
     flex-wrap: nowrap !important;
-    align-items: center !important;
     overflow-x: auto !important;
-    overflow-y: hidden !important;
     white-space: nowrap !important;
     -webkit-overflow-scrolling: touch;
     gap: 6px !important;
     scrollbar-width: none;
   }
 
+  .presets-feed,
+  .feed-group-body {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: stretch !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    white-space: nowrap !important;
+    -webkit-overflow-scrolling: touch;
+    gap: 6px !important;
+    padding-bottom: 2px !important;
+    scrollbar-width: none;
+  }
+
   .presets-chips::-webkit-scrollbar,
-  .presets-folders::-webkit-scrollbar,
   .presets-feed::-webkit-scrollbar,
   .feed-group-body::-webkit-scrollbar {
     display: none;
