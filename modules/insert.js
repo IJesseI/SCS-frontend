@@ -15,4 +15,3 @@ window.SCSModules.insert = {
     `;
   }
 };
-```[cite: 9]
