@@ -177,7 +177,6 @@ function applyTheme() {
   document.body.classList.toggle("light", localStorage.getItem("scs-theme") === "light");
 }
 
-/* === Выпадающее меню кнопки «Сохранить» === */
 function toggleSaveMenu(e) {
   e.stopPropagation();
   document.getElementById("save-dropdown")?.classList.toggle("hidden");
@@ -191,7 +190,6 @@ document.addEventListener("click", (e) => {
   if (!e.target.closest(".save-split-wrap")) closeSaveMenu();
 });
 
-/* === Глазик: скрытие/показ панели AI и панели пресетов === */
 let hiddenPanels = { ai: false, presets: false };
 
 function togglePanelVisibility(panel) {
@@ -212,7 +210,6 @@ function togglePanelVisibility(panel) {
   if (prBtn) prBtn.classList.toggle("is-active", !hiddenPanels.presets);
 }
 
-/* === Сохранение в локальный профиль === */
 function saveToLocalProfile() {
   const snapshot = {
     title: docTitleEl.value,
@@ -227,7 +224,6 @@ function saveToLocalProfile() {
   showToast(`Работа сохранена в локальный профиль (${snapshot.savedAt})`);
 }
 
-/* === Управление модульной лентой подблоков (Ribbon) === */
 function renderRibbonTabs() {
   const tabsEl = document.getElementById("ribbon-tabs");
   if (!tabsEl || !window.SCSModules) return;
@@ -252,7 +248,6 @@ function switchRibbonTab(id) {
   if (typeof mod.onMount === "function") mod.onMount();
 }
 
-/* === Инженерный калькулятор === */
 function toggleCalc(force) {
   const win = document.getElementById("calc-window");
   if (!win) return showToast("Не удалось открыть калькулятор");
@@ -411,7 +406,6 @@ function calcAddToPreset() {
   addFormulaToPreset(expr);
 }
 
-/* === Страницы === */
 function getPages() { return Array.from(pagesStackEl.querySelectorAll(".word-sheet")); }
 function getActivePage() {
   if (activePageEl && pagesStackEl.contains(activePageEl)) return activePageEl;
@@ -557,7 +551,6 @@ function insertNewSheet() {
   showToast(`Добавлен лист ${getPages().length}`);
 }
 
-/* === Помощник: определяет, куда применять настройки (ячейка таблицы, заголовок таблицы или лист) === */
 function getActiveEditableTarget() {
   const sel = window.getSelection();
   if (sel && sel.rangeCount > 0) {
@@ -581,7 +574,6 @@ function focusEditableWithoutLosingTableSelection() {
   return target;
 }
 
-/* === Шрифты и расширенный текстовый блок (работает и в таблицах) === */
 function changeDocFont(fontValue) {
   currentDocFont = fontValue;
   const target = focusEditableWithoutLosingTableSelection();
@@ -670,7 +662,6 @@ function applyLineHeight(val) {
   saveDocumentDraft(true);
 }
 
-/* === Табуляция и обратный таб (с учётом настройки из «Режима разработчика») === */
 function getTabSpacesCount() {
   if (typeof window.currentTabSpaces === "number") return window.currentTabSpaces;
   if (typeof window.loadTabSizeSetting === "function") {
@@ -812,7 +803,6 @@ function updateFormatToolbarState() {
 
 document.addEventListener("selectionchange", updateFormatToolbarState);
 
-/* === Режим макета === */
 function applyWorkspaceLayout(cfg) {
   currentLayout = {
     pdfWidth: Math.max(180, Math.min(600, Number(cfg.pdfWidth) || DEFAULT_LAYOUT.pdfWidth)),
@@ -928,7 +918,6 @@ document.addEventListener("mouseup", () => {
   }
 });
 
-/* === Картинки === */
 function buildResizableImage(src, alt = "Изображение", initialWidth = 460) {
   const wrap = document.createElement("div");
   wrap.className = "resizable-media";
@@ -1072,7 +1061,6 @@ pagesStackEl.addEventListener("click", (e) => {
   }
 });
 
-/* === Таблицы (блоки с названием, параметрами и растягиванием строк/столбцов) === */
 function openTableModal() {
   saveSelection();
   const titleEl = document.getElementById("table-title-input");
@@ -1326,7 +1314,6 @@ pagesStackEl.addEventListener("keydown", (e) => {
   else handleTableAction(table.closest(".doc-table-wrap"), "add-row");
 });
 
-/* === Конструкции === */
 function openConstructsModal() {
   saveSelection();
   const modal = document.getElementById("constructs-modal");
@@ -1368,7 +1355,6 @@ function insertGeneralMatrix() {
   insertConstructLatex(`A = \\begin{${env}} a_{11} & a_{12} & \\cdots & a_{1n} \\\\ a_{21} & a_{22} & \\cdots & a_{2n} \\\\ \\vdots & \\vdots & \\ddots & \\vdots \\\\ a_{m1} & a_{m2} & \\cdots & a_{mn} \\end{${env}}`);
 }
 
-/* === Символы === */
 function openSymbolsModal() {
   saveSelection();
   renderModalSymbolPalette();
@@ -1411,7 +1397,6 @@ function insertSymbolIntoActiveTarget(label, code) {
   saveDocumentDraft(true);
 }
 
-/* === Загрузка JPEG === */
 function triggerImageInsert() {
   saveSelection();
   document.getElementById("doc-image-input")?.click();
@@ -1458,7 +1443,6 @@ function insertNodeAtCursor(node) {
   }
 }
 
-/* === Графики (с клавиатурой, таблицей пресетов, подписями осей, делениями и шагом) === */
 let activeGraphSymbolCat = 0;
 
 function latexToJsExpr(raw) {
@@ -1629,7 +1613,6 @@ function drawGraphPreview() {
   const ox = xmin <= 0 && xmax >= 0 ? toX(0) : 28;
   const oy = ymin <= 0 && ymax >= 0 ? toY(0) : h - 22;
 
-  // Сетка по шагу X и Y
   ctx.strokeStyle = "#1e293b";
   ctx.lineWidth = 1;
   const startX = Math.ceil(xmin / stepX) * stepX;
@@ -1643,13 +1626,11 @@ function drawGraphPreview() {
     ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke();
   }
 
-  // Оси
   ctx.strokeStyle = "#64748b";
   ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ox, h); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(w, oy); ctx.stroke();
 
-  // Деления и подписи шагов
   if (showTicks) {
     ctx.strokeStyle = "#94a3b8";
     ctx.fillStyle = "#94a3b8";
@@ -1673,7 +1654,6 @@ function drawGraphPreview() {
     }
   }
 
-  // Кривая графика
   ctx.strokeStyle = "#6366f1";
   ctx.lineWidth = 2.4;
   ctx.beginPath();
@@ -1686,7 +1666,6 @@ function drawGraphPreview() {
   }
   ctx.stroke();
 
-  // Подписи осей X и Y
   ctx.fillStyle = "#e2e8f0";
   ctx.font = 'italic 13px "Cambria Math", Georgia, serif';
   ctx.textAlign = "right";
@@ -1748,7 +1727,7 @@ function insertEmbedGraph() {
   saveDocumentDraft(true);
   showToast("Интерактивный график GeoGebra добавлен");
 }
-/* === Конструктор пресетов === */
+
 function updateScriptModeUI() {
   const subBtn = document.getElementById("btn-mode-sub");
   const supBtn = document.getElementById("btn-mode-sup");
@@ -2002,7 +1981,6 @@ function renderAiHistory() {
   list.scrollTop = list.scrollHeight;
 }
 
-/* === Папки === */
 function createTabFolder() {
   const name = prompt("Название папки для группировки листов:");
   if (!name || !name.trim()) return;
@@ -2560,7 +2538,6 @@ function openVarsModal(index) {
 function insertFormulaWithDefault() { if (!selectedFormulaForModal) return; closeModal("vars-modal"); insertMathIntoDocument(selectedFormulaForModal); }
 function insertFormulaWithSubstitutions() { if (!selectedFormulaForModal) return; const finalLatex = applySubstitutions(selectedFormulaForModal, currentVarSubstitutions); closeModal("vars-modal"); insertMathIntoDocument(finalLatex); }
 
-/* === Встроенное редактирование формул === */
 function findFocusedCaseCell(container) {
   const sel = window.getSelection();
   let node = sel && sel.rangeCount > 0 ? sel.anchorNode : document.activeElement;
@@ -2893,7 +2870,7 @@ function showToast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove("show"), 2300);
 }
-/* === Интерактивная ось (точки / чёрточки + перетаскивание + блоки между точками) === */
+
 function insertAxisBlock() {
   if (activeTabId !== "document") switchTab("document");
 
@@ -2946,7 +2923,6 @@ function addAxisPoint(line, posPercent, type = "dot", labelText = "") {
 function rebuildAxisIntervals(line) {
   if (!line) return;
 
-  // Сохраняем уже введённый текст интервалов по их индексу
   const prevTop = {};
   const prevBottom = {};
   line.querySelectorAll(".doc-axis-interval").forEach(el => {
@@ -2960,62 +2936,11 @@ function rebuildAxisIntervals(line) {
     .map(el => ({ el, pos: parseFloat(el.dataset.pos) || 0 }))
     .sort((a, b) => a.pos - b.pos);
 
-for (let i = 0; i < pts.length - 1; i++) {
-    const left = pts[i].pos;
-    const width = Math.max(4, pts[i + 1].pos - left);
-
-    const topBox = document.createElement("div");
-    topBox.className = "doc-axis-interval pos-top";
-    topBox.contentEditable = "true";
-    topBox.dataset.idx = String(i);
-    topBox.dataset.placeholder = "Текст сверху";
-    topBox.style.left = `${left}%`;
-    topBox.style.width = `${width}%`;
-    if (prevTop[i]) topBox.innerHTML = prevTop[i];
-
-    const botBox = document.createElement("div");
-    botBox.className = "doc-axis-interval pos-bottom";
-    botBox.contentEditable = "true";
-    botBox.dataset.idx = String(i);
-    botBox.dataset.placeholder = "Текст снизу";
-    botBox.style.left = `${left}%`;
-    botBox.style.width = `${width}%`;
-    if (prevBottom[i]) botBox.innerHTML = prevBottom[i];
-
-    line.appendChild(topBox);
-    line.appendChild(botBox);
-  }
-```[cite: 17]
-
-на:
-```js
   const boundaries = [0, ...pts.map(p => p.pos), 98];
 
   for (let i = 0; i < boundaries.length - 1; i++) {
     const left = boundaries[i];
     const width = Math.max(4, boundaries[i + 1] - left);
-
-    const topBox = document.createElement("div");
-    topBox.className = "doc-axis-interval pos-top";
-    topBox.contentEditable = "true";
-    topBox.dataset.idx = String(i);
-    topBox.dataset.placeholder = "Текст сверху";
-    topBox.style.left = `${left}%`;
-    topBox.style.width = `${width}%`;
-    if (prevTop[i]) topBox.innerHTML = prevTop[i];
-
-    const botBox = document.createElement("div");
-    botBox.className = "doc-axis-interval pos-bottom";
-    botBox.contentEditable = "true";
-    botBox.dataset.idx = String(i);
-    botBox.dataset.placeholder = "Текст снизу";
-    botBox.style.left = `${left}%`;
-    botBox.style.width = `${width}%`;
-    if (prevBottom[i]) botBox.innerHTML = prevBottom[i];
-
-    line.appendChild(topBox);
-    line.appendChild(botBox);
-  }
 
     const topBox = document.createElement("div");
     topBox.className = "doc-axis-interval pos-top";
@@ -3102,5 +3027,7 @@ document.addEventListener("mouseup", () => {
   activeAxisDrag = null;
   saveDocumentDraft(true);
 });
+
 applyTheme();
 loadState();
+```[cite: 21]
