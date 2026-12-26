@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SCS Platform — Текстовый редактор</title>
 
+  <!-- Расширенный набор шрифтов с поддержкой кириллицы -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Fira+Code:wght@400;600&family=IBM+Plex+Mono:wght@400;600&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&family=Lato:ital,wght@0,400;0,700;1,400&family=Lora:ital,wght@0,400;0,600;1,400&family=Marck+Script&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;600;700&family=Nunito:wght@400;600;700&family=Open+Sans:ital,wght@0,400;0,600;1,400&family=Oswald:wght@400;600&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Raleway:wght@400;600;700&family=Roboto:ital,wght@0,400;0,700;1,400&family=Source+Code+Pro:wght@400;600&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&family=Ubuntu:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="editor.css?v=25" />
+  <link rel="stylesheet" href="editor.css?v=6" />
 </head>
 <body>
   <header class="topbar">
@@ -23,7 +24,6 @@
     <div class="topbar-right">
       <button class="flat-btn ghost is-active" id="toggle-ai-eye-btn" onclick="togglePanelVisibility('ai')" title="Показать/скрыть AI">AI</button>
       <button class="flat-btn ghost is-active" id="toggle-presets-eye-btn" onclick="togglePanelVisibility('presets')" title="Показать/скрыть пресеты">Пресеты</button>
-      <button class="flat-btn ghost" id="btn-layout-mode" onclick="toggleLayoutEditMode()" title="Изменить пропорции панелей">Макет</button>
       <button class="flat-btn ghost" onclick="createTabFolder()" title="Новая папка листов">📁+</button>
 
       <div class="save-split-wrap">
@@ -39,19 +39,18 @@
     </div>
   </header>
 
+  <!-- Полоса режима макета -->
   <div class="layout-mode-banner hidden" id="layout-mode-banner">
-    <span>Режим макета: перетаскивайте края панелей (на ПК) или выберите соотношение высот ниже (на телефоне)</span>
+    <span>Режим макета: перетаскивайте левые или правые края панели AI или пресетов</span>
     <div class="layout-banner-actions">
-      <button type="button" class="flat-btn subtle" onclick="setMobileLayoutPreset('balanced')">Баланс</button>
-      <button type="button" class="flat-btn subtle" onclick="setMobileLayoutPreset('focus-sheet')">Лист 75%</button>
-      <button type="button" class="flat-btn subtle" onclick="setMobileLayoutPreset('focus-ai')">AI+</button>
-      <button type="button" class="flat-btn subtle" onclick="setMobileLayoutPreset('focus-presets')">Пресеты+</button>
       <button type="button" class="flat-btn danger" onclick="resetWorkspaceLayout()">Сбросить</button>
       <button type="button" class="flat-btn primary" onclick="toggleLayoutEditMode(false)">Готово</button>
     </div>
   </div>
 
+  <!-- Сетка: AI | Лист | Пресеты -->
   <div class="editor-layout" id="editor-layout">
+    <!-- AI-ассистент -->
     <aside class="ai-sidebar" id="ai-sidebar">
       <div class="panel-resize-handle left-handle" data-panel="ai-left" title="Потяните левый край панели AI"></div>
       <div class="panel-layout-badge">AI-панель · <span id="badge-ai-width">380px</span></div>
@@ -74,19 +73,24 @@
       <div class="panel-resize-handle right-handle" data-panel="ai-right" title="Потяните правый край панели AI"></div>
     </aside>
 
+    <!-- Центральная колонка -->
     <main class="center-column">
       <section class="sheet-view" id="document-view">
         <input type="text" id="doc-title" class="title-input" placeholder="Заголовок статьи…" />
 
+        <!-- ЖЁЛТАЯ ЗОНА: вкладки подблоков + тег справа -->
         <div class="ribbon-tabs-row">
           <div class="ribbon-tabs" id="ribbon-tabs"></div>
           <input type="text" id="doc-tag" class="tag-chip-input" placeholder="+ Добавить тег" />
         </div>
 
+        <!-- ФИОЛЕТОВАЯ ЗОНА: раскрывающееся содержимое активного подблока -->
         <div class="toolbar ribbon-content" id="ribbon-content"></div>
 
+        <!-- Скрытый input для загрузки JPEG -->
         <input type="file" id="doc-image-input" accept="image/jpeg,.jpg,.jpeg" class="hidden" />
 
+        <!-- Лист на всю ширину центральной колонки (красная панель убрана) -->
         <div class="pages-viewport" id="pages-viewport">
           <div class="pages-stack" id="pages-stack"></div>
         </div>
@@ -97,9 +101,9 @@
         </div>
       </section>
 
+      <!-- Вид пресета -->
       <section class="sheet-view hidden" id="preset-view">
         <div class="preset-sheet-header">
-          <button type="button" class="flat-btn" onclick="switchTab('document')">← К документу</button>
           <input type="text" id="preset-name-input" class="title-input" placeholder="Название пресета..." />
           <input type="color" id="preset-color-input" class="color-picker-btn" value="#6366f1" title="Цвет пресета" onchange="changeActivePresetColor(this.value)" />
           <select id="preset-folder-select" class="font-select" onchange="assignActivePresetFolder(this.value)">
@@ -166,6 +170,7 @@
       </section>
     </main>
 
+    <!-- Панель пресетов -->
     <aside class="presets-sidebar" id="presets-sidebar">
       <div class="panel-resize-handle left-handle" data-panel="presets-left" title="Потяните левый край панели пресетов"></div>
       <div class="panel-layout-badge">Пресеты · <span id="badge-presets-width">360px</span></div>
@@ -185,34 +190,7 @@
     </aside>
   </div>
 
-  <div class="modal-backdrop hidden" id="add-preset-modal" onclick="closeModalOnBackdrop(event, 'add-preset-modal')">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2>Добавить пресет формул</h2>
-        <button class="icon-close" onclick="closeModal('add-preset-modal')" aria-label="Закрыть">&times;</button>
-      </div>
-      <div style="display:flex;flex-direction:column;gap:8px;">
-        <button type="button" class="flat-btn primary full-width" onclick="createNewPreset()">+ Создать новый пресет</button>
-        <button type="button" class="flat-btn full-width" onclick="loadExistingPresetStub()">Загрузить существующий (скоро)</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="modal-backdrop hidden" id="vars-modal" onclick="closeModalOnBackdrop(event, 'vars-modal')">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2>Вставить формулу из пресета</h2>
-        <button class="icon-close" onclick="closeModal('vars-modal')" aria-label="Закрыть">&times;</button>
-      </div>
-      <div id="vars-modal-preview" class="inline-math-preview" style="text-align:center;font-size:20px;"></div>
-      <div id="vars-list"></div>
-      <div class="modal-footer">
-        <button type="button" class="flat-btn" onclick="insertFormulaWithDefault()">Как есть</button>
-        <button type="button" class="flat-btn primary" onclick="insertFormulaWithSubstitutions()">Вставить с заменами</button>
-      </div>
-    </div>
-  </div>
-
+  <!-- Модальное окно символов -->
   <div class="modal-backdrop hidden" id="symbols-modal" onclick="closeModalOnBackdrop(event, 'symbols-modal')">
     <div class="modal-card modal-wide">
       <div class="modal-header">
@@ -226,6 +204,7 @@
     </div>
   </div>
 
+  <!-- Модальное окно конструкций -->
   <div class="modal-backdrop hidden" id="constructs-modal" onclick="closeModalOnBackdrop(event, 'constructs-modal')">
     <div class="modal-card modal-wide">
       <div class="modal-header">
@@ -327,6 +306,7 @@
     </div>
   </div>
 
+<!-- Модальное окно таблицы -->
   <div class="modal-backdrop hidden" id="table-modal" onclick="closeModalOnBackdrop(event, 'table-modal')">
     <div class="modal-card">
       <div class="modal-header">
@@ -362,6 +342,7 @@
     </div>
   </div>
 
+<!-- Модальное окно графиков (с клавиатурой, таблицей пресетов, делениями и шагом) -->
   <div class="modal-backdrop hidden" id="graph-modal" onclick="closeModalOnBackdrop(event, 'graph-modal')">
     <div class="modal-card modal-graph-wide">
       <div class="modal-header">
@@ -370,6 +351,7 @@
       </div>
 
       <div class="graph-modal-split">
+        <!-- Левая колонка: сам график и настройки -->
         <div class="graph-left-col">
           <div class="graph-dual-grid">
             <button type="button" class="flat-btn primary" onclick="quickInsertEmbed('https://www.geogebra.org/classic')">+ GeoGebra Classic</button>
@@ -377,7 +359,7 @@
           </div>
 
           <div id="graph-canvas-pane" class="graph-pane">
-            <label class="composer-label" for="graph-expr-input">Функция y = f(x)</label>
+            <label class="composer-label" for="graph-expr-input">Функция y = f(x) (можно выбирать справа из клавиатуры или пресетов)</label>
             <input type="text" id="graph-expr-input" class="latex-input" value="\sin(x)" autocomplete="off" />
 
             <div class="graph-range-row">
@@ -414,6 +396,7 @@
           </div>
         </div>
 
+        <!-- Правая колонка: клавиатура + таблица пресетов -->
         <div class="graph-right-col">
           <div class="composer-label">Клавиатура (вставка в поле формулы)</div>
           <div class="symbol-palette">
@@ -427,7 +410,7 @@
       </div>
     </div>
   </div>
-
+  <!-- Инженерный калькулятор -->
   <div class="calc-window hidden" id="calc-window">
     <div class="modal-header" id="calc-drag-handle" title="Перетащите окно">
       <h2>Инженерный калькулятор</h2>
@@ -493,14 +476,29 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="latex.js?v=25"></script>
-  <script src="modules/lists.js?v=25"></script>
-  <script src="modules/text.js?v=25"></script>
-  <script src="modules/styles.js?v=25"></script>
-  <script src="modules/tables.js?v=25"></script>
-  <script src="modules/insert.js?v=25"></script>
-  <script src="modules/calc.js?v=25"></script>
-  <script src="modules/dev.js?v=25"></script>
-  <script src="editor.js?v=25"></script>
+  <!-- Рендерер LaTeX -->
+  <script src="latex.js?v=6"></script>
+
+  <!-- Модули подблоков (каждый в своём файле) -->
+  <script src="modules/text.js?v=6"></script>
+  <script src="modules/tables.js?v=6"></script>
+  <script src="modules/insert.js?v=6"></script>
+  <script src="modules/calc.js?v=6"></script>
+  <script src="modules/dev.js?v=6"></script>
+  <script src="modules/text.js?v=7"></script>
+  <script src="modules/styles.js?v=7"></script>
+  <script src="modules/tables.js?v=7"></script>
+  <script src="modules/insert.js?v=7"></script>
+  <script src="modules/calc.js?v=7"></script>
+  <script src="modules/dev.js?v=7"></script>
+  <script src="modules/lists.js?v=8"></script>
+  <script src="modules/text.js?v=8"></script>
+  <script src="modules/styles.js?v=8"></script>
+  <script src="modules/tables.js?v=8"></script>
+  <script src="modules/insert.js?v=8"></script>
+  <script src="modules/calc.js?v=8"></script>
+  <script src="modules/dev.js?v=8"></script>
+  <!-- Основная логика редактора -->
+  <script src="editor.js?v=6"></script>
 </body>
 </html>
