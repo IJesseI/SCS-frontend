@@ -81,12 +81,6 @@
     'fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/>' +
     '</svg>';
 
-  const RADICAL_SVG =
-    '<svg viewBox="0 0 12 24" preserveAspectRatio="none" aria-hidden="true">' +
-    '<path d="M0.5,14 L3,12 L6.5,23 L12,0.75" ' +
-    'fill="none" stroke="currentColor" stroke-width="1.35" vector-effect="non-scaling-stroke" stroke-linejoin="miter"/>' +
-    '</svg>';
-
   function esc(s) {
     return String(s)
       .replace(/&/g, "&amp;")
@@ -210,12 +204,10 @@
 
     while (i < n) {
       const ch = src[i];
-            if (/\s/.test(ch)) {
-        out += '<span class="scs-m-space">&nbsp;</span>';
+      if (/\s/.test(ch)) {
         i++;
         continue;
       }
-
 
       let base = "";
 
@@ -276,7 +268,7 @@
           const body = readGroup(src, deg ? deg.next : i);
           i = body.next;
           const degHtml = deg ? `<sup class="scs-m-root-deg"${ce}>${parseLatex(deg.content, editable)}</sup>` : "";
-          base = `<span class="scs-m-sqrt" data-node="sqrt"${wrapCe}>${degHtml}<span class="scs-m-rad">${RADICAL_SVG}</span><span class="scs-m-radicand"${ce}>${parseLatex(body.content, editable)}</span></span>`;
+          base = `<span class="scs-m-sqrt" data-node="sqrt"${wrapCe}>${degHtml}<span class="scs-m-rad">&radic;</span><span class="scs-m-radicand"${ce}>${parseLatex(body.content, editable)}</span></span>`;
         } else if (cmd === "text" || cmd === "textrm" || cmd === "operatorname") {
           const g = readGroup(src, i);
           i = g.next;
