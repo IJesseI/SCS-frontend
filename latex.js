@@ -210,10 +210,12 @@
 
     while (i < n) {
       const ch = src[i];
-      if (/\s/.test(ch)) {
+            if (/\s/.test(ch)) {
+        out += '<span class="scs-m-space">&nbsp;</span>';
         i++;
         continue;
       }
+
 
       let base = "";
 
