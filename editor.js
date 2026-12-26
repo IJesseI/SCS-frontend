@@ -2893,6 +2893,161 @@ function showToast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove("show"), 2300);
 }
+/* === Интерактивная ось (точки / чёрточки + перетаскивание + блоки между точками) === */
+function insertAxisBlock() {
+  if (activeTabId !== "document") switchTab("document");
 
+  const wrap = document.createElement("div");
+  wrap.className = "doc-axis-wrap";
+  wrap.contentEditable = "false";
+
+  wrap.innerHTML = `
+    <div class="doc-axis-tools">
+      <button type="button" data-axis-act="add-dot">+ Точка</button>
+      <button type="button" data-axis-act="add-tick">+ Чёрточка</button>
+      <button type="button" data-axis-act="del-axis" class="danger">Удалить ось</button>
+    </div>
+    <div class="doc-axis-canvas">
+      <div class="doc-axis-line">
+        <div class="doc-axis-arrow"></div>
+        <div class="doc-axis-label" contenteditable="true" title="Подпись оси">x</div>
+      </div>
+    </div>
+  `;
+
+  insertNodeAtCursor(wrap);
+  const line = wrap.querySelector(".doc-axis-line");
+  addAxisPoint(line, 25, "dot", "A");
+  addAxisPoint(line, 75, "dot", "B");
+  rebuildAxisIntervals(line);
+  updateStats();
+  saveDocumentDraft(true);
+  showToast("Ось вставлена: тяните точки, подписывайте и пишите в блоках между ними");
+}
+
+function addAxisPoint(line, posPercent, type = "dot", labelText = "") {
+  if (!line) return;
+  const clamped = Math.max(2, Math.min(96, posPercent));
+
+  const pt = document.createElement("div");
+  pt.className = `doc-axis-point ${type === "tick" ? "is-tick" : "is-dot"}`;
+  pt.dataset.pos = String(clamped);
+  pt.style.left = `${clamped}%`;
+  pt.innerHTML = `
+    <button type="button" class="doc-axis-pt-del" title="Удалить метку">&times;</button>
+    <div class="doc-axis-marker" title="Потяните, чтобы переместить"></div>
+    <div class="doc-axis-pt-label" contenteditable="true" title="Кликните, чтобы подписать">${escapeHtml(labelText)}</div>
+  `;
+
+  line.appendChild(pt);
+  return pt;
+}
+
+function rebuildAxisIntervals(line) {
+  if (!line) return;
+
+  // Сохраняем уже введённый текст интервалов по их индексу
+  const prevTop = {};
+  const prevBottom = {};
+  line.querySelectorAll(".doc-axis-interval").forEach(el => {
+    const idx = el.dataset.idx;
+    if (el.classList.contains("pos-top")) prevTop[idx] = el.innerHTML;
+    else prevBottom[idx] = el.innerHTML;
+  });
+  line.querySelectorAll(".doc-axis-interval").forEach(el => el.remove());
+
+  const pts = Array.from(line.querySelectorAll(".doc-axis-point"))
+    .map(el => ({ el, pos: parseFloat(el.dataset.pos) || 0 }))
+    .sort((a, b) => a.pos - b.pos);
+
+  for (let i = 0; i < pts.length - 1; i++) {
+    const left = pts[i].pos;
+    const width = Math.max(4, pts[i + 1].pos - left);
+
+    const topBox = document.createElement("div");
+    topBox.className = "doc-axis-interval pos-top";
+    topBox.contentEditable = "true";
+    topBox.dataset.idx = String(i);
+    topBox.dataset.placeholder = "Текст сверху";
+    topBox.style.left = `${left}%`;
+    topBox.style.width = `${width}%`;
+    if (prevTop[i]) topBox.innerHTML = prevTop[i];
+
+    const botBox = document.createElement("div");
+    botBox.className = "doc-axis-interval pos-bottom";
+    botBox.contentEditable = "true";
+    botBox.dataset.idx = String(i);
+    botBox.dataset.placeholder = "Текст снизу";
+    botBox.style.left = `${left}%`;
+    botBox.style.width = `${width}%`;
+    if (prevBottom[i]) botBox.innerHTML = prevBottom[i];
+
+    line.appendChild(topBox);
+    line.appendChild(botBox);
+  }
+}
+
+let activeAxisDrag = null;
+
+pagesStackEl.addEventListener("click", (e) => {
+  const axisBtn = e.target.closest("[data-axis-act]");
+  if (axisBtn) {
+    e.preventDefault();
+    e.stopPropagation();
+    const wrap = axisBtn.closest(".doc-axis-wrap");
+    const line = wrap?.querySelector(".doc-axis-line");
+    const act = axisBtn.dataset.axisAct;
+
+    if (act === "del-axis") {
+      wrap?.remove();
+    } else if (act === "add-dot" || act === "add-tick") {
+      const existing = line.querySelectorAll(".doc-axis-point").length;
+      const pos = Math.min(92, 15 + existing * 18);
+      addAxisPoint(line, pos, act === "add-tick" ? "tick" : "dot", `t${existing + 1}`);
+      rebuildAxisIntervals(line);
+    }
+    saveDocumentDraft(true);
+    return;
+  }
+
+  const delPt = e.target.closest(".doc-axis-pt-del");
+  if (delPt) {
+    e.preventDefault();
+    e.stopPropagation();
+    const pt = delPt.closest(".doc-axis-point");
+    const line = pt?.closest(".doc-axis-line");
+    pt?.remove();
+    rebuildAxisIntervals(line);
+    saveDocumentDraft(true);
+  }
+});
+
+pagesStackEl.addEventListener("mousedown", (e) => {
+  const marker = e.target.closest(".doc-axis-marker");
+  if (!marker) return;
+  const pt = marker.closest(".doc-axis-point");
+  const line = pt?.closest(".doc-axis-line");
+  if (!pt || !line) return;
+
+  e.preventDefault();
+  e.stopPropagation();
+  activeAxisDrag = { pt, line, rect: line.getBoundingClientRect() };
+});
+
+document.addEventListener("mousemove", (e) => {
+  if (!activeAxisDrag) return;
+  const { pt, line, rect } = activeAxisDrag;
+  const pct = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100;
+  const clamped = Math.max(2, Math.min(96, pct));
+  pt.dataset.pos = String(clamped);
+  pt.style.left = `${clamped}%`;
+  rebuildAxisIntervals(line);
+});
+
+document.addEventListener("mouseup", () => {
+  if (!activeAxisDrag) return;
+  activeAxisDrag = null;
+  saveDocumentDraft(true);
+});
 applyTheme();
 loadState();
