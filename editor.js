@@ -2252,7 +2252,51 @@ function deletePresetById(presetId) {
 
 function deleteActivePreset() { const preset = getActivePreset(); if (preset) deletePresetById(preset.id); }
 
+let lastPresetLiveRange = null;
+
+document.addEventListener("selectionchange", () => {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || !formulaLivePreviewEl) return;
+  const r = sel.getRangeAt(0);
+  if (formulaLivePreviewEl.contains(r.commonAncestorContainer)) {
+    lastPresetLiveRange = r.cloneRange();
+  }
+});
+
 function insertSnippet(snippet) {
+  if (
+    lastPresetLiveRange &&
+    formulaLivePreviewEl &&
+    formulaLivePreviewEl.contains(lastPresetLiveRange.commonAncestorContainer) &&
+    typeof SCSLatex !== "undefined"
+  ) {
+    const html = renderLatexToHtml(snippet, true);
+    const tmp = document.createElement("span");
+    tmp.innerHTML = html;
+    const frag = document.createDocumentFragment();
+    while (tmp.firstChild) frag.appendChild(tmp.firstChild);
+
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(lastPresetLiveRange);
+    lastPresetLiveRange.deleteContents();
+    const lastNode = frag.lastChild;
+    lastPresetLiveRange.insertNode(frag);
+
+    if (lastNode) {
+      const nextRange = document.createRange();
+      nextRange.setStartAfter(lastNode);
+      nextRange.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(nextRange);
+      lastPresetLiveRange = nextRange.cloneRange();
+    }
+
+    formulaLivePreviewEl.dispatchEvent(new Event("input"));
+    formulaLivePreviewEl.focus();
+    return;
+  }
+
   const input = formulaLatexInputEl;
   input.setRangeText(snippet, input.selectionStart, input.selectionEnd, "end");
   input.dispatchEvent(new Event("input"));
