@@ -1054,7 +1054,7 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
   .graph-modal-split { grid-template-columns: 1fr; }
 }
 
-/* === Компактная мобильная версия: лист ≥ 60% (3/5) экрана === */
+/* === Компактная мобильная версия === */
 @media (max-width: 900px) {
   html, body {
     height: 100%;
@@ -1089,15 +1089,16 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
     grid-template-columns: none !important;
   }
 
-  /* AI-ассистент сверху: компактная полоска ~14% экрана */
+  /* AI сверху (~22% экрана) */
   #ai-sidebar,
   .ai-sidebar {
     order: 1;
     position: static !important;
+    flex: 0 0 22dvh !important;
     width: 100% !important;
     max-width: none !important;
-    height: 14dvh !important;
-    min-height: 88px;
+    height: 22dvh !important;
+    min-height: 135px !important;
     padding: 6px 8px !important;
     gap: 4px !important;
     border: none !important;
@@ -1106,19 +1107,19 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
     -webkit-overflow-scrolling: touch;
   }
 
-  /* Центр: занимает 60%+ экрана (минимум 3/5) */
+  /* Центр: занимает всё свободное место между AI и пресетами */
   .center-column {
     order: 2;
-    flex: 1 1 65dvh !important;
+    flex: 1 1 0 !important;
     width: 100% !important;
-    min-height: 60dvh !important;
+    min-height: 0 !important;
     display: flex !important;
     flex-direction: column !important;
     overflow: hidden !important;
     padding-top: 0 !important;
   }
 
-  /* Важно: :not(.hidden), чтобы #preset-view не вылезал поверх документа */
+  /* Только активная вкладка (не перебивает .hidden) */
   .sheet-view:not(.hidden) {
     flex: 1 1 auto !important;
     min-height: 0 !important;
@@ -1129,7 +1130,19 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
     gap: 2px !important;
   }
 
-  .title-input {
+  /* Заголовок, тег и лента не растягиваются */
+  .title-input,
+  #doc-title,
+  .ribbon-tabs-row,
+  .toolbar,
+  .ribbon-content {
+    flex: 0 0 auto !important;
+    min-height: 0 !important;
+  }
+
+  .title-input,
+  #doc-title {
+    height: auto !important;
     padding: 6px 10px !important;
     font-size: 15px !important;
   }
@@ -1200,15 +1213,16 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
     display: none !important;
   }
 
-  /* Пресеты снизу: компактная полоска ~12% экрана */
+  /* Пресеты снизу (~18% экрана) */
   #presets-sidebar,
   .presets-sidebar {
     order: 3;
     position: static !important;
+    flex: 0 0 18dvh !important;
     width: 100% !important;
     max-width: none !important;
-    height: 12dvh !important;
-    min-height: 76px;
+    height: 18dvh !important;
+    min-height: 115px !important;
     padding: 6px 8px !important;
     gap: 4px !important;
     border: none !important;
