@@ -847,7 +847,7 @@ let activePanelDrag = null;
 let activeMediaDrag = null;
 
 document.querySelectorAll(".panel-resize-handle").forEach(handle => {
-  handle.addEventListener("mousedown", (e) => {
+  handle.addEventListener("pointerdown", (e) => {
     if (!layoutEditMode) return;
     e.preventDefault();
     const panel = handle.dataset.panel;
@@ -861,7 +861,7 @@ document.querySelectorAll(".panel-resize-handle").forEach(handle => {
   });
 });
 
-document.addEventListener("mousemove", (e) => {
+document.addEventListener("pointermove", (e) => {
   if (activePanelDrag) {
     const dx = e.clientX - activePanelDrag.startX;
     if (activePanelDrag.panel === "ai-right") applyWorkspaceLayout({ ...currentLayout, aiWidth: activePanelDrag.startWidth + dx });
@@ -898,7 +898,7 @@ document.addEventListener("mousemove", (e) => {
   }
 });
 
-document.addEventListener("mouseup", () => {
+document.addEventListener("pointerup", () => {
   if (activePanelDrag) {
     activePanelDrag.handle.classList.remove("dragging");
     document.body.classList.remove("is-resizing-panel");
@@ -968,7 +968,7 @@ function normalizePageMedia(sheet) {
   });
 }
 
-pagesStackEl.addEventListener("mousedown", (e) => {
+pagesStackEl.addEventListener("pointerdown", (e) => {
   const colResizer = e.target.closest(".tbl-col-resizer");
   const rowResizer = e.target.closest(".tbl-row-resizer");
   if (colResizer || rowResizer) {
@@ -2594,7 +2594,7 @@ function toggleFormulaMode() {
   span.contentEditable = "false";
   span.dataset.latex = "";
   span.dataset.font = "latex";
-  const space = document.createTextNode(" ");
+  const space = document.createTextNode("\u200B ");
 
   const page = getActivePage();
   if (savedRange && page.contains(savedRange.commonAncestorContainer)) {
@@ -2770,7 +2770,7 @@ function insertMathIntoDocument(latex) {
   span.title = "Нажми, чтобы редактировать формулу вживую";
   span.innerHTML = renderLatexToHtml(latex);
 
-  const space = document.createTextNode(" ");
+  const space = document.createTextNode("\u200B ");
   const sel = window.getSelection();
   if (savedRange && page.contains(savedRange.commonAncestorContainer)) {
     sel.removeAllRanges(); sel.addRange(savedRange);
@@ -2892,7 +2892,7 @@ function insertAxisBlock() {
     </div>
   `;
 
-insertNodeAtCursor(wrap);
+  insertNodeAtCursor(wrap);
   const afterP = document.createElement("p");
   afterP.innerHTML = "<br>";
   wrap.after(afterP);
@@ -3003,7 +3003,7 @@ pagesStackEl.addEventListener("click", (e) => {
   }
 });
 
-pagesStackEl.addEventListener("mousedown", (e) => {
+pagesStackEl.addEventListener("pointerdown", (e) => {
   const marker = e.target.closest(".doc-axis-marker");
   if (!marker) return;
   const pt = marker.closest(".doc-axis-point");
@@ -3015,7 +3015,7 @@ pagesStackEl.addEventListener("mousedown", (e) => {
   activeAxisDrag = { pt, line, rect: line.getBoundingClientRect() };
 });
 
-document.addEventListener("mousemove", (e) => {
+document.addEventListener("pointermove", (e) => {
   if (!activeAxisDrag) return;
   const { pt, line, rect } = activeAxisDrag;
   const pct = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100;
@@ -3025,14 +3025,12 @@ document.addEventListener("mousemove", (e) => {
   rebuildAxisIntervals(line);
 });
 
-document.addEventListener("mouseup", () => {
+document.addEventListener("pointerup", () => {
   if (!activeAxisDrag) return;
   activeAxisDrag = null;
   saveDocumentDraft(true);
 });
 
-applyTheme();
-loadState();
 pagesStackEl.addEventListener("mouseup", (e) => {
   const sheet = e.target.closest(".word-sheet");
   if (!sheet) return;
@@ -3066,3 +3064,6 @@ pagesStackEl.addEventListener("mouseup", (e) => {
     }
   }, 0);
 });
+
+applyTheme();
+loadState();
