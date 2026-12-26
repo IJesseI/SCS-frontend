@@ -1261,6 +1261,57 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
     overflow-y: auto !important;
     -webkit-overflow-scrolling: touch;
   }
+  /* Пресеты в одну строку с горизонтальной прокруткой */
+  #presets-sidebar,
+  .presets-sidebar {
+    flex: 0 0 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: 22dvh !important;
+    padding: 6px 8px !important;
+    gap: 6px !important;
+    overflow: hidden !important;
+  }
+
+  .presets-chips,
+  .presets-folders {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    white-space: nowrap !important;
+    -webkit-overflow-scrolling: touch;
+    gap: 6px !important;
+    scrollbar-width: none;
+  }
+
+  .presets-feed,
+  .feed-group-body {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: stretch !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    white-space: nowrap !important;
+    -webkit-overflow-scrolling: touch;
+    gap: 6px !important;
+    padding-bottom: 2px !important;
+    scrollbar-width: none;
+  }
+
+  .presets-chips::-webkit-scrollbar,
+  .presets-feed::-webkit-scrollbar,
+  .feed-group-body::-webkit-scrollbar {
+    display: none;
+  }
+
+  .preset-chip-wrap,
+  .feed-group-block,
+  .feed-formula-card {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    max-width: 240px !important;
+  }
 
   .panel-resize-handle {
     display: none !important;
