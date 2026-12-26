@@ -2800,45 +2800,66 @@ function clearDocument() {
   aiHistory = []; renderAiHistory();
   localStorage.removeItem(STORAGE_DOC_KEY);
   document.getElementById("save-state").textContent = "Лист очищен";
-  updateStats();
-  showToast("Лист документа очищен");
-}
+  // 1. Гарантируем, что до и после каждого корня/дроби/степени есть невидимый пробел,
+  // чтобы тап пальцем правее или левее корня ставил курсор снаружи
+  const ensureMathAnchors = () => {
+    surface.querySelectorAll(".scs-m-sqrt, .scs-m-frac, .scs-m-script, .scs-m-sup-wrap, .scs-m-sub-wrap").forEach(el => {
+      if (!el.previousSibling || el.previousSibling.nodeType !== 3) {
+        el.before(document.createTextNode("\u200B"));
+      }
+      if (!el.nextSibling || el.nextSibling.nodeType !== 3) {
+        el.after(document.createTextNode("\u200B"));
+      }
+    });
+  };
+  ensureMathAnchors();
 
-function loadState() {
-  pagesStackEl.innerHTML = "";
-  let loadedPages = [];
-
-  try {
-    const rawDoc = localStorage.getItem(STORAGE_DOC_KEY);
-    if (rawDoc) {
-      const draft = JSON.parse(rawDoc);
-      docTitleEl.value = draft.title || "";
-      docTagEl.value = draft.tag || "";
-      if (Array.isArray(draft.pages) && draft.pages.length) loadedPages = draft.pages;
-      else if (draft.html) loadedPages = [draft.html];
-      aiHistory = Array.isArray(draft.aiHistory) ? draft.aiHistory : [];
-      if (draft.updatedAt) document.getElementById("save-state").textContent = `Загружен черновик от ${draft.updatedAt}`;
+  // 2. Тап в пустое пространство справа от формулы внутри .live-math-surface -> курсор в самый конец (вне корня)
+  surface.addEventListener("click", (e) => {
+    if (e.target === surface) {
+      ensureMathAnchors();
+      const range = document.createRange();
+      range.selectNodeContents(surface);
+      range.collapse(false);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      surface.focus();
     }
-  } catch {}
+  });
 
-  if (!loadedPages.length) loadedPages = [""];
-  loadedPages.forEach(html => createPageElement(html));
-  activePageEl = getPages()[0] || null;
+  // 3. Выход из корня/дроби по двойному пробелу (удобно на телефоне, где нет стрелок)
+  let lastSpaceTime = 0;
+  surface.addEventListener("keydown", (e) => {
+    if (e.key === " ") {
+      const now = Date.now();
+      if (now - lastSpaceTime < 350) {
+        e.preventDefault();
+        lastSpaceTime = 0;
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0) return;
+        let node = sel.anchorNode;
+        if (node && node.nodeType === 3) node = node.parentElement;
+        const inner = node?.closest?.('.scs-m-sqrt-body, .scs-m-num, .scs-m-den, .scs-m-sup, .scs-m-sub');
+        if (inner && surface.contains(inner)) {
+          ensureMathAnchors();
+          const wrapper = inner.closest('.scs-m-sqrt, .scs-m-frac, .scs-m-script, .scs-m-sup-wrap, .scs-m-sub-wrap') || inner;
+          if (wrapper.nextSibling) {
+            const range = document.createRange();
+            range.setStart(wrapper.nextSibling, 1);
+            range.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(range);
+          }
+          if (typeof SCSLatex !== "undefined") mathEl.dataset.latex = SCSLatex.domToLatex(surface).trim();
+        }
+        return;
+      }
+      lastSpaceTime = now;
+    }
+  });
 
-  try { presets = JSON.parse(localStorage.getItem(STORAGE_PRESETS_KEY) || "[]") || []; mergeDuplicatePresetsByName(); } catch { presets = []; }
-  try { presetFolders = JSON.parse(localStorage.getItem(STORAGE_PRESET_FOLDERS_KEY) || "[]") || []; } catch { presetFolders = []; }
-  try { tabFolders = JSON.parse(localStorage.getItem(STORAGE_TAB_FOLDERS_KEY) || "[]") || []; } catch { tabFolders = []; }
-
-  loadWorkspaceLayout();
-  if (typeof window.applyPageSize === "function") window.applyPageSize();
-  loadDocFont();
-  renderAiHistory();
-  updateStats();
-  renderSymbolPalette();
-  renderTabs();
-  renderPresetFolderOptions();
-  renderPresetsSidebar();
-  switchRibbonTab("text");
+hRibbonTab("text");
 }
 
 let toastTimer;
