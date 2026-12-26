@@ -1598,3 +1598,34 @@ body.is-resizing-table-row * {
   text-overflow: ellipsis;
   max-width: 100%;
 }
+/* Поддержка перетаскивания пальцем на телефонах */
+.panel-resize-handle,
+.media-resize-handle,
+.tbl-col-resizer,
+.tbl-row-resizer,
+.doc-axis-marker {
+  touch-action: none;
+}
+
+@media (max-width: 768px) {
+  .media-resize-handle {
+    width: 24px;
+    height: 24px;
+  }
+  .doc-axis-point.is-dot .doc-axis-marker {
+    width: 18px;
+    height: 18px;
+  }
+  .doc-axis-point.is-tick .doc-axis-marker {
+    width: 6px;
+    height: 24px;
+  }
+  .tbl-col-resizer {
+    width: 12px;
+    right: -6px;
+  }
+  .tbl-row-resizer {
+    height: 12px;
+    bottom: -6px;
+  }
+}
