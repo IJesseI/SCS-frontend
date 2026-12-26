@@ -81,6 +81,12 @@
     'fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/>' +
     '</svg>';
 
+  const RADICAL_SVG =
+    '<svg viewBox="0 0 12 24" preserveAspectRatio="none" aria-hidden="true">' +
+    '<path d="M0.5,14 L3,12 L6.5,23 L12,0.75" ' +
+    'fill="none" stroke="currentColor" stroke-width="1.35" vector-effect="non-scaling-stroke" stroke-linejoin="miter"/>' +
+    '</svg>';
+
   function esc(s) {
     return String(s)
       .replace(/&/g, "&amp;")
@@ -268,23 +274,7 @@
           const body = readGroup(src, deg ? deg.next : i);
           i = body.next;
           const degHtml = deg ? `<sup class="scs-m-root-deg"${ce}>${parseLatex(deg.content, editable)}</sup>` : "";
-          const radSvg = '<svg viewBox="0 0 12 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0.5,14 L3,12 L6.5,23 L12,0.75" fill="none" stroke="currentColor" stroke-width="1.35" vector-effect="non-scaling-stroke" stroke-linejoin="miter"/></svg>';
-          base = `<span class="scs-m-sqrt" data-node="sqrt"${wrapCe}>${degHtml}<span class="scs-m-rad">${radSvg}</span><span class="scs-m-radicand"${ce}>${parseLatex(body.content, editable)}</span></span>`;
-```[cite: 6]
-
----
-
-### 2. Стили для корня и пустой дроби в `editor.css`
-
-Найди в **`editor.css`**:
-```css
-.scs-m-frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 3px; font-size: 0.88em; }
-.scs-m-num { padding: 0 4px 1px; border-bottom: 1px solid currentColor; width: 100%; text-align: center; }
-.scs-m-den { padding: 1px 4px 0; text-align: center; }
-.scs-m-sqrt { display: inline-flex; align-items: stretch; vertical-align: middle; margin: 0 2px; }
-.scs-m-root-deg { font-size: 0.65em; margin-right: -2px; }
-.scs-m-rad { font-size: 1.15em; line-height: 1; }
-.scs-m-radicand { border-top: 1px solid currentColor; padding: 1px 3px 0; }
+          base = `<span class="scs-m-sqrt" data-node="sqrt"${wrapCe}>${degHtml}<span class="scs-m-rad">${RADICAL_SVG}</span><span class="scs-m-radicand"${ce}>${parseLatex(body.content, editable)}</span></span>`;
         } else if (cmd === "text" || cmd === "textrm" || cmd === "operatorname") {
           const g = readGroup(src, i);
           i = g.next;
@@ -541,3 +531,4 @@
 
   global.SCSLatex = { renderToString, renderRichText, domToLatex };
 })(window);
+```[cite: 6]
