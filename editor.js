@@ -134,6 +134,7 @@ let activeRibbonId = "text";
 let activeFormulaId = null;
 let activeSymbolCat = 0;
 let activeModalSymbolCat = 0;
+let activeGraphSymbolCat = 0;
 let scriptMode = null;
 
 let savedRange = null;
@@ -1072,7 +1073,7 @@ pagesStackEl.addEventListener("click", (e) => {
   }
 });
 
-/* === Таблицы (блоки с названием, параметрами и растягиванием строк/столбцов) === */
+/* === Таблицы === */
 function openTableModal() {
   saveSelection();
   const titleEl = document.getElementById("table-title-input");
@@ -1458,9 +1459,7 @@ function insertNodeAtCursor(node) {
   }
 }
 
-/* === Графики (с клавиатурой, таблицей пресетов, подписями осей, делениями и шагом) === */
-let activeGraphSymbolCat = 0;
-
+/* === Графики === */
 function latexToJsExpr(raw) {
   let s = String(raw || "").trim();
   if (!s) return "";
@@ -1629,7 +1628,6 @@ function drawGraphPreview() {
   const ox = xmin <= 0 && xmax >= 0 ? toX(0) : 28;
   const oy = ymin <= 0 && ymax >= 0 ? toY(0) : h - 22;
 
-  // Сетка по шагу X и Y
   ctx.strokeStyle = "#1e293b";
   ctx.lineWidth = 1;
   const startX = Math.ceil(xmin / stepX) * stepX;
@@ -1643,13 +1641,11 @@ function drawGraphPreview() {
     ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke();
   }
 
-  // Оси
   ctx.strokeStyle = "#64748b";
   ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ox, h); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(w, oy); ctx.stroke();
 
-  // Деления и подписи шагов
   if (showTicks) {
     ctx.strokeStyle = "#94a3b8";
     ctx.fillStyle = "#94a3b8";
@@ -1673,7 +1669,6 @@ function drawGraphPreview() {
     }
   }
 
-  // Кривая графика
   ctx.strokeStyle = "#6366f1";
   ctx.lineWidth = 2.4;
   ctx.beginPath();
@@ -1686,7 +1681,6 @@ function drawGraphPreview() {
   }
   ctx.stroke();
 
-  // Подписи осей X и Y
   ctx.fillStyle = "#e2e8f0";
   ctx.font = 'italic 13px "Cambria Math", Georgia, serif';
   ctx.textAlign = "right";
@@ -1748,6 +1742,7 @@ function insertEmbedGraph() {
   saveDocumentDraft(true);
   showToast("Интерактивный график GeoGebra добавлен");
 }
+
 /* === Конструктор пресетов === */
 function updateScriptModeUI() {
   const subBtn = document.getElementById("btn-mode-sub");
@@ -2633,7 +2628,7 @@ function openInlineEditor(mathEl) {
   mathEl.innerHTML = `
     <div class="live-math-surface" contenteditable="true">${renderLatexToHtml(currentLatex, true)}</div>
     <div class="inline-math-bar">
-      <span class="inline-math-hint">Редактируй вживую · Enter — сохранить</span>
+      <span class="inline-math-hint">Редактируй вживую · Двойной пробел — выйти из корня</span>
       <div class="inline-math-actions">
         <button type="button" class="inline-mini-btn accent hidden" data-add-case-row>+ Строка системы</button>
         <button type="button" class="inline-mini-btn" data-toggle-font>${isPlain ? "Шрифт: Обычный" : "Шрифт: LaTeX"}</button>
@@ -2646,6 +2641,64 @@ function openInlineEditor(mathEl) {
   const switchBtn = mathEl.querySelector('[data-switch="latex"]');
   const fontBtn = mathEl.querySelector("[data-toggle-font]");
   const addCaseRowBtn = mathEl.querySelector("[data-add-case-row]");
+
+  // 1. Невидимые якоря до и после корня/дроби/степени для выхода тапом на телефоне
+  const ensureMathAnchors = () => {
+    surface.querySelectorAll(".scs-m-sqrt, .scs-m-frac, .scs-m-script, .scs-m-sup-wrap, .scs-m-sub-wrap").forEach(el => {
+      if (!el.previousSibling || el.previousSibling.nodeType !== 3) {
+        el.before(document.createTextNode("\u200B"));
+      }
+      if (!el.nextSibling || el.nextSibling.nodeType !== 3) {
+        el.after(document.createTextNode("\u200B"));
+      }
+    });
+  };
+  ensureMathAnchors();
+
+  // 2. Тап в пустое пространство справа от формулы ставит курсор в конец (вне корня)
+  surface.addEventListener("click", (e) => {
+    if (e.target === surface) {
+      ensureMathAnchors();
+      const range = document.createRange();
+      range.selectNodeContents(surface);
+      range.collapse(false);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      surface.focus();
+    }
+  });
+
+  // 3. Выход из корня/дроби по двойному пробелу
+  let lastSpaceTime = 0;
+  surface.addEventListener("keydown", (e) => {
+    if (e.key === " ") {
+      const now = Date.now();
+      if (now - lastSpaceTime < 350) {
+        e.preventDefault();
+        lastSpaceTime = 0;
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0) return;
+        let node = sel.anchorNode;
+        if (node && node.nodeType === 3) node = node.parentElement;
+        const inner = node?.closest?.(".scs-m-sqrt-body, .scs-m-num, .scs-m-den, .scs-m-sup, .scs-m-sub");
+        if (inner && surface.contains(inner)) {
+          ensureMathAnchors();
+          const wrapper = inner.closest(".scs-m-sqrt, .scs-m-frac, .scs-m-script, .scs-m-sup-wrap, .scs-m-sub-wrap") || inner;
+          if (wrapper.nextSibling) {
+            const range = document.createRange();
+            range.setStart(wrapper.nextSibling, 1);
+            range.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(range);
+          }
+          if (typeof SCSLatex !== "undefined") mathEl.dataset.latex = SCSLatex.domToLatex(surface).trim();
+        }
+        return;
+      }
+      lastSpaceTime = now;
+    }
+  });
 
   const updateCaseButtonVisibility = () => {
     const cell = findFocusedCaseCell(surface);
@@ -2800,67 +2853,57 @@ function clearDocument() {
   aiHistory = []; renderAiHistory();
   localStorage.removeItem(STORAGE_DOC_KEY);
   document.getElementById("save-state").textContent = "Лист очищен";
-  // 1. Гарантируем, что до и после каждого корня/дроби/степени есть невидимый пробел,
-  // чтобы тап пальцем правее или левее корня ставил курсор снаружи
-  const ensureMathAnchors = () => {
-    surface.querySelectorAll(".scs-m-sqrt, .scs-m-frac, .scs-m-script, .scs-m-sup-wrap, .scs-m-sub-wrap").forEach(el => {
-      if (!el.previousSibling || el.previousSibling.nodeType !== 3) {
-        el.before(document.createTextNode("\u200B"));
-      }
-      if (!el.nextSibling || el.nextSibling.nodeType !== 3) {
-        el.after(document.createTextNode("\u200B"));
-      }
-    });
-  };
-  ensureMathAnchors();
-
-  // 2. Тап в пустое пространство справа от формулы внутри .live-math-surface -> курсор в самый конец (вне корня)
-  surface.addEventListener("click", (e) => {
-    if (e.target === surface) {
-      ensureMathAnchors();
-      const range = document.createRange();
-      range.selectNodeContents(surface);
-      range.collapse(false);
-      const sel = window.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
-      surface.focus();
-    }
-  });
-
-  // 3. Выход из корня/дроби по двойному пробелу (удобно на телефоне, где нет стрелок)
-  let lastSpaceTime = 0;
-  surface.addEventListener("keydown", (e) => {
-    if (e.key === " ") {
-      const now = Date.now();
-      if (now - lastSpaceTime < 350) {
-        e.preventDefault();
-        lastSpaceTime = 0;
-        const sel = window.getSelection();
-        if (!sel || sel.rangeCount === 0) return;
-        let node = sel.anchorNode;
-        if (node && node.nodeType === 3) node = node.parentElement;
-        const inner = node?.closest?.('.scs-m-sqrt-body, .scs-m-num, .scs-m-den, .scs-m-sup, .scs-m-sub');
-        if (inner && surface.contains(inner)) {
-          ensureMathAnchors();
-          const wrapper = inner.closest('.scs-m-sqrt, .scs-m-frac, .scs-m-script, .scs-m-sup-wrap, .scs-m-sub-wrap') || inner;
-          if (wrapper.nextSibling) {
-            const range = document.createRange();
-            range.setStart(wrapper.nextSibling, 1);
-            range.collapse(true);
-            sel.removeAllRanges();
-            sel.addRange(range);
-          }
-          if (typeof SCSLatex !== "undefined") mathEl.dataset.latex = SCSLatex.domToLatex(surface).trim();
-        }
-        return;
-      }
-      lastSpaceTime = now;
-    }
-  });
-
-hRibbonTab("text");
+  updateStats();
+  showToast("Лист документа очищен");
 }
+
+function loadState() {
+  pagesStackEl.innerHTML = "";
+  let loadedPages = [];
+
+  try {
+    const rawDoc = localStorage.getItem(STORAGE_DOC_KEY);
+    if (rawDoc) {
+      const draft = JSON.parse(rawDoc);
+      docTitleEl.value = draft.title || "";
+      docTagEl.value = draft.tag || "";
+      if (Array.isArray(draft.pages) && draft.pages.length) loadedPages = draft.pages;
+      else if (draft.html) loadedPages = [draft.html];
+      aiHistory = Array.isArray(draft.aiHistory) ? draft.aiHistory : [];
+      if (draft.updatedAt) document.getElementById("save-state").textContent = `Загружен черновик от ${draft.updatedAt}`;
+    }
+  } catch {}
+
+  if (!loadedPages.length) loadedPages = [""];
+  loadedPages.forEach(html => createPageElement(html));
+  activePageEl = getPages()[0] || null;
+
+  try { presets = JSON.parse(localStorage.getItem(STORAGE_PRESETS_KEY) || "[]") || []; mergeDuplicatePresetsByName(); } catch { presets = []; }
+  try { presetFolders = JSON.parse(localStorage.getItem(STORAGE_PRESET_FOLDERS_KEY) || "[]") || []; } catch { presetFolders = []; }
+  try { tabFolders = JSON.parse(localStorage.getItem(STORAGE_TAB_FOLDERS_KEY) || "[]") || []; } catch { tabFolders = []; }
+
+  loadWorkspaceLayout();
+  if (typeof window.applyPageSize === "function") window.applyPageSize();
+  loadDocFont();
+  renderAiHistory();
+  updateStats();
+  renderSymbolPalette();
+  renderTabs();
+  renderPresetFolderOptions();
+  renderPresetsSidebar();
+  switchRibbonTab("text");
+}
+
+/* === Вызов клавиатуры на телефоне при тапе в пустое место листа === */
+pagesStackEl.addEventListener("touchend", (e) => {
+  const sheet = e.target.closest(".word-sheet");
+  if (!sheet) return;
+  if (e.target.closest(".doc-math, .doc-table-wrap, button, input, select, textarea, .media-resize-handle")) return;
+  if (!sheet.innerHTML.trim() || (sheet.lastChild?.nodeType === 1 && sheet.lastChild.classList?.contains("doc-math"))) {
+    sheet.appendChild(document.createTextNode("\u200B"));
+  }
+  sheet.focus();
+}, { passive: true });
 
 let toastTimer;
 function showToast(message) {
