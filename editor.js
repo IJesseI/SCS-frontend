@@ -3033,31 +3033,36 @@ document.addEventListener("mouseup", () => {
 
 applyTheme();
 loadState();
-pagesStackEl.addEventListener("click", (e) => {
+pagesStackEl.addEventListener("mouseup", (e) => {
   const sheet = e.target.closest(".word-sheet");
   if (!sheet) return;
   if (e.target.closest(".doc-math, .doc-axis-wrap, .doc-table-wrap, .resizable-media")) return;
 
-  const sel = window.getSelection();
-  if (!sel || !sel.isCollapsed) return;
+  const clickX = e.clientX;
+  const clickY = e.clientY;
 
-  const nonEditables = Array.from(sheet.querySelectorAll(".doc-math, .doc-axis-wrap"));
-  for (const el of nonEditables) {
-    const r = el.getBoundingClientRect();
-    const sameRow = e.clientY >= r.top - 4 && e.clientY <= r.bottom + 4;
-    if (sameRow && e.clientX > r.right) {
-      let next = el.nextSibling;
-      if (!next || next.nodeType !== 3) {
-        next = document.createTextNode("\u200B");
-        el.after(next);
+  setTimeout(() => {
+    const sel = window.getSelection();
+    if (!sel || !sel.isCollapsed) return;
+
+    const nonEditables = Array.from(sheet.querySelectorAll(".doc-math"));
+    for (const el of nonEditables) {
+      const r = el.getBoundingClientRect();
+      const sameRow = clickY >= r.top - 6 && clickY <= r.bottom + 6;
+      if (sameRow && clickX > r.right - 2) {
+        let next = el.nextSibling;
+        if (!next || next.nodeType !== 3 || next.nodeValue === "") {
+          next = document.createTextNode("\u200B");
+          el.after(next);
+        }
+        const range = document.createRange();
+        range.setStart(next, next.nodeValue.length);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        sheet.focus();
+        break;
       }
-      const range = document.createRange();
-      range.setStart(next, next.nodeType === 3 ? next.nodeValue.length : 0);
-      range.collapse(true);
-      sel.removeAllRanges();
-      sel.addRange(range);
-      sheet.focus();
-      break;
     }
-  }
+  }, 0);
 });
