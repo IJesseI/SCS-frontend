@@ -30,6 +30,12 @@ window.SCSModules = window.SCSModules || {};
     const pages = typeof getPages === "function" ? getPages() : [];
     pages.forEach((page, pIdx) => {
       page.querySelectorAll("[data-toc-level]").forEach(el => {
+        // Игнорируем сам блок оглавления и всё внутри него
+        if (el.classList.contains("doc-toc-wrap") || el.closest(".doc-toc-wrap")) {
+          el.removeAttribute("data-toc-level");
+          el.classList.remove("toc-heading-target");
+          return;
+        }
         const text = (el.innerText || "").trim();
         if (!text) return;
         if (!el.id) el.id = makeHeadingId();
@@ -104,6 +110,11 @@ window.SCSModules = window.SCSModules || {};
     if (node && node.nodeType === 3) node = node.parentElement;
 
     let block = node?.closest?.("p, h1, h2, h3, h4, h5, h6, div, blockquote, li");
+    if (block && (block.classList.contains("doc-toc-wrap") || block.closest(".doc-toc-wrap"))) {
+      showToast("Нельзя добавить в оглавление само оглавление");
+      return;
+    }
+
     if (block && block !== page && page.contains(block)) {
       if (!block.id) block.id = makeHeadingId();
       block.dataset.tocLevel = String(lvl);
@@ -160,7 +171,7 @@ window.SCSModules = window.SCSModules || {};
             </div>
           `;
         }).join("")
-      : `<div class="toc-empty">Заголовков пока нет. Выдели текст и нажми «В оглавление» во вкладке «Текст».</div>`;
+      : `<div class="toc-empty" style="font-size:11px;opacity:0.55;">Нет заголовков</div>`;
 
     wrap.innerHTML = `
       <div class="toc-block-tools">
