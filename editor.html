@@ -567,6 +567,53 @@
       </div>
     </div>
   </div>
+  <!-- Модальное окно: добавить текст в оглавление -->
+  <div class="modal-backdrop hidden" id="toc-add-modal" onclick="closeModalOnBackdrop(event, 'toc-add-modal')">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Добавить в оглавление</h2>
+        <button class="icon-close" onclick="closeModal('toc-add-modal')" aria-label="Закрыть">&times;</button>
+      </div>
+      <p class="modal-desc" id="toc-add-preview">Выбери уровень заголовка:</p>
+      <div class="modal-actions-stack">
+        <button type="button" class="flat-btn primary" onclick="confirmAddToToc(1)">Заголовок 1 (основной раздел)</button>
+        <button type="button" class="flat-btn" onclick="confirmAddToToc(2)">Заголовок 2 (подраздел)</button>
+        <button type="button" class="flat-btn" onclick="confirmAddToToc(3)">Заголовок 3 (подпункт)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно: вставка и стиль оглавления -->
+  <div class="modal-backdrop hidden" id="toc-insert-modal" onclick="closeModalOnBackdrop(event, 'toc-insert-modal')">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Оглавление</h2>
+        <button class="icon-close" onclick="closeModal('toc-insert-modal')" aria-label="Закрыть">&times;</button>
+      </div>
+      <div class="graph-pane">
+        <label class="composer-label" for="toc-style-select">Стиль разделителя до номера страницы</label>
+        <select id="toc-style-select" class="font-select">
+          <option value="dots">Точки (Заголовок ····· 1 стр.)</option>
+          <option value="dashes">Тире (Заголовок ----- 1 стр.)</option>
+          <option value="solid">Сплошная линия (Заголовок _____ 1 стр.)</option>
+          <option value="none">Пусто (Заголовок       1 стр.)</option>
+        </select>
+      </div>
+      <label class="checkbox-row">
+        <input type="checkbox" id="toc-show-pages" checked />
+        <span>Показывать номер страницы справа</span>
+      </label>
+      <div class="graph-range-row">
+        <label>Подпись после номера:
+          <input type="text" id="toc-page-suffix" class="axis-dark-input" style="width:90px;" value="стр." />
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="flat-btn" onclick="closeModal('toc-insert-modal')">Отмена</button>
+        <button type="button" class="flat-btn primary" onclick="confirmInsertOrUpdateToc()">Применить</button>
+      </div>
+    </div>
+  </div>
   <div class="toast" id="toast"></div>
 
   <!-- Рендерер LaTeX -->
@@ -574,6 +621,7 @@
 
   <!-- Модули подблоков (каждый в своём файле) -->
   <script src="modules/lists.js?v=8"></script>
+  <script src="modules/toc.js?v=9"></script>
   <script src="modules/text.js?v=8"></script>
   <script src="modules/styles.js?v=8"></script>
   <script src="modules/tables.js?v=8"></script>
