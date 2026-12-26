@@ -1397,73 +1397,131 @@ body.is-resizing-table-row * {
 @media (max-width: 900px) {
   .graph-modal-split { grid-template-columns: 1fr; }
 }
-/* === Мобильная раскладка: AI сверху, лист посередине, пресеты снизу (всё прокручивается) === */
-@media (max-width: 900px) {
+/* === Компактная мобильная версия (всё доступно без Desktop-режима) === */
+@media (max-width: 900px), (hover: none) and (pointer: coarse) {
   html, body {
     height: 100%;
     overflow: hidden;
   }
 
+  /* Компактная шапка с горизонтальной прокруткой */
+  .topbar,
+  header {
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    padding: 6px 8px !important;
+    overflow-x: auto !important;
+    white-space: nowrap !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .topbar > *,
+  header > * {
+    flex-shrink: 0 !important;
+  }
+
+  /* Основной контейнер: AI сверху, лист по центру, пресеты снизу */
   .editor-layout {
     display: flex !important;
     flex-direction: column !important;
-    height: calc(100dvh - 48px) !important; /* 48px — высота верхней шапки */
+    height: calc(100dvh - 46px) !important;
     width: 100vw !important;
     overflow: hidden !important;
     grid-template-columns: none !important;
   }
 
-  /* Сверху: AI-ассистент */
+  /* AI-ассистент сверху */
   #ai-sidebar {
     order: 1;
     width: 100% !important;
     max-width: none !important;
-    height: 24dvh !important;
-    min-height: 140px;
+    height: 20dvh !important;
+    min-height: 110px;
     border-right: none !important;
     border-bottom: 1px solid var(--border);
     overflow-y: auto !important;
     -webkit-overflow-scrolling: touch;
   }
 
-  /* Посередине: лента + лист документа */
+  /* Центр: лента + лист документа */
   .editor-main,
   #document-view {
     order: 2;
     flex: 1 1 auto;
     width: 100% !important;
     min-height: 0 !important;
-    display: flex;
-    flex-direction: column;
+    display: flex !important;
+    flex-direction: column !important;
     overflow: hidden !important;
   }
 
+  /* Вкладки ленты — в одну строку с прокруткой пальцем */
+  .ribbon-tabs {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    white-space: nowrap !important;
+    -webkit-overflow-scrolling: touch;
+    gap: 4px !important;
+    padding: 4px 6px !important;
+    scrollbar-width: none;
+  }
+
+  .ribbon-tabs::-webkit-scrollbar,
+  .ribbon-content::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Сама лента инструментов — в одну компактную строку с прокруткой */
+  .ribbon-content {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    overflow-x: auto !important;
+    white-space: nowrap !important;
+    -webkit-overflow-scrolling: touch;
+    gap: 6px !important;
+    padding: 6px 8px !important;
+  }
+
+  .ribbon-content > *,
+  .ribbon-tabs > * {
+    flex-shrink: 0 !important;
+  }
+
+  /* Лист занимает максимум свободного места */
   #pages-viewport {
-    flex: 1 1 auto;
+    flex: 1 1 auto !important;
     overflow-y: auto !important;
+    overflow-x: auto !important;
+    padding: 8px !important;
     -webkit-overflow-scrolling: touch;
   }
 
   .word-sheet {
-    min-height: 60vh !important;
+    min-height: 45vh !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
     user-select: text !important;
     -webkit-user-select: text !important;
+    touch-action: manipulation;
   }
 
-  /* Снизу: пресеты */
+  /* Пресеты снизу */
   #presets-sidebar {
     order: 3;
     width: 100% !important;
     max-width: none !important;
-    height: 22dvh !important;
-    min-height: 130px;
+    height: 18dvh !important;
+    min-height: 100px;
     border-left: none !important;
     border-top: 1px solid var(--border);
     overflow-y: auto !important;
     -webkit-overflow-scrolling: touch;
   }
 
-  /* Скрываем ползунки изменения ширины на телефоне */
   .panel-resize-handle {
     display: none !important;
   }
