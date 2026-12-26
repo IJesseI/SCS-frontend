@@ -134,7 +134,6 @@ let activeRibbonId = "text";
 let activeFormulaId = null;
 let activeSymbolCat = 0;
 let activeModalSymbolCat = 0;
-let activeGraphSymbolCat = 0;
 let scriptMode = null;
 
 let savedRange = null;
@@ -1073,7 +1072,7 @@ pagesStackEl.addEventListener("click", (e) => {
   }
 });
 
-/* === Таблицы === */
+/* === Таблицы (блоки с названием, параметрами и растягиванием строк/столбцов) === */
 function openTableModal() {
   saveSelection();
   const titleEl = document.getElementById("table-title-input");
@@ -1459,7 +1458,9 @@ function insertNodeAtCursor(node) {
   }
 }
 
-/* === Графики === */
+/* === Графики (с клавиатурой, таблицей пресетов, подписями осей, делениями и шагом) === */
+let activeGraphSymbolCat = 0;
+
 function latexToJsExpr(raw) {
   let s = String(raw || "").trim();
   if (!s) return "";
@@ -1628,6 +1629,7 @@ function drawGraphPreview() {
   const ox = xmin <= 0 && xmax >= 0 ? toX(0) : 28;
   const oy = ymin <= 0 && ymax >= 0 ? toY(0) : h - 22;
 
+  // Сетка по шагу X и Y
   ctx.strokeStyle = "#1e293b";
   ctx.lineWidth = 1;
   const startX = Math.ceil(xmin / stepX) * stepX;
@@ -1641,11 +1643,13 @@ function drawGraphPreview() {
     ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke();
   }
 
+  // Оси
   ctx.strokeStyle = "#64748b";
   ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ox, h); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(w, oy); ctx.stroke();
 
+  // Деления и подписи шагов
   if (showTicks) {
     ctx.strokeStyle = "#94a3b8";
     ctx.fillStyle = "#94a3b8";
@@ -1669,6 +1673,7 @@ function drawGraphPreview() {
     }
   }
 
+  // Кривая графика
   ctx.strokeStyle = "#6366f1";
   ctx.lineWidth = 2.4;
   ctx.beginPath();
@@ -1681,6 +1686,7 @@ function drawGraphPreview() {
   }
   ctx.stroke();
 
+  // Подписи осей X и Y
   ctx.fillStyle = "#e2e8f0";
   ctx.font = 'italic 13px "Cambria Math", Georgia, serif';
   ctx.textAlign = "right";
@@ -1742,7 +1748,6 @@ function insertEmbedGraph() {
   saveDocumentDraft(true);
   showToast("Интерактивный график GeoGebra добавлен");
 }
-
 /* === Конструктор пресетов === */
 function updateScriptModeUI() {
   const subBtn = document.getElementById("btn-mode-sub");
@@ -2628,7 +2633,7 @@ function openInlineEditor(mathEl) {
   mathEl.innerHTML = `
     <div class="live-math-surface" contenteditable="true">${renderLatexToHtml(currentLatex, true)}</div>
     <div class="inline-math-bar">
-      <span class="inline-math-hint">Редактируй вживую · Двойной пробел — выйти из корня</span>
+      <span class="inline-math-hint">Редактируй вживую · Enter — сохранить</span>
       <div class="inline-math-actions">
         <button type="button" class="inline-mini-btn accent hidden" data-add-case-row>+ Строка системы</button>
         <button type="button" class="inline-mini-btn" data-toggle-font>${isPlain ? "Шрифт: Обычный" : "Шрифт: LaTeX"}</button>
@@ -2641,70 +2646,6 @@ function openInlineEditor(mathEl) {
   const switchBtn = mathEl.querySelector('[data-switch="latex"]');
   const fontBtn = mathEl.querySelector("[data-toggle-font]");
   const addCaseRowBtn = mathEl.querySelector("[data-add-case-row]");
-
-  // 1. Невидимые якоря до и после корня/дроби/степени для выхода тапом на телефоне
-  const ensureMathAnchors = () => {
-    surface.querySelectorAll(".scs-m-sqrt, .scs-m-frac, .scs-m-script, .scs-m-sup-wrap, .scs-m-sub-wrap").forEach(el => {
-      if (!el.previousSibling || el.previousSibling.nodeType !== 3) {
-        el.before(document.createTextNode("\u200B"));
-      }
-      if (!el.nextSibling || el.nextSibling.nodeType !== 3) {
-        el.after(document.createTextNode("\u200B"));
-      }
-    });
-  };
-  ensureMathAnchors();
-
-  // 2. Тап в пустое пространство справа от формулы ставит курсор в конец (вне корня)
-  surface.addEventListener("click", (e) => {
-    if (e.target === surface) {
-      ensureMathAnchors();
-      const range = document.createRange();
-      range.selectNodeContents(surface);
-      range.collapse(false);
-      const sel = window.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
-      surface.focus();
-    }
-  });
-
-  // 3. Выход из корня/дроби по двойному пробелу (работает и на ПК, и на мобильной клавиатуре)
-  let lastSpaceTime = 0;
-  const exitMathInner = () => {
-    const sel = window.getSelection();
-    if (!sel || sel.rangeCount === 0) return false;
-    let node = sel.anchorNode;
-    if (node && node.nodeType === 3) node = node.parentElement;
-    const inner = node?.closest?.(".scs-m-sqrt-body, .scs-m-num, .scs-m-den, .scs-m-sup, .scs-m-sub");
-    if (!inner || !surface.contains(inner)) return false;
-
-    ensureMathAnchors();
-    const wrapper = inner.closest(".scs-m-sqrt, .scs-m-frac, .scs-m-script, .scs-m-sup-wrap, .scs-m-sub-wrap") || inner;
-    if (wrapper.nextSibling) {
-      const range = document.createRange();
-      range.setStart(wrapper.nextSibling, Math.min(1, wrapper.nextSibling.length || 0));
-      range.collapse(true);
-      sel.removeAllRanges();
-      sel.addRange(range);
-    }
-    if (typeof SCSLatex !== "undefined") mathEl.dataset.latex = SCSLatex.domToLatex(surface).trim();
-    return true;
-  };
-
-  surface.addEventListener("beforeinput", (e) => {
-    if (e.data === " " || (e.inputType === "insertText" && e.data === " ")) {
-      const now = Date.now();
-      if (now - lastSpaceTime < 400) {
-        if (exitMathInner()) {
-          e.preventDefault();
-          lastSpaceTime = 0;
-          return;
-        }
-      }
-      lastSpaceTime = now;
-    }
-  });
 
   const updateCaseButtonVisibility = () => {
     const cell = findFocusedCaseCell(surface);
@@ -2899,17 +2840,6 @@ function loadState() {
   renderPresetsSidebar();
   switchRibbonTab("text");
 }
-
-/* === Вызов клавиатуры на телефоне при тапе в пустое место листа === */
-pagesStackEl.addEventListener("touchend", (e) => {
-  const sheet = e.target.closest(".word-sheet");
-  if (!sheet) return;
-  if (e.target.closest(".doc-math, .doc-table-wrap, button, input, select, textarea, .media-resize-handle")) return;
-  if (!sheet.innerHTML.trim() || (sheet.lastChild?.nodeType === 1 && sheet.lastChild.classList?.contains("doc-math"))) {
-    sheet.appendChild(document.createTextNode("\u200B"));
-  }
-  sheet.focus();
-}, { passive: true });
 
 let toastTimer;
 function showToast(message) {
