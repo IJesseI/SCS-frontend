@@ -3030,4 +3030,3 @@ document.addEventListener("mouseup", () => {
 
 applyTheme();
 loadState();
-```[cite: 21]
