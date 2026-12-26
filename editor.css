@@ -1186,13 +1186,166 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
     order: 3;
     position: static !important;
     width: 100% !important;
+    max-width: none !i/* === Компактная мобильная версия: лист ≥ 60% (3/5) экрана === */
+@media (max-width: 900px) {
+  html, body {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .topbar {
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    padding: 4px 8px !important;
+    min-height: 40px !important;
+    overflow-x: auto !important;
+    white-space: nowrap !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .topbar > *,
+  .topbar-left > *,
+  .topbar-right > * {
+    flex-shrink: 0 !important;
+  }
+
+  .editor-layout {
+    display: flex !important;
+    flex-direction: column !important;
+    height: calc(100dvh - 40px) !important;
+    width: 100vw !important;
+    padding: 0 !important;
+    gap: 0 !important;
+    overflow: hidden !important;
+    grid-template-columns: none !important;
+  }
+
+  /* AI-ассистент сверху: компактная полоска ~14% экрана */
+  #ai-sidebar,
+  .ai-sidebar {
+    order: 1;
+    position: static !important;
+    width: 100% !important;
     max-width: none !important;
-    height: 18dvh !important;
-    min-height: 100px;
-    padding: 8px !important;
-    border-left: none !important;
-    border-right: none !important;
-    border-top: 1px solid var(--border);
+    height: 14dvh !important;
+    min-height: 88px;
+    padding: 6px 8px !important;
+    gap: 4px !important;
+    border: none !important;
+    border-bottom: 1px solid var(--border) !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Центр: занимает 60%+ экрана (минимум 3/5) */
+  .center-column {
+    order: 2;
+    flex: 1 1 65dvh !important;
+    width: 100% !important;
+    min-height: 60dvh !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    padding-top: 0 !important;
+  }
+
+  /* Важно: :not(.hidden), чтобы #preset-view не вылезал поверх документа */
+  .sheet-view:not(.hidden) {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    padding-top: 0 !important;
+    gap: 2px !important;
+  }
+
+  .title-input {
+    padding: 6px 10px !important;
+    font-size: 15px !important;
+  }
+
+  .ribbon-tabs {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    white-space: nowrap !important;
+    -webkit-overflow-scrolling: touch;
+    gap: 4px !important;
+    padding: 2px 6px !important;
+    scrollbar-width: none;
+  }
+
+  .toolbar,
+  .ribbon-content {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    overflow-x: auto !important;
+    white-space: nowrap !important;
+    -webkit-overflow-scrolling: touch;
+    gap: 4px !important;
+    padding: 4px 6px !important;
+    scrollbar-width: none;
+  }
+
+  .ribbon-tabs::-webkit-scrollbar,
+  .ribbon-content::-webkit-scrollbar,
+  .toolbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ribbon-content > *,
+  .ribbon-tabs > *,
+  .toolbar > * {
+    flex-shrink: 0 !important;
+  }
+
+  /* Сам лист документа */
+  .pages-viewport,
+  #pages-viewport {
+    flex: 1 1 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: auto !important;
+    padding: 6px !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .pages-stack.fixed-page-mode .page-frame,
+  .pages-stack.fixed-page-mode .word-sheet,
+  .word-sheet {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 45dvh !important;
+    padding: 12px !important;
+    box-sizing: border-box !important;
+    user-select: text !important;
+    -webkit-user-select: text !important;
+    touch-action: manipulation;
+  }
+
+  /* Скрываем нижнюю строку статистики на телефоне, чтобы не съедала место */
+  .footer-info {
+    display: none !important;
+  }
+
+  /* Пресеты снизу: компактная полоска ~12% экрана */
+  #presets-sidebar,
+  .presets-sidebar {
+    order: 3;
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: 12dvh !important;
+    min-height: 76px;
+    padding: 6px 8px !important;
+    gap: 4px !important;
+    border: none !important;
+    border-top: 1px solid var(--border) !important;
     overflow-y: auto !important;
     -webkit-overflow-scrolling: touch;
   }
