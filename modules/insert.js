@@ -400,6 +400,7 @@ window.SCSModules.insert = {
       <button class="tool-btn" onmousedown="event.preventDefault()" onclick="triggerImageInsert()">▣ Фото (JPEG)</button>
       <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openGraphModal()">ƒ(x) График / GeoGebra</button>
       <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openAxisModal()">—●— Ось</button>
+      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openTocInsertModal()">☰ Оглавление</button>
       <button class="tool-btn" onmousedown="event.preventDefault()" onclick="insertNewSheet()">⊞ Новый лист</button>
     `;
   }
