@@ -504,6 +504,62 @@
     </div>
   </div>
 </div>
+  <!-- Модальное окно конструктора числовой оси -->
+  <div class="modal-backdrop hidden" id="axis-modal" onclick="closeModalOnBackdrop(event, 'axis-modal')">
+    <div class="modal-card modal-graph-wide">
+      <div class="modal-header">
+        <h2>Конструктор числовой оси</h2>
+        <button class="icon-close" onclick="closeModal('axis-modal')" aria-label="Закрыть">&times;</button>
+      </div>
+
+      <div class="graph-modal-split">
+        <!-- Левая колонка: настройки оси и живое превью -->
+        <div class="graph-left-col">
+          <div class="graph-range-row">
+            <label>Подпись оси:
+              <input type="text" id="axis-label-input" class="tag-input" style="width:74px;padding:5px 8px;" value="x" oninput="syncAxisSettings()" />
+            </label>
+            <label>От:
+              <input type="number" id="axis-min-input" class="tag-input small-num" value="-5" step="1" oninput="syncAxisSettings()" />
+            </label>
+            <label>До:
+              <input type="number" id="axis-max-input" class="tag-input small-num" value="5" step="1" oninput="syncAxisSettings()" />
+            </label>
+          </div>
+
+          <div class="graph-range-row">
+            <label class="checkbox-row" style="margin:0;">
+              <input type="checkbox" id="axis-show-ticks" checked onchange="syncAxisSettings()" />
+              <span>Показывать шаг делений</span>
+            </label>
+            <label>Шаг:
+              <input type="number" id="axis-step-input" class="tag-input small-num" value="1" min="0.05" step="0.5" oninput="syncAxisSettings()" />
+            </label>
+          </div>
+
+          <div id="axis-preview-wrap"></div>
+          <div class="inline-math-hint">Кликни прямо по оси, чтобы добавить точку · Перетаскивай точки мышью вдоль оси</div>
+
+          <div class="modal-footer">
+            <button type="button" class="flat-btn" onclick="closeModal('axis-modal')">Отмена</button>
+            <button type="button" class="flat-btn primary" onclick="insertAxisFromModal()">Вставить ось на лист</button>
+          </div>
+        </div>
+
+        <!-- Правая колонка: точки и подписи со всех сторон -->
+        <div class="graph-right-col">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span class="composer-label">Точки и подписи</span>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="inline-mini-btn accent" onclick="addAxisPoint()">+ Точка</button>
+              <button type="button" class="inline-mini-btn" onclick="clearAxisPoints()">Очистить</button>
+            </div>
+          </div>
+          <div class="axis-points-list" id="axis-points-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
   <div class="toast" id="toast"></div>
 
   <!-- Рендерер LaTeX -->
