@@ -2892,7 +2892,10 @@ function insertAxisBlock() {
     </div>
   `;
 
-  insertNodeAtCursor(wrap);
+insertNodeAtCursor(wrap);
+  const afterP = document.createElement("p");
+  afterP.innerHTML = "<br>";
+  wrap.after(afterP);
   const line = wrap.querySelector(".doc-axis-line");
   addAxisPoint(line, 25, "dot", "A");
   addAxisPoint(line, 75, "dot", "B");
@@ -3030,3 +3033,31 @@ document.addEventListener("mouseup", () => {
 
 applyTheme();
 loadState();
+pagesStackEl.addEventListener("click", (e) => {
+  const sheet = e.target.closest(".word-sheet");
+  if (!sheet) return;
+  if (e.target.closest(".doc-math, .doc-axis-wrap, .doc-table-wrap, .resizable-media")) return;
+
+  const sel = window.getSelection();
+  if (!sel || !sel.isCollapsed) return;
+
+  const nonEditables = Array.from(sheet.querySelectorAll(".doc-math, .doc-axis-wrap"));
+  for (const el of nonEditables) {
+    const r = el.getBoundingClientRect();
+    const sameRow = e.clientY >= r.top - 4 && e.clientY <= r.bottom + 4;
+    if (sameRow && e.clientX > r.right) {
+      let next = el.nextSibling;
+      if (!next || next.nodeType !== 3) {
+        next = document.createTextNode("\u200B");
+        el.after(next);
+      }
+      const range = document.createRange();
+      range.setStart(next, next.nodeType === 3 ? next.nodeValue.length : 0);
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      sheet.focus();
+      break;
+    }
+  }
+});
