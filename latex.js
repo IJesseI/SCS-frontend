@@ -531,4 +531,3 @@
 
   global.SCSLatex = { renderToString, renderRichText, domToLatex };
 })(window);
-```[cite: 6]
