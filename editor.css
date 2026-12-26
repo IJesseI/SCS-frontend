@@ -1440,11 +1440,10 @@ body.is-resizing-table-row * {
 
 .doc-axis-canvas {
   position: relative;
-  min-height: 180px;
-  padding: 68px 28px 74px 14px;
+  min-height: 156px;
+  padding: 58px 28px 66px 14px;
   display: flex;
   align-items: center;
-  overflow: hidden;
 }
 
 .doc-axis-line {
@@ -1562,9 +1561,8 @@ body.is-resizing-table-row * {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 3px 4px;
-  font-size: 11px;
-  line-height: 1.2;
+  padding: 3px 6px;
+  font-size: 12px;
   color: var(--text);
   background: rgba(99, 102, 241, 0.08);
   border: 1px dashed var(--border);
@@ -1573,9 +1571,6 @@ body.is-resizing-table-row * {
   word-wrap: break-word;
   overflow-wrap: anywhere;
   min-height: 24px;
-  max-height: 46px;
-  overflow-y: auto;
-  overflow-x: hidden;
   user-select: text;
   cursor: text;
   z-index: 2;
@@ -1587,47 +1582,11 @@ body.is-resizing-table-row * {
   border-color: var(--accent);
   background: var(--bg);
   z-index: 5;
-  max-height: 80px;
 }
 .doc-axis-interval:empty::before {
   content: attr(data-placeholder);
   color: var(--text-muted);
-  font-size: 10px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-/* Поддержка перетаскивания пальцем на телефонах */
-.panel-resize-handle,
-.media-resize-handle,
-.tbl-col-resizer,
-.tbl-row-resizer,
-.doc-axis-marker {
-  touch-action: none;
-}
-
-@media (max-width: 768px) {
-  .media-resize-handle {
-    width: 24px;
-    height: 24px;
-  }
-  .doc-axis-point.is-dot .doc-axis-marker {
-    width: 18px;
-    height: 18px;
-  }
-  .doc-axis-point.is-tick .doc-axis-marker {
-    width: 6px;
-    height: 24px;
-  }
-  .tbl-col-resizer {
-    width: 12px;
-    right: -6px;
-  }
-  .tbl-row-resizer {
-    height: 12px;
-    bottom: -6px;
-  }
+  font-size: 11px;
 }
 
 /* === Поддержка перетаскивания пальцем на телефонах === */
@@ -1692,7 +1651,7 @@ body.split3-mode .ai-sidebar {
   top: 0 !important;
   width: 100% !important;
   min-width: 0 !important;
-  height: var(--split-ai-pct, 33%) !important;
+  height: var(--split-ai-pct, 24%) !important;
   max-height: none !important;
   flex-shrink: 0;
   overflow: hidden;
@@ -1717,8 +1676,34 @@ body.split3-mode .sheet-view {
 
 body.split3-mode .pages-viewport {
   height: auto !important;
-  min-height: 180px !important;
+  min-height: 220px !important;
   flex: 1;
+}
+
+body.split3-mode .ai-sidebar,
+body.split3-mode .presets-sidebar {
+  padding: 8px 10px !important;
+  gap: 6px !important;
+}
+
+body.split3-mode .ai-header {
+  padding-bottom: 4px !important;
+}
+
+body.split3-mode .ai-msg {
+  padding: 6px 8px !important;
+  font-size: 12px !important;
+  line-height: 1.35 !important;
+}
+
+body.split3-mode .presets-add-btn {
+  padding: 5px 10px !important;
+  font-size: 12px !important;
+}
+
+body.split3-mode .doc-meta-stack,
+body.split3-mode .ribbon-tabs-row {
+  display: none !important;
 }
 
 body.split3-mode .presets-sidebar {
@@ -1726,7 +1711,7 @@ body.split3-mode .presets-sidebar {
   top: 0 !important;
   width: 100% !important;
   min-width: 0 !important;
-  height: var(--split-presets-pct, 33%) !important;
+  height: var(--split-presets-pct, 24%) !important;
   max-height: none !important;
   flex-shrink: 0;
   overflow-y: auto;

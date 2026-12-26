@@ -14,8 +14,8 @@ const DEFAULT_LAYOUT = {
   presetsWidth: 360,
   aiHeight: 260,
   presetsHeight: 260,
-  splitAiPct: 33,
-  splitPresetsPct: 33
+  splitAiPct: 24,
+  splitPresetsPct: 24
 };
 
 const RIBBON_ORDER = ["text", "styles", "tables", "insert", "calc", "dev"];
