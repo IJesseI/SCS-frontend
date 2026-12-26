@@ -4,6 +4,7 @@ window.SCSModules = window.SCSModules || {};
 (function () {
   let axisState = {
     label: "x",
+    useBounds: true,
     min: -5,
     max: 5,
     showTicks: true,
@@ -12,25 +13,36 @@ window.SCSModules = window.SCSModules || {};
       { id: "p1", x: -2, type: "open", top: "", bottom: "-2", left: "", right: "" },
       { id: "p2", x: 1, type: "filled", top: "A", bottom: "1", left: "", right: "" },
       { id: "p3", x: 3, type: "tick", top: "", bottom: "3", left: "", right: "" }
-    ]
+    ],
+    // Подписи интервалов: ключ "start|p1", "p1|p2", "p3|end"
+    intervals: {}
   };
 
   let axisDragPointId = null;
 
   const SVG_W = 560;
-  const SVG_H = 148;
+  const SVG_H = 160;
   const PAD_L = 36;
   const PAD_R = 44;
-  const AXIS_Y = 74;
+  const AXIS_Y = 82;
+
+  function getActiveBounds() {
+    if (!axisState.useBounds) return { min: 0, max: 10 };
+    const min = Number.isFinite(axisState.min) ? axisState.min : -5;
+    const max = Number.isFinite(axisState.max) && axisState.max > min ? axisState.max : min + 1;
+    return { min, max };
+  }
 
   function toSvgX(val) {
-    const span = axisState.max - axisState.min || 1;
-    return PAD_L + ((val - axisState.min) / span) * (SVG_W - PAD_L - PAD_R);
+    const { min, max } = getActiveBounds();
+    const span = max - min || 1;
+    return PAD_L + ((val - min) / span) * (SVG_W - PAD_L - PAD_R);
   }
 
   function fromSvgX(px) {
+    const { min, max } = getActiveBounds();
     const usable = SVG_W - PAD_L - PAD_R;
-    const raw = axisState.min + ((px - PAD_L) / usable) * (axisState.max - axisState.min);
+    const raw = min + ((px - PAD_L) / usable) * (max - min);
     return Math.round(raw * 100) / 100;
   }
 
@@ -38,13 +50,59 @@ window.SCSModules = window.SCSModules || {};
     return Number.isInteger(v) ? String(v) : Number(v.toFixed(2)).toString();
   }
 
+  function getSortedPoints() {
+    return [...axisState.points].sort((a, b) => a.x - b.x);
+  }
+
+  function getIntervalDescriptors() {
+    const sorted = getSortedPoints();
+    const list = [];
+    if (!sorted.length) {
+      list.push({
+        key: "start|end",
+        label: "Вся ось",
+        x1: PAD_L,
+        x2: SVG_W - PAD_R
+      });
+      return list;
+    }
+
+    // До первой точки
+    list.push({
+      key: `start|${sorted[0].id}`,
+      label: `До точки 1`,
+      x1: PAD_L - 4,
+      x2: toSvgX(sorted[0].x)
+    });
+
+    // Между точками
+    for (let i = 0; i < sorted.length - 1; i++) {
+      list.push({
+        key: `${sorted[i].id}|${sorted[i + 1].id}`,
+        label: `Между точкой ${i + 1} и ${i + 2}`,
+        x1: toSvgX(sorted[i].x),
+        x2: toSvgX(sorted[i + 1].x)
+      });
+    }
+
+    // После последней точки
+    const last = sorted[sorted.length - 1];
+    list.push({
+      key: `${last.id}|end`,
+      label: `После точки ${sorted.length}`,
+      x1: toSvgX(last.x),
+      x2: SVG_W - PAD_R + 4
+    });
+
+    return list;
+  }
+
   function buildAxisSvgString() {
-    const xmin = axisState.min;
-    const xmax = axisState.max > xmin ? axisState.max : xmin + 1;
+    const { min: xmin, max: xmax } = getActiveBounds();
     const step = axisState.step > 0 ? axisState.step : 1;
 
     let ticksSvg = "";
-    if (axisState.showTicks) {
+    if (axisState.useBounds && axisState.showTicks) {
       const start = Math.ceil(xmin / step) * step;
       for (let v = start; v <= xmax + 1e-9; v += step) {
         const px = toSvgX(v);
@@ -53,6 +111,22 @@ window.SCSModules = window.SCSModules || {};
       }
     }
 
+    // Текст над и под интервалами
+    let intervalsSvg = "";
+    const intervals = getIntervalDescriptors();
+    for (const iv of intervals) {
+      const data = axisState.intervals[iv.key];
+      if (!data) continue;
+      const cx = (iv.x1 + iv.x2) / 2;
+      if (data.top) {
+        intervalsSvg += `<text x="${cx}" y="${AXIS_Y - 26}" fill="#c7d2fe" font-size="13" font-family="Cambria Math, Georgia, serif" text-anchor="middle">${escapeHtml(data.top)}</text>`;
+      }
+      if (data.bottom) {
+        intervalsSvg += `<text x="${cx}" y="${AXIS_Y + 46}" fill="#94a3b8" font-size="13" font-family="Cambria Math, Georgia, serif" text-anchor="middle">${escapeHtml(data.bottom)}</text>`;
+      }
+    }
+
+    // Точки
     let pointsSvg = "";
     for (const pt of axisState.points) {
       const px = toSvgX(pt.x);
@@ -67,10 +141,10 @@ window.SCSModules = window.SCSModules || {};
 
       const labels = [];
       if (pt.top) {
-        labels.push(`<text x="${px}" y="${AXIS_Y - 18}" fill="#f8fafc" font-size="13" font-family="Cambria Math, Georgia, serif" text-anchor="middle">${escapeHtml(pt.top)}</text>`);
+        labels.push(`<text x="${px}" y="${AXIS_Y - 16}" fill="#f8fafc" font-size="13" font-family="Cambria Math, Georgia, serif" text-anchor="middle">${escapeHtml(pt.top)}</text>`);
       }
       if (pt.bottom) {
-        labels.push(`<text x="${px}" y="${AXIS_Y + 38}" fill="#e2e8f0" font-size="13" font-family="Cambria Math, Georgia, serif" text-anchor="middle">${escapeHtml(pt.bottom)}</text>`);
+        labels.push(`<text x="${px}" y="${AXIS_Y + 34}" fill="#e2e8f0" font-size="13" font-family="Cambria Math, Georgia, serif" text-anchor="middle">${escapeHtml(pt.bottom)}</text>`);
       }
       if (pt.left) {
         labels.push(`<text x="${px - 10}" y="${AXIS_Y - 4}" fill="#cbd5e1" font-size="12" font-family="Cambria Math, Georgia, serif" text-anchor="end">${escapeHtml(pt.left)}</text>`);
@@ -91,6 +165,7 @@ window.SCSModules = window.SCSModules || {};
       <line x1="${PAD_L - 12}" y1="${AXIS_Y}" x2="${SVG_W - PAD_R + 16}" y2="${AXIS_Y}" stroke="#e2e8f0" stroke-width="2"/>
       <polygon points="${SVG_W - PAD_R + 22},${AXIS_Y} ${SVG_W - PAD_R + 10},${AXIS_Y - 5} ${SVG_W - PAD_R + 10},${AXIS_Y + 5}" fill="#e2e8f0"/>
       ${ticksSvg}
+      ${intervalsSvg}
       ${pointsSvg}
       ${labelSvg}
     </svg>`;
@@ -115,8 +190,8 @@ window.SCSModules = window.SCSModules || {};
 
       const rect = svg.getBoundingClientRect();
       const svgX = ((e.clientX - rect.left) / rect.width) * SVG_W;
-      const newX = fromSvgX(svgX);
-      const clampedX = Math.max(axisState.min, Math.min(axisState.max, newX));
+      const { min, max } = getActiveBounds();
+      const clampedX = Math.max(min, Math.min(max, fromSvgX(svgX)));
       window.addAxisPoint(clampedX);
     });
   }
@@ -125,18 +200,17 @@ window.SCSModules = window.SCSModules || {};
     const listEl = document.getElementById("axis-points-list");
     if (!listEl) return;
 
-    if (!axisState.points.length) {
+    const sorted = getSortedPoints();
+    if (!sorted.length) {
       listEl.innerHTML = `<div class="empty-state">Нет точек. Кликни прямо по оси слева или нажми «+ Точка».</div>`;
       return;
     }
 
-    listEl.innerHTML = axisState.points.map((pt, idx) => `
+    listEl.innerHTML = sorted.map((pt, idx) => `
       <div class="axis-pt-card" data-id="${pt.id}">
         <div class="axis-pt-top-row">
-          <span class="axis-pt-badge">#${idx + 1}</span>
-          <label class="axis-mini-field">x:
-            <input type="number" step="0.1" value="${pt.x}" onchange="updateAxisPoint('${pt.id}', 'x', parseFloat(this.value))" />
-          </label>
+          <span class="axis-pt-badge">Точка ${idx + 1}</span>
+          <input type="number" class="axis-dark-input axis-coord-input" step="0.1" value="${pt.x}" title="Позиция на оси" onchange="updateAxisPoint('${pt.id}', 'x', parseFloat(this.value))" />
           <select class="font-select axis-type-select" onchange="updateAxisPoint('${pt.id}', 'type', this.value)">
             <option value="filled" ${pt.type === "filled" ? "selected" : ""}>● Кружок</option>
             <option value="open" ${pt.type === "open" ? "selected" : ""}>○ Выколотый</option>
@@ -145,13 +219,30 @@ window.SCSModules = window.SCSModules || {};
           <button type="button" class="formula-delete-btn" onclick="removeAxisPoint('${pt.id}')" title="Удалить точку">&times;</button>
         </div>
         <div class="axis-pt-labels-grid">
-          <input type="text" placeholder="Над осью" value="${escapeHtml(pt.top)}" oninput="updateAxisPoint('${pt.id}', 'top', this.value)" />
-          <input type="text" placeholder="Под осью" value="${escapeHtml(pt.bottom)}" oninput="updateAxisPoint('${pt.id}', 'bottom', this.value)" />
-          <input type="text" placeholder="Слева" value="${escapeHtml(pt.left)}" oninput="updateAxisPoint('${pt.id}', 'left', this.value)" />
-          <input type="text" placeholder="Справа" value="${escapeHtml(pt.right)}" oninput="updateAxisPoint('${pt.id}', 'right', this.value)" />
+          <input type="text" class="axis-dark-input" placeholder="Над осью" value="${escapeHtml(pt.top)}" oninput="updateAxisPoint('${pt.id}', 'top', this.value)" />
+          <input type="text" class="axis-dark-input" placeholder="Под осью" value="${escapeHtml(pt.bottom)}" oninput="updateAxisPoint('${pt.id}', 'bottom', this.value)" />
+          <input type="text" class="axis-dark-input" placeholder="Слева" value="${escapeHtml(pt.left)}" oninput="updateAxisPoint('${pt.id}', 'left', this.value)" />
+          <input type="text" class="axis-dark-input" placeholder="Справа" value="${escapeHtml(pt.right)}" oninput="updateAxisPoint('${pt.id}', 'right', this.value)" />
         </div>
       </div>
     `).join("");
+  }
+
+  function renderAxisIntervalsList() {
+    const el = document.getElementById("axis-intervals-list");
+    if (!el) return;
+
+    const intervals = getIntervalDescriptors();
+    el.innerHTML = intervals.map(iv => {
+      const data = axisState.intervals[iv.key] || { top: "", bottom: "" };
+      return `
+        <div class="axis-iv-row">
+          <span class="axis-iv-label">${escapeHtml(iv.label)}</span>
+          <input type="text" class="axis-dark-input" placeholder="Над" value="${escapeHtml(data.top || "")}" oninput="updateAxisInterval('${iv.key}', 'top', this.value)" />
+          <input type="text" class="axis-dark-input" placeholder="Под" value="${escapeHtml(data.bottom || "")}" oninput="updateAxisInterval('${iv.key}', 'bottom', this.value)" />
+        </div>
+      `;
+    }).join("");
   }
 
   document.addEventListener("pointermove", (e) => {
@@ -160,7 +251,8 @@ window.SCSModules = window.SCSModules || {};
     if (!svg) return;
     const rect = svg.getBoundingClientRect();
     const svgX = ((e.clientX - rect.left) / rect.width) * SVG_W;
-    const newX = Math.max(axisState.min, Math.min(axisState.max, fromSvgX(svgX)));
+    const { min, max } = getActiveBounds();
+    const newX = Math.max(min, Math.min(max, fromSvgX(svgX)));
     const pt = axisState.points.find(p => p.id === axisDragPointId);
     if (pt) {
       pt.x = newX;
@@ -172,6 +264,7 @@ window.SCSModules = window.SCSModules || {};
     if (axisDragPointId) {
       axisDragPointId = null;
       renderAxisPointsList();
+      renderAxisIntervalsList();
     }
   });
 
@@ -181,33 +274,35 @@ window.SCSModules = window.SCSModules || {};
     if (!modal) return showToast("Добавьте #axis-modal в editor.html");
 
     const labelEl = document.getElementById("axis-label-input");
+    const boundsEl = document.getElementById("axis-use-bounds");
     const minEl = document.getElementById("axis-min-input");
     const maxEl = document.getElementById("axis-max-input");
     const ticksEl = document.getElementById("axis-show-ticks");
     const stepEl = document.getElementById("axis-step-input");
 
     if (labelEl) labelEl.value = axisState.label;
-    if (minEl) minEl.value = axisState.min;
-    if (maxEl) maxEl.value = axisState.max;
-    if (ticksEl) ticksEl.checked = axisState.showTicks;
-    if (stepEl) {
-      stepEl.value = axisState.step;
-      stepEl.disabled = !axisState.showTicks;
-    }
+    if (boundsEl) boundsEl.checked = axisState.useBounds;
+    if (minEl) { minEl.value = axisState.min; minEl.disabled = !axisState.useBounds; }
+    if (maxEl) { maxEl.value = axisState.max; maxEl.disabled = !axisState.useBounds; }
+    if (ticksEl) { ticksEl.checked = axisState.showTicks; ticksEl.disabled = !axisState.useBounds; }
+    if (stepEl) { stepEl.value = axisState.step; stepEl.disabled = !axisState.useBounds || !axisState.showTicks; }
 
     renderAxisPreviewOnly();
     renderAxisPointsList();
+    renderAxisIntervalsList();
     modal.classList.remove("hidden");
   };
 
   window.syncAxisSettings = function () {
     const labelEl = document.getElementById("axis-label-input");
+    const boundsEl = document.getElementById("axis-use-bounds");
     const minEl = document.getElementById("axis-min-input");
     const maxEl = document.getElementById("axis-max-input");
     const ticksEl = document.getElementById("axis-show-ticks");
     const stepEl = document.getElementById("axis-step-input");
 
     axisState.label = (labelEl?.value ?? "").trim();
+    axisState.useBounds = Boolean(boundsEl?.checked);
     const minV = parseFloat(minEl?.value);
     const maxV = parseFloat(maxEl?.value);
     axisState.min = Number.isFinite(minV) ? minV : -5;
@@ -216,25 +311,32 @@ window.SCSModules = window.SCSModules || {};
     const stepV = parseFloat(stepEl?.value);
     axisState.step = Number.isFinite(stepV) && stepV > 0 ? stepV : 1;
 
-    if (stepEl) stepEl.disabled = !axisState.showTicks;
+    if (minEl) minEl.disabled = !axisState.useBounds;
+    if (maxEl) maxEl.disabled = !axisState.useBounds;
+    if (ticksEl) ticksEl.disabled = !axisState.useBounds;
+    if (stepEl) stepEl.disabled = !axisState.useBounds || !axisState.showTicks;
+
     renderAxisPreviewOnly();
+    renderAxisIntervalsList();
   };
 
   window.addAxisPoint = function (xVal) {
+    const { min, max } = getActiveBounds();
     const val = Number.isFinite(xVal)
       ? xVal
-      : Math.round(((axisState.min + axisState.max) / 2) * 100) / 100;
+      : Math.round(((min + max) / 2) * 100) / 100;
     axisState.points.push({
       id: "pt_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 5),
       x: val,
       type: "filled",
       top: "",
-      bottom: fmtNum(val),
+      bottom: axisState.useBounds ? fmtNum(val) : "",
       left: "",
       right: ""
     });
     renderAxisPreviewOnly();
     renderAxisPointsList();
+    renderAxisIntervalsList();
   };
 
   window.updateAxisPoint = function (id, field, value) {
@@ -242,9 +344,17 @@ window.SCSModules = window.SCSModules || {};
     if (!pt) return;
     if (field === "x") {
       pt.x = Number.isFinite(value) ? value : 0;
+      renderAxisPointsList();
+      renderAxisIntervalsList();
     } else {
       pt[field] = value;
     }
+    renderAxisPreviewOnly();
+  };
+
+  window.updateAxisInterval = function (key, side, value) {
+    if (!axisState.intervals[key]) axisState.intervals[key] = { top: "", bottom: "" };
+    axisState.intervals[key][side] = value;
     renderAxisPreviewOnly();
   };
 
@@ -252,12 +362,15 @@ window.SCSModules = window.SCSModules || {};
     axisState.points = axisState.points.filter(p => p.id !== id);
     renderAxisPreviewOnly();
     renderAxisPointsList();
+    renderAxisIntervalsList();
   };
 
   window.clearAxisPoints = function () {
     axisState.points = [];
+    axisState.intervals = {};
     renderAxisPreviewOnly();
     renderAxisPointsList();
+    renderAxisIntervalsList();
   };
 
   window.insertAxisFromModal = function () {
