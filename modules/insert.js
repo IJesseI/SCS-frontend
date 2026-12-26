@@ -15,6 +15,3 @@ window.SCSModules.insert = {
     `;
   }
 };
-```[cite: 9]
-
-А CSS-блок для оси (`.doc-axis-wrap` и всё, что ниже него) нужно положить в конец файла **`editor.css`**, а не в `insert.js`. После этого сохрани оба файла и сделай **Ctrl + Shift + R** (или пересобери контейнер в Docker)[cite: 1].
