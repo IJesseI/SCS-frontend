@@ -1562,8 +1562,9 @@ body.is-resizing-table-row * {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 3px 6px;
-  font-size: 12px;
+  padding: 3px 4px;
+  font-size: 11px;
+  line-height: 1.2;
   color: var(--text);
   background: rgba(99, 102, 241, 0.08);
   border: 1px dashed var(--border);
@@ -1572,6 +1573,9 @@ body.is-resizing-table-row * {
   word-wrap: break-word;
   overflow-wrap: anywhere;
   min-height: 24px;
+  max-height: 46px;
+  overflow-y: auto;
+  overflow-x: hidden;
   user-select: text;
   cursor: text;
   z-index: 2;
@@ -1583,9 +1587,14 @@ body.is-resizing-table-row * {
   border-color: var(--accent);
   background: var(--bg);
   z-index: 5;
+  max-height: 80px;
 }
 .doc-axis-interval:empty::before {
   content: attr(data-placeholder);
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
