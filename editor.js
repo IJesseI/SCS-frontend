@@ -2916,3 +2916,4 @@ function showToast(message) {
 
 applyTheme();
 loadState();
+
