@@ -1,4 +1,4 @@
-/* Модуль подблока «Вставка» — символы, фото, графики, листы, ось */
+/* Модуль подблока «Вставка» — символы, фото, графики, ось, листы */
 window.SCSModules = window.SCSModules || {};
 
 window.SCSModules.insert = {
@@ -15,3 +15,4 @@ window.SCSModules.insert = {
     `;
   }
 };
+```[cite: 9]
