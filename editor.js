@@ -2669,32 +2669,38 @@ function openInlineEditor(mathEl) {
     }
   });
 
-  // 3. Выход из корня/дроби по двойному пробелу
+  // 3. Выход из корня/дроби по двойному пробелу (работает и на ПК, и на мобильной клавиатуре)
   let lastSpaceTime = 0;
-  surface.addEventListener("keydown", (e) => {
-    if (e.key === " ") {
+  const exitMathInner = () => {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return false;
+    let node = sel.anchorNode;
+    if (node && node.nodeType === 3) node = node.parentElement;
+    const inner = node?.closest?.(".scs-m-sqrt-body, .scs-m-num, .scs-m-den, .scs-m-sup, .scs-m-sub");
+    if (!inner || !surface.contains(inner)) return false;
+
+    ensureMathAnchors();
+    const wrapper = inner.closest(".scs-m-sqrt, .scs-m-frac, .scs-m-script, .scs-m-sup-wrap, .scs-m-sub-wrap") || inner;
+    if (wrapper.nextSibling) {
+      const range = document.createRange();
+      range.setStart(wrapper.nextSibling, Math.min(1, wrapper.nextSibling.length || 0));
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    if (typeof SCSLatex !== "undefined") mathEl.dataset.latex = SCSLatex.domToLatex(surface).trim();
+    return true;
+  };
+
+  surface.addEventListener("beforeinput", (e) => {
+    if (e.data === " " || (e.inputType === "insertText" && e.data === " ")) {
       const now = Date.now();
-      if (now - lastSpaceTime < 350) {
-        e.preventDefault();
-        lastSpaceTime = 0;
-        const sel = window.getSelection();
-        if (!sel || sel.rangeCount === 0) return;
-        let node = sel.anchorNode;
-        if (node && node.nodeType === 3) node = node.parentElement;
-        const inner = node?.closest?.(".scs-m-sqrt-body, .scs-m-num, .scs-m-den, .scs-m-sup, .scs-m-sub");
-        if (inner && surface.contains(inner)) {
-          ensureMathAnchors();
-          const wrapper = inner.closest(".scs-m-sqrt, .scs-m-frac, .scs-m-script, .scs-m-sup-wrap, .scs-m-sub-wrap") || inner;
-          if (wrapper.nextSibling) {
-            const range = document.createRange();
-            range.setStart(wrapper.nextSibling, 1);
-            range.collapse(true);
-            sel.removeAllRanges();
-            sel.addRange(range);
-          }
-          if (typeof SCSLatex !== "undefined") mathEl.dataset.latex = SCSLatex.domToLatex(surface).trim();
+      if (now - lastSpaceTime < 400) {
+        if (exitMathInner()) {
+          e.preventDefault();
+          lastSpaceTime = 0;
+          return;
         }
-        return;
       }
       lastSpaceTime = now;
     }
@@ -2916,4 +2922,3 @@ function showToast(message) {
 
 applyTheme();
 loadState();
-
