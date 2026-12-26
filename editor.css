@@ -1397,3 +1397,74 @@ body.is-resizing-table-row * {
 @media (max-width: 900px) {
   .graph-modal-split { grid-template-columns: 1fr; }
 }
+/* === Мобильная раскладка: AI сверху, лист посередине, пресеты снизу (всё прокручивается) === */
+@media (max-width: 900px) {
+  html, body {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .editor-layout {
+    display: flex !important;
+    flex-direction: column !important;
+    height: calc(100dvh - 48px) !important; /* 48px — высота верхней шапки */
+    width: 100vw !important;
+    overflow: hidden !important;
+    grid-template-columns: none !important;
+  }
+
+  /* Сверху: AI-ассистент */
+  #ai-sidebar {
+    order: 1;
+    width: 100% !important;
+    max-width: none !important;
+    height: 24dvh !important;
+    min-height: 140px;
+    border-right: none !important;
+    border-bottom: 1px solid var(--border);
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Посередине: лента + лист документа */
+  .editor-main,
+  #document-view {
+    order: 2;
+    flex: 1 1 auto;
+    width: 100% !important;
+    min-height: 0 !important;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden !important;
+  }
+
+  #pages-viewport {
+    flex: 1 1 auto;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .word-sheet {
+    min-height: 60vh !important;
+    user-select: text !important;
+    -webkit-user-select: text !important;
+  }
+
+  /* Снизу: пресеты */
+  #presets-sidebar {
+    order: 3;
+    width: 100% !important;
+    max-width: none !important;
+    height: 22dvh !important;
+    min-height: 130px;
+    border-left: none !important;
+    border-top: 1px solid var(--border);
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Скрываем ползунки изменения ширины на телефоне */
+  .panel-resize-handle {
+    display: none !important;
+  }
+}
