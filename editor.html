@@ -504,7 +504,7 @@
     </div>
   </div>
 </div>
-  <!-- Модальное окно конструктора числовой оси -->
+<!-- Модальное окно конструктора числовой оси -->
   <div class="modal-backdrop hidden" id="axis-modal" onclick="closeModalOnBackdrop(event, 'axis-modal')">
     <div class="modal-card modal-graph-wide">
       <div class="modal-header">
@@ -513,17 +513,21 @@
       </div>
 
       <div class="graph-modal-split">
-        <!-- Левая колонка: настройки оси и живое превью -->
+        <!-- Левая колонка: настройки оси, превью и подписи интервалов -->
         <div class="graph-left-col">
           <div class="graph-range-row">
             <label>Подпись оси:
-              <input type="text" id="axis-label-input" class="tag-input" style="width:74px;padding:5px 8px;" value="x" oninput="syncAxisSettings()" />
+              <input type="text" id="axis-label-input" class="axis-dark-input" style="width:68px;" value="x" oninput="syncAxisSettings()" />
+            </label>
+            <label class="checkbox-row" style="margin:0;">
+              <input type="checkbox" id="axis-use-bounds" checked onchange="syncAxisSettings()" />
+              <span>От / До</span>
             </label>
             <label>От:
-              <input type="number" id="axis-min-input" class="tag-input small-num" value="-5" step="1" oninput="syncAxisSettings()" />
+              <input type="number" id="axis-min-input" class="axis-dark-input" style="width:64px;" value="-5" step="1" oninput="syncAxisSettings()" />
             </label>
             <label>До:
-              <input type="number" id="axis-max-input" class="tag-input small-num" value="5" step="1" oninput="syncAxisSettings()" />
+              <input type="number" id="axis-max-input" class="axis-dark-input" style="width:64px;" value="5" step="1" oninput="syncAxisSettings()" />
             </label>
           </div>
 
@@ -533,12 +537,15 @@
               <span>Показывать шаг делений</span>
             </label>
             <label>Шаг:
-              <input type="number" id="axis-step-input" class="tag-input small-num" value="1" min="0.05" step="0.5" oninput="syncAxisSettings()" />
+              <input type="number" id="axis-step-input" class="axis-dark-input" style="width:68px;" value="1" min="0.05" step="0.5" oninput="syncAxisSettings()" />
             </label>
           </div>
 
           <div id="axis-preview-wrap"></div>
           <div class="inline-math-hint">Кликни прямо по оси, чтобы добавить точку · Перетаскивай точки мышью вдоль оси</div>
+
+          <div class="composer-label" style="margin-top:4px;">Подписи интервалов (до / между / после точек)</div>
+          <div class="axis-intervals-list" id="axis-intervals-list"></div>
 
           <div class="modal-footer">
             <button type="button" class="flat-btn" onclick="closeModal('axis-modal')">Отмена</button>
