@@ -1397,3 +1397,100 @@ body.is-resizing-table-row * {
 @media (max-width: 900px) {
   .graph-modal-split { grid-template-columns: 1fr; }
 }
+/* === Конструктор числовой оси === */
+.axis-dark-input {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--text) !important;
+  padding: 5px 8px;
+  font-size: 12px;
+  outline: none;
+  min-width: 0;
+}
+
+.axis-dark-input:focus {
+  border-color: var(--accent) !important;
+}
+
+.axis-dark-input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.axis-points-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 410px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.axis-pt-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.axis-pt-top-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.axis-pt-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  padding: 4px 8px;
+  border: 1px solid var(--accent);
+  white-space: nowrap;
+}
+
+.axis-coord-input {
+  width: 64px;
+}
+
+.axis-type-select {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+
+.axis-pt-labels-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.axis-intervals-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 150px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.axis-iv-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 1.2fr) 1fr 1fr;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 5px 8px;
+}
+
+.axis-iv-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
