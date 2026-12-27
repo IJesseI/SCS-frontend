@@ -735,6 +735,285 @@ function checkPageOverflowAndCreateNext(sheet, depth = 0) {
   }
 }
 
+function isCaretAtStartOfSheet(sheet) {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return false;
+  const r = sel.getRangeAt(0);
+  if (!sheet.contains(r.startContainer)) return false;
+  try {
+    const pre = document.createRange();
+    pre.selectNodeContents(sheet);
+    pre.setEnd(r.startContainer, r.startOffset);
+    if (pre.toString().replace(/\u200B/g, "").length > 0) return false;
+    const frag = pre.cloneContents();
+    if (frag.querySelector("img, table, svg, canvas, .math-inline, .resizable-media, .doc-table-wrap, .scs-toc-block")) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isCaretAtEndOfSheet(sheet) {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return false;
+  const r = sel.getRangeAt(0);
+  if (!sheet.contains(r.endContainer)) return false;
+  try {
+    const post = document.createRange();
+    post.selectNodeContents(sheet);
+    post.setStart(r.endContainer, r.endOffset);
+    if (post.toString().replace(/\u200B/g, "").length > 0) return false;
+    const frag = post.cloneContents();
+    if (frag.querySelector("img, table, svg, canvas, .math-inline, .resizable-media, .doc-table-wrap, .scs-toc-block")) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function focusSheetBoundary(sheet, toEnd) {
+  if (!sheet) return;
+  activePageEl = sheet;
+  sheet.focus({ preventScroll: true });
+  const sel = window.getSelection();
+  if (!sel) return;
+  const range = document.createRange();
+  if (toEnd) {
+    const lastText = getLastSplittableTextNode(sheet);
+    if (lastText) {
+      range.setStart(lastText, lastText.nodeValue.length);
+    } else {
+      range.selectNodeContents(sheet);
+      range.collapse(false);
+    }
+  } else {
+    range.selectNodeContents(sheet);
+    range.collapse(true);
+  }
+  range.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(range);
+  sheet.closest(".page-frame")?.scrollIntoView({ block: "nearest" });
+  saveSelection();
+}
+
+function getFirstSplittableTextNode(root) {
+  if (!root) return null;
+  for (let i = 0; i < root.childNodes.length; i++) {
+    const ch = root.childNodes[i];
+    if (ch.nodeType === 3) {
+      if (ch.nodeValue && ch.nodeValue.length > 0) return ch;
+    } else if (ch.nodeType === 1 && !isAtomicBlockNode(ch)) {
+      const found = getFirstSplittableTextNode(ch);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function isSheetCompletelyEmpty(sheet) {
+  if (!sheet) return true;
+  if ((sheet.textContent || "").replace(/\u200B/g, "").trim().length > 0) return false;
+  if (sheet.querySelector("img, table, svg, canvas, .math-inline, .resizable-media, .doc-table-wrap, .scs-toc-block")) return false;
+  return true;
+}
+
+function pullContentUpFromNextSheet(sheet, depth = 0) {
+  if (!sheet || depth > 20) return;
+  if (depth === 0 && isPaginatingSheet) return;
+  const stack = document.getElementById("pages-stack");
+  if (!stack || !stack.classList.contains("fixed-page-mode")) return;
+
+  const pages = getPages();
+  const idx = pages.indexOf(sheet);
+  if (idx === -1 || idx >= pages.length - 1) return;
+
+  const nextSheet = pages[idx + 1];
+  if (!nextSheet) return;
+
+  if (depth === 0) isPaginatingSheet = true;
+  try {
+    // Сохраняем позицию курсора в текущем листе
+    const sel = window.getSelection();
+    let savedNode = null;
+    let savedOffset = 0;
+    if (sel && sel.rangeCount > 0 && sheet.contains(sel.anchorNode)) {
+      savedNode = sel.anchorNode;
+      savedOffset = sel.anchorOffset;
+    }
+
+    let movedAny = false;
+    let guard = 0;
+
+    while (nextSheet.firstChild && sheet.scrollHeight <= sheet.clientHeight && guard < 40) {
+      guard++;
+      const first = nextSheet.firstChild;
+
+      // Пустой текстовый узел в начале следующего листа
+      if (first.nodeType === 3 && (!first.nodeValue || first.nodeValue.length === 0)) {
+        first.remove();
+        continue;
+      }
+
+      // 1. Оба — текстовые узлы прямо в листе
+      if (first.nodeType === 3 && sheet.lastChild && sheet.lastChild.nodeType === 3) {
+        const targetText = sheet.lastChild;
+        const origTarget = targetText.nodeValue || "";
+        const origFirst = first.nodeValue || "";
+        targetText.nodeValue = origTarget + origFirst;
+        sheet.scrollTop = 0;
+        if (sheet.scrollHeight <= sheet.clientHeight) {
+          first.remove();
+          movedAny = true;
+          continue;
+        }
+        // Бинарный поиск: сколько символов из origFirst поместится на sheet
+        let lo = 0;
+        let hi = origFirst.length;
+        while (lo < hi) {
+          const mid = (lo + hi + 1) >> 1;
+          targetText.nodeValue = origTarget + origFirst.slice(0, mid);
+          sheet.scrollTop = 0;
+          if (sheet.scrollHeight <= sheet.clientHeight) lo = mid;
+          else hi = mid - 1;
+        }
+        let take = lo;
+        if (take > 0 && take < origFirst.length) {
+          const lb = Math.max(1, take - 30);
+          for (let j = take - 1; j >= lb; j--) {
+            if (/\s/.test(origFirst[j])) { take = j + 1; break; }
+          }
+        }
+        if (take > 0) {
+          targetText.nodeValue = origTarget + origFirst.slice(0, take);
+          first.nodeValue = origFirst.slice(take);
+          movedAny = true;
+        } else {
+          targetText.nodeValue = origTarget;
+        }
+        break;
+      }
+
+      // 2. Продолжение разорванного абзаца (data-scs-split-cont="1")
+      if (
+        first.nodeType === 1 &&
+        first.dataset?.scsSplitCont === "1" &&
+        sheet.lastChild &&
+        sheet.lastChild.nodeType === 1 &&
+        sheet.lastChild.tagName === first.tagName &&
+        first.childNodes.length === 1 &&
+        first.firstChild.nodeType === 3
+      ) {
+        const dstLastText = getLastSplittableTextNode(sheet.lastChild);
+        const srcText = first.firstChild.nodeValue || "";
+        if (dstLastText) {
+          const origDst = dstLastText.nodeValue || "";
+          dstLastText.nodeValue = origDst + srcText;
+          sheet.scrollTop = 0;
+          if (sheet.scrollHeight <= sheet.clientHeight) {
+            first.remove();
+            movedAny = true;
+            continue;
+          }
+          let lo = 0;
+          let hi = srcText.length;
+          while (lo < hi) {
+            const mid = (lo + hi + 1) >> 1;
+            dstLastText.nodeValue = origDst + srcText.slice(0, mid);
+            sheet.scrollTop = 0;
+            if (sheet.scrollHeight <= sheet.clientHeight) lo = mid;
+            else hi = mid - 1;
+          }
+          let take = lo;
+          if (take > 0 && take < srcText.length) {
+            const lb = Math.max(1, take - 30);
+            for (let j = take - 1; j >= lb; j--) {
+              if (/\s/.test(srcText[j])) { take = j + 1; break; }
+            }
+          }
+          if (take > 0) {
+            dstLastText.nodeValue = origDst + srcText.slice(0, take);
+            first.firstChild.nodeValue = srcText.slice(take);
+            movedAny = true;
+          } else {
+            dstLastText.nodeValue = origDst;
+          }
+          break;
+        }
+      }
+
+      // 3. Обычный узел/блок — пробуем перенести целиком
+      sheet.appendChild(first);
+      sheet.scrollTop = 0;
+      if (sheet.scrollHeight <= sheet.clientHeight) {
+        if (first.nodeType === 1 && first.dataset?.scsSplitCont) delete first.dataset.scsSplitCont;
+        movedAny = true;
+        continue;
+      }
+
+      // Не поместился целиком — пробуем взять начало его текста
+      const textNode = first.nodeType === 3 ? first : (!isAtomicBlockNode(first) ? getFirstSplittableTextNode(first) : null);
+      if (textNode && textNode.nodeValue && textNode.nodeValue.length > 1) {
+        const orig = textNode.nodeValue;
+        const splitAt = findTextSplitIndex(sheet, textNode);
+        if (splitAt > 0 && splitAt < orig.length) {
+          textNode.nodeValue = orig.slice(0, splitAt);
+          const rest = orig.slice(splitAt);
+          if (first.nodeType === 3) {
+            nextSheet.insertBefore(document.createTextNode(rest), nextSheet.firstChild);
+          } else {
+            const restClone = first.cloneNode(false);
+            restClone.removeAttribute("id");
+            restClone.dataset.scsSplitCont = "1";
+            restClone.appendChild(document.createTextNode(rest));
+            while (textNode.nextSibling) restClone.appendChild(textNode.nextSibling);
+            nextSheet.insertBefore(restClone, nextSheet.firstChild);
+          }
+          movedAny = true;
+          break;
+        }
+        textNode.nodeValue = orig;
+      }
+
+      // Возвращаем узел обратно в начало nextSheet
+      nextSheet.insertBefore(first, nextSheet.firstChild);
+      break;
+    }
+
+    // Если следующий лист полностью опустел и курсор не в нём — удаляем пустой лист
+    if (isSheetCompletelyEmpty(nextSheet) && getPages().length > 1 && activePageEl !== nextSheet) {
+      nextSheet.closest(".page-frame")?.remove();
+      refreshPageNumbers();
+      movedAny = true;
+    }
+
+    // Восстанавливаем курсор в текущем листе
+    if (savedNode && sheet.contains(savedNode) && sel) {
+      try {
+        const r = document.createRange();
+        const maxOff = savedNode.nodeType === 3 ? savedNode.nodeValue.length : savedNode.childNodes.length;
+        r.setStart(savedNode, Math.max(0, Math.min(savedOffset, maxOff)));
+        r.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(r);
+      } catch {}
+    }
+
+    sheet.scrollTop = 0;
+
+    // Каскадно подтягиваем и с последующих листов
+    if (movedAny && document.body.contains(nextSheet)) {
+      pullContentUpFromNextSheet(nextSheet, depth + 1);
+    }
+
+    if (depth === 0 && movedAny) {
+      updateStats();
+    }
+  } finally {
+    if (depth === 0) isPaginatingSheet = false;
+  }
+}
+
 window.reflowAllPagesForCurrentSize = function () {
   if (isPaginatingSheet) return;
   const initialPages = getPages();
@@ -865,6 +1144,69 @@ function createPageElement(initialHtml = "") {
   sheet.addEventListener("focus", () => { activePageEl = sheet; updateFormatToolbarState(); });
   sheet.addEventListener("keyup", () => { activePageEl = sheet; saveSelection(); updateFormatToolbarState(); });
   sheet.addEventListener("mouseup", () => { activePageEl = sheet; saveSelection(); updateFormatToolbarState(); });
+  sheet.addEventListener("keydown", (e) => {
+    // Плавный переход между страницами при Backspace / Delete / стрелках (только вне таблиц и формул)
+    if (e.target && e.target.closest && (e.target.closest(".doc-table-wrap") || e.target.closest(".doc-math"))) return;
+    const pages = getPages();
+    const idx = pages.indexOf(sheet);
+    if (idx === -1) return;
+
+    if (e.key === "Backspace" && idx > 0 && isCaretAtStartOfSheet(sheet)) {
+      e.preventDefault();
+      const prevSheet = pages[idx - 1];
+      if (isSheetCompletelyEmpty(sheet)) {
+        frame.remove();
+        refreshPageNumbers();
+        focusSheetBoundary(prevSheet, true);
+        updateStats();
+        saveDocumentDraft(true);
+        return;
+      }
+      // Переходим в конец предыдущей страницы и подтягиваем текст на свободное место
+      focusSheetBoundary(prevSheet, true);
+      // Если на предыдущей странице в конце пустой абзац (<p><br></p>) — удаляем его, как при Backspace
+      if (prevSheet.lastChild && isEmptyPlaceholderBlock(prevSheet.lastChild) && prevSheet.childNodes.length > 1) {
+        prevSheet.lastChild.remove();
+        focusSheetBoundary(prevSheet, true);
+      }
+      pullContentUpFromNextSheet(prevSheet);
+      saveDocumentDraft(true);
+      return;
+    }
+
+    if (e.key === "Delete" && idx < pages.length - 1 && isCaretAtEndOfSheet(sheet)) {
+      e.preventDefault();
+      const nextSheet = pages[idx + 1];
+      if (isSheetCompletelyEmpty(nextSheet)) {
+        nextSheet.closest(".page-frame")?.remove();
+        refreshPageNumbers();
+        updateStats();
+        saveDocumentDraft(true);
+        return;
+      }
+      // Удаляем первый символ следующего листа и подтягиваем его содержимое
+      const firstText = getFirstSplittableTextNode(nextSheet);
+      if (firstText && firstText.nodeValue.length > 0) {
+        firstText.nodeValue = firstText.nodeValue.slice(1);
+      } else if (nextSheet.firstChild && isEmptyPlaceholderBlock(nextSheet.firstChild)) {
+        nextSheet.firstChild.remove();
+      }
+      pullContentUpFromNextSheet(sheet);
+      saveDocumentDraft(true);
+      return;
+    }
+
+    if ((e.key === "ArrowLeft" || e.key === "ArrowUp") && !e.shiftKey && idx > 0 && isCaretAtStartOfSheet(sheet)) {
+      e.preventDefault();
+      focusSheetBoundary(pages[idx - 1], true);
+      return;
+    }
+
+    if ((e.key === "ArrowRight" || e.key === "ArrowDown") && !e.shiftKey && idx < pages.length - 1 && isCaretAtEndOfSheet(sheet)) {
+      e.preventDefault();
+      focusSheetBoundary(pages[idx + 1], false);
+    }
+  });
   sheet.addEventListener("scroll", () => {
     const stack = document.getElementById("pages-stack");
     if (stack && stack.classList.contains("fixed-page-mode") && sheet.scrollTop !== 0) {
@@ -878,6 +1220,8 @@ function createPageElement(initialHtml = "") {
       if (sheet.scrollTop) sheet.scrollTop = 0;
       if (sheet.scrollHeight > sheet.clientHeight) {
         checkPageOverflowAndCreateNext(sheet);
+      } else {
+        pullContentUpFromNextSheet(sheet);
       }
     }
     clearTimeout(autoPageTimer);
@@ -1049,21 +1393,115 @@ function clearTextHighlight() {
 }
 
 function applyLineHeight(val) {
-  window.currentLineHeight = String(val);
-  localStorage.setItem("scs-editor-line-height-v1", window.currentLineHeight);
-  const target = getActiveEditableTarget();
+  const num = parseFloat(String(val).replace(",", "."));
+  if (!Number.isFinite(num) || num < 0.7 || num > 5) return;
+  const lh = String(Math.round(num * 100) / 100);
+  window.currentLineHeight = lh;
+  localStorage.setItem("scs-editor-line-height-v1", lh);
+
+  const page = getActivePage();
   const sel = window.getSelection();
-  let block = null;
-  if (sel && sel.rangeCount > 0) {
-    let n = sel.anchorNode;
-    if (n && n.nodeType === 3) n = n.parentElement;
-    block = n?.closest?.("p, h1, h2, h3, blockquote, td, th, .doc-table-title, div");
+  let range = null;
+
+  if (sel && sel.rangeCount > 0 && page && page.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+    range = sel.getRangeAt(0);
+  } else if (savedRange && page && page.contains(savedRange.commonAncestorContainer)) {
+    range = savedRange;
+    if (sel) {
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
   }
-  if (block && block !== target && target.contains(block)) {
-    block.style.lineHeight = window.currentLineHeight;
+  if (!range || !page) return;
+
+  const BLOCK_SEL = "p, div, h1, h2, h3, h4, h5, h6, blockquote, li, td, th, .doc-table-title";
+
+  // 1. Если есть выделенный фрагмент — применяем межстрочный интервал ТОЛЬКО к нему (не меняя весь лист!)
+  if (!range.isCollapsed) {
+    const intersectedBlocks = Array.from(page.querySelectorAll(BLOCK_SEL)).filter((el) => {
+      if (el.classList.contains("doc-table-wrap") || el.classList.contains("doc-table-tools") || el.classList.contains("resizable-media")) return false;
+      try { return range.intersectsNode(el); } catch { return false; }
+    });
+    // Берём только листовые блоки (не контейнеры, содержащие другие пересечённые блоки)
+    const leafBlocks = intersectedBlocks.filter(
+      el => !intersectedBlocks.some(other => other !== el && el.contains(other))
+    );
+
+    // Проверяем, выделен ли ровно фрагмент ВНУТРИ одного блока (или голый текст прямо в листе)
+    if (leafBlocks.length === 0) {
+      // Выделен сырой текст прямо внутри .word-sheet — оборачиваем ТОЛЬКО выделенное в отдельный блок
+      const wrapper = document.createElement("div");
+      wrapper.className = "scs-lh-block";
+      wrapper.style.lineHeight = lh;
+      const frag = range.extractContents();
+      wrapper.appendChild(frag);
+      range.insertNode(wrapper);
+      const newRange = document.createRange();
+      newRange.selectNodeContents(wrapper);
+      if (sel) { sel.removeAllRanges(); sel.addRange(newRange); }
+      savedRange = newRange.cloneRange();
+    } else if (leafBlocks.length === 1) {
+      const blk = leafBlocks[0];
+      const blkText = (blk.textContent || "").trim();
+      const selText = range.toString().trim();
+      if (selText.length > 0 && selText.length < blkText.length && !blk.matches("td, th, li")) {
+        // Выделена часть одного абзаца — оборачиваем выделенный кусок в собственный блок с тонким интервалом
+        const wrapper = document.createElement("div");
+        wrapper.className = "scs-lh-block";
+        wrapper.style.lineHeight = lh;
+        const frag = range.extractContents();
+        wrapper.appendChild(frag);
+        range.insertNode(wrapper);
+        const newRange = document.createRange();
+        newRange.selectNodeContents(wrapper);
+        if (sel) { sel.removeAllRanges(); sel.addRange(newRange); }
+        savedRange = newRange.cloneRange();
+      } else {
+        blk.style.lineHeight = lh;
+        savedRange = range.cloneRange();
+      }
+    } else {
+      leafBlocks.forEach(blk => { blk.style.lineHeight = lh; });
+      savedRange = range.cloneRange();
+    }
   } else {
-    target.style.lineHeight = window.currentLineHeight;
+    // 2. Курсор без выделения — применяем только к текущему абзацу (никогда не ко всему .word-sheet!)
+    let node = range.startContainer;
+    let el = node.nodeType === 3 ? node.parentElement : node;
+    const block = el?.closest?.(BLOCK_SEL);
+    if (block && block !== page && page.contains(block)) {
+      block.style.lineHeight = lh;
+    } else if (node.nodeType === 3 && node.parentNode === page) {
+      // Курсор стоит в сыром тексте прямо в .word-sheet — оборачиваем только этот текстовый узел
+      const off = range.startOffset;
+      const wrapper = document.createElement("div");
+      wrapper.className = "scs-lh-block";
+      wrapper.style.lineHeight = lh;
+      page.insertBefore(wrapper, node);
+      wrapper.appendChild(node);
+      const newRange = document.createRange();
+      newRange.setStart(node, Math.min(off, node.nodeValue.length));
+      newRange.collapse(true);
+      if (sel) { sel.removeAllRanges(); sel.addRange(newRange); }
+      savedRange = newRange.cloneRange();
+    } else {
+      const wrapper = document.createElement("div");
+      wrapper.className = "scs-lh-block";
+      wrapper.style.lineHeight = lh;
+      const zwsp = document.createTextNode("\u200B");
+      wrapper.appendChild(zwsp);
+      range.insertNode(wrapper);
+      const newRange = document.createRange();
+      newRange.setStart(zwsp, 1);
+      newRange.collapse(true);
+      if (sel) { sel.removeAllRanges(); sel.addRange(newRange); }
+      savedRange = newRange.cloneRange();
+    }
   }
+
+  // Пересчитываем пагинацию, если изменение интервала вызвало переполнение или освободило место
+  if (page.scrollHeight > page.clientHeight) checkPageOverflowAndCreateNext(page);
+  else pullContentUpFromNextSheet(page);
   saveDocumentDraft(true);
 }
 
@@ -1204,6 +1642,28 @@ function updateFormatToolbarState() {
     const block = (document.queryCommandValue("formatBlock") || "").toLowerCase();
     setActive("h2", block === "h2");
     setActive("blockquote", block === "blockquote");
+
+    // Синхронизируем отображение межстрочного интервала с текущим абзацем под курсором
+    const lhInp = document.getElementById("line-height-input");
+    if (lhInp && document.activeElement !== lhInp) {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0) {
+        let n = sel.anchorNode;
+        if (n && n.nodeType === 3) n = n.parentElement;
+        const blk = n?.closest?.("p, div, h1, h2, h3, h4, h5, h6, blockquote, li, td, th");
+        if (blk && blk.style && blk.style.lineHeight) {
+          const parsed = parseFloat(blk.style.lineHeight);
+          if (Number.isFinite(parsed)) lhInp.value = String(parsed);
+        } else if (blk) {
+          const cs = getComputedStyle(blk);
+          const fs = parseFloat(cs.fontSize) || 16;
+          const lhPx = parseFloat(cs.lineHeight);
+          if (Number.isFinite(lhPx) && fs > 0) {
+            lhInp.value = String(Math.round((lhPx / fs) * 100) / 100);
+          }
+        }
+      }
+    }
   } catch {}
 }
 
@@ -1225,6 +1685,7 @@ function applyWorkspaceLayout(cfg) {
   const prBadge = document.getElementById("badge-presets-width");
   if (aiBadge) aiBadge.textContent = `${Math.round(currentLayout.aiWidth)}px`;
   if (prBadge) prBadge.textContent = `${Math.round(currentLayout.presetsWidth)}px`;
+  if (typeof window.refreshRulers === "function") window.refreshRulers();
 }
 
 function loadWorkspaceLayout() {
@@ -1281,8 +1742,27 @@ document.addEventListener("mousemove", (e) => {
   if (activeMediaDrag) {
     const dx = e.clientX - activeMediaDrag.startX;
     const dy = e.clientY - activeMediaDrag.startY;
-    const newW = Math.max(60, Math.min(activeMediaDrag.maxWidth, activeMediaDrag.startWidth + dx));
-    const newH = Math.max(40, Math.min(900, activeMediaDrag.startHeight + dy));
+    const dir = activeMediaDrag.dir || "se";
+    let newW = activeMediaDrag.startWidth;
+    let newH = activeMediaDrag.startHeight;
+
+    if (dir.includes("e")) newW = activeMediaDrag.startWidth + dx;
+    if (dir.includes("w")) newW = activeMediaDrag.startWidth - dx;
+    if (dir.includes("s")) newH = activeMediaDrag.startHeight + dy;
+    if (dir.includes("n")) newH = activeMediaDrag.startHeight - dy;
+
+    // При зажатом Shift на углах сохраняем пропорции; иначе — полностью свободное растягивание в любые стороны
+    if (e.shiftKey && dir.length === 2 && activeMediaDrag.aspect > 0) {
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        newH = newW / activeMediaDrag.aspect;
+      } else {
+        newW = newH * activeMediaDrag.aspect;
+      }
+    }
+
+    newW = Math.max(40, Math.min(activeMediaDrag.maxWidth, newW));
+    newH = Math.max(30, Math.min(1200, newH));
+
     activeMediaDrag.wrap.style.width = `${Math.round(newW)}px`;
     activeMediaDrag.wrap.style.height = `${Math.round(newH)}px`;
     return;
@@ -1325,7 +1805,21 @@ document.addEventListener("mouseup", () => {
   }
 });
 
-/* === Картинки === */
+/* === Картинки (свободное растягивание за все 8 сторон и углов) === */
+const MEDIA_RESIZE_DIRS = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+
+function attachMediaHandles(wrap) {
+  if (!wrap) return;
+  wrap.querySelectorAll(".media-resize-handle").forEach(el => el.remove());
+  MEDIA_RESIZE_DIRS.forEach((dir) => {
+    const handle = document.createElement("div");
+    handle.className = `media-resize-handle dir-${dir}`;
+    handle.dataset.resizeDir = dir;
+    handle.title = "Тяните в любую сторону (Shift — пропорционально)";
+    wrap.appendChild(handle);
+  });
+}
+
 function buildResizableImage(src, alt = "Изображение", initialWidth = 460) {
   const wrap = document.createElement("div");
   wrap.className = "resizable-media";
@@ -1342,13 +1836,9 @@ function buildResizableImage(src, alt = "Изображение", initialWidth =
   delBtn.title = "Удалить";
   delBtn.innerHTML = "&times;";
 
-  const handle = document.createElement("div");
-  handle.className = "media-resize-handle";
-  handle.title = "Потяните, чтобы пропорционально изменить размер";
-
   wrap.appendChild(img);
   wrap.appendChild(delBtn);
-  wrap.appendChild(handle);
+  attachMediaHandles(wrap);
   return wrap;
 }
 
@@ -1367,11 +1857,8 @@ function normalizePageMedia(sheet) {
       delBtn.innerHTML = "&times;";
       wrap.appendChild(delBtn);
     }
-    if (!wrap.querySelector(".media-resize-handle")) {
-      const handle = document.createElement("div");
-      handle.className = "media-resize-handle";
-      handle.title = "Потяните, чтобы пропорционально изменить размер";
-      wrap.appendChild(handle);
+    if (wrap.querySelectorAll(".media-resize-handle").length !== MEDIA_RESIZE_DIRS.length) {
+      attachMediaHandles(wrap);
     }
   });
 }
@@ -1429,13 +1916,16 @@ pagesStackEl.addEventListener("mousedown", (e) => {
     if (!wrap || !sheet) return;
     const cs = window.getComputedStyle(sheet);
     const maxWidth = sheet.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const rect = wrap.getBoundingClientRect();
     wrap.classList.add("resizing");
     activeMediaDrag = {
       wrap,
+      dir: handle.dataset.resizeDir || "se",
       startX: e.clientX,
       startY: e.clientY,
-      startWidth: wrap.getBoundingClientRect().width,
-      startHeight: wrap.getBoundingClientRect().height,
+      startWidth: rect.width,
+      startHeight: rect.height,
+      aspect: rect.height > 0 ? rect.width / rect.height : 1,
       maxWidth: Math.max(160, maxWidth),
       isEmbed: wrap.classList.contains("embed-media")
     };
@@ -1469,21 +1959,136 @@ pagesStackEl.addEventListener("click", (e) => {
   }
 });
 
-/* === Таблицы (блоки с названием, параметрами и растягиванием строк/столбцов) === */
-function openTableModal() {
+/* === Таблицы (конструктор с заполнением, импортом Excel, границами и скрытием панели вне фокуса) === */
+let tableModalData = { headers: [], rows: [] };
+
+function readTableModalGridIntoState() {
+  const wrap = document.getElementById("table-modal-grid-wrap");
+  if (!wrap) return;
+  const ths = Array.from(wrap.querySelectorAll("thead th"));
+  if (ths.length) {
+    tableModalData.headers = ths.map(th => th.textContent || "");
+  }
+  const trs = Array.from(wrap.querySelectorAll("tbody tr"));
+  if (trs.length) {
+    tableModalData.rows = trs.map(tr => Array.from(tr.cells).map(td => td.textContent || ""));
+  }
+}
+
+function renderTableModalGrid() {
+  const wrap = document.getElementById("table-modal-grid-wrap");
+  if (!wrap) return;
+  const rows = Math.max(1, Math.min(50, parseInt(document.getElementById("table-rows-input")?.value, 10) || 3));
+  const cols = Math.max(1, Math.min(20, parseInt(document.getElementById("table-cols-input")?.value, 10) || 3));
+  const withHeader = document.getElementById("table-header-check")?.checked ?? true;
+
+  let theadHtml = "";
+  if (withHeader) {
+    const ths = Array.from({ length: cols }, (_, c) => {
+      const val = tableModalData.headers[c] !== undefined ? tableModalData.headers[c] : `Колонка ${c + 1}`;
+      return `<th contenteditable="true" data-r="-1" data-c="${c}">${escapeHtml(val)}</th>`;
+    }).join("");
+    theadHtml = `<thead><tr>${ths}</tr></thead>`;
+  }
+
+  const bodyHtml = Array.from({ length: rows }, (_, r) => {
+    const tds = Array.from({ length: cols }, (_, c) => {
+      const val = (tableModalData.rows[r] && tableModalData.rows[r][c] !== undefined) ? tableModalData.rows[r][c] : "";
+      return `<td contenteditable="true" data-r="${r}" data-c="${c}">${escapeHtml(val)}</td>`;
+    }).join("");
+    return `<tr>${tds}</tr>`;
+  }).join("");
+
+  wrap.innerHTML = `<table class="table-modal-grid">${theadHtml}<tbody>${bodyHtml}</tbody></table>`;
+
+  // Поддержка прямой вставки из Excel (Ctrl+V с табуляцией) в любую ячейку сетки
+  const tbl = wrap.querySelector("table");
+  if (tbl) {
+    tbl.addEventListener("paste", (e) => {
+      const text = e.clipboardData?.getData("text/plain") || "";
+      if (!text.includes("\t") && !text.includes("\n")) return;
+      if (typeof window.parseTabularText !== "function") return;
+      const matrix = window.parseTabularText(text);
+      if (!matrix.length) return;
+      e.preventDefault();
+      loadMatrixIntoTableModal(matrix, false);
+      showToast(`Импортировано из буфера: ${matrix.length} × ${matrix[0].length}`);
+    });
+  }
+}
+
+function loadMatrixIntoTableModal(matrix, treatFirstRowAsHeader = true) {
+  if (!Array.isArray(matrix) || !matrix.length) return;
+  const maxCols = Math.min(20, Math.max(1, matrix.reduce((m, r) => Math.max(m, r.length), 1)));
+  const withHeader = treatFirstRowAsHeader && matrix.length > 1;
+  const headerChk = document.getElementById("table-header-check");
+  if (headerChk) headerChk.checked = withHeader;
+
+  if (withHeader) {
+    tableModalData.headers = matrix[0].slice(0, maxCols);
+    tableModalData.rows = matrix.slice(1, 51).map(r => r.slice(0, maxCols));
+  } else {
+    tableModalData.headers = Array.from({ length: maxCols }, (_, c) => `Колонка ${c + 1}`);
+    tableModalData.rows = matrix.slice(0, 50).map(r => r.slice(0, maxCols));
+  }
+
+  document.getElementById("table-rows-input").value = Math.max(1, tableModalData.rows.length);
+  document.getElementById("table-cols-input").value = maxCols;
+  renderTableModalGrid();
+}
+
+window.toggleTableModalTitleField = function () {
+  const show = document.getElementById("table-show-title-check")?.checked ?? true;
+  const pane = document.getElementById("table-title-pane");
+  if (pane) pane.classList.toggle("hidden", !show);
+};
+
+window.onTableModalParamsChange = function () {
+  readTableModalGridIntoState();
+  renderTableModalGrid();
+};
+
+window.clearTableModalGrid = function () {
+  tableModalData = { headers: [], rows: [] };
+  renderTableModalGrid();
+};
+
+window.handleTableExcelFileInput = async function (e) {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    if (typeof window.parseExcelOrCsvFile !== "function") throw new Error("Парсер Excel не загружен");
+    const matrix = await window.parseExcelOrCsvFile(file);
+    if (!matrix.length) throw new Error("Файл не содержит данных таблицы");
+    loadMatrixIntoTableModal(matrix, true);
+    showToast(`Загружено из ${file.name}: ${matrix.length} строк × ${matrix[0].length} столбцов`);
+  } catch (err) {
+    showToast(err.message || "Не удалось импортировать файл Excel");
+  } finally {
+    e.target.value = "";
+  }
+};
+
+function openTableModal(presetRows, presetCols) {
   saveSelection();
   const titleEl = document.getElementById("table-title-input");
   if (titleEl) titleEl.value = "";
+  const showTitleEl = document.getElementById("table-show-title-check");
+  if (showTitleEl) showTitleEl.checked = true;
+  window.toggleTableModalTitleField();
+
+  if (presetRows) document.getElementById("table-rows-input").value = presetRows;
+  if (presetCols) document.getElementById("table-cols-input").value = presetCols;
+  tableModalData = { headers: [], rows: [] };
+  renderTableModalGrid();
+
   document.getElementById("table-modal").classList.remove("hidden");
   setTimeout(() => titleEl?.focus(), 40);
 }
 
 function quickInsertTable(rows, cols) {
-  document.getElementById("table-rows-input").value = rows;
-  document.getElementById("table-cols-input").value = cols;
-  const titleEl = document.getElementById("table-title-input");
-  if (titleEl) titleEl.value = "";
-  confirmInsertTable();
+  // При создании таблицы всегда открываем окно конструктора с предзаполненным размером
+  openTableModal(rows, cols);
 }
 
 function setActiveTable(wrap) {
@@ -1528,7 +2133,7 @@ function attachTableResizers(wrap) {
 
 function ensureTableStructure(wrap) {
   if (!wrap) return;
-  if (!wrap.querySelector(".doc-table-title")) {
+  if (wrap.dataset.noTitle !== "1" && !wrap.querySelector(".doc-table-title")) {
     const titleDiv = document.createElement("div");
     titleDiv.className = "doc-table-title";
     titleDiv.contentEditable = "true";
@@ -1541,11 +2146,18 @@ function ensureTableStructure(wrap) {
 }
 
 function confirmInsertTable() {
-  const rows = Math.max(1, Math.min(30, parseInt(document.getElementById("table-rows-input").value, 10) || 3));
-  const cols = Math.max(1, Math.min(15, parseInt(document.getElementById("table-cols-input").value, 10) || 3));
+  readTableModalGridIntoState();
+  const rows = Math.max(1, Math.min(50, parseInt(document.getElementById("table-rows-input").value, 10) || 3));
+  const cols = Math.max(1, Math.min(20, parseInt(document.getElementById("table-cols-input").value, 10) || 3));
   const withHeader = document.getElementById("table-header-check")?.checked ?? true;
   const isStriped = document.getElementById("table-striped-check")?.checked ?? false;
-  const titleText = (document.getElementById("table-title-input")?.value || "").trim();
+  const showTitle = document.getElementById("table-show-title-check")?.checked ?? true;
+  const titleText = showTitle ? (document.getElementById("table-title-input")?.value || "").trim() : "";
+
+  const borderScope = document.getElementById("table-border-scope")?.value || "all";
+  const borderStyle = document.getElementById("table-border-style")?.value || "solid";
+  const borderWidth = parseInt(document.getElementById("table-border-width")?.value, 10) || 1;
+  const borderColor = document.getElementById("table-border-color")?.value || "#475569";
 
   closeModal("table-modal");
   if (activeTabId !== "document") switchTab("document");
@@ -1553,16 +2165,31 @@ function confirmInsertTable() {
   const wrap = document.createElement("div");
   wrap.className = "doc-table-wrap" + (isStriped ? " is-striped" : "");
   wrap.contentEditable = "false";
+  if (!showTitle) wrap.dataset.noTitle = "1";
+  wrap.dataset.borderScope = borderScope;
+  wrap.style.setProperty("--tbl-border-style", borderStyle);
+  wrap.style.setProperty("--tbl-border-width", `${borderWidth}px`);
+  wrap.style.setProperty("--tbl-border-color", borderColor);
 
   let theadHtml = "";
   if (withHeader) {
-    const ths = Array.from({ length: cols }, (_, c) => `<th contenteditable="true">Колонка ${c + 1}</th>`).join("");
+    const ths = Array.from({ length: cols }, (_, c) => {
+      const val = tableModalData.headers[c] !== undefined ? tableModalData.headers[c] : `Колонка ${c + 1}`;
+      return `<th contenteditable="true">${escapeHtml(val)}</th>`;
+    }).join("");
     theadHtml = `<thead><tr>${ths}</tr></thead>`;
   }
-  const bodyRows = Array.from({ length: rows }, () => {
-    const tds = Array.from({ length: cols }, () => `<td contenteditable="true"></td>`).join("");
+  const bodyRows = Array.from({ length: rows }, (_, r) => {
+    const tds = Array.from({ length: cols }, (_, c) => {
+      const val = (tableModalData.rows[r] && tableModalData.rows[r][c] !== undefined) ? tableModalData.rows[r][c] : "";
+      return `<td contenteditable="true">${escapeHtml(val)}</td>`;
+    }).join("");
     return `<tr>${tds}</tr>`;
   }).join("");
+
+  const titleHtml = showTitle
+    ? `<div class="doc-table-title" contenteditable="true" data-placeholder="Название таблицы…">${escapeHtml(titleText)}</div>`
+    : "";
 
   wrap.innerHTML = `
     <div class="doc-table-tools">
@@ -1571,20 +2198,22 @@ function confirmInsertTable() {
       <button type="button" data-tbl-act="add-col">+ Столбец</button>
       <button type="button" data-tbl-act="del-col">− Столбец</button>
       <button type="button" data-tbl-act="toggle-header">Заголовок</button>
+      <button type="button" data-tbl-act="toggle-title">Название</button>
       <button type="button" data-tbl-act="del-tbl" class="danger">Удалить</button>
     </div>
-    <div class="doc-table-title" contenteditable="true" data-placeholder="Название таблицы…">${escapeHtml(titleText)}</div>
+    ${titleHtml}
     <table class="doc-table">${theadHtml}<tbody>${bodyRows}</tbody></table>
   `;
 
   insertNodeAtCursor(wrap);
+  ensureCursorAfterMedia(wrap);
   attachTableResizers(wrap);
   setActiveTable(wrap);
   switchRibbonTab("tables");
   wrap.querySelector("tbody td, thead th")?.focus();
   updateStats();
   saveDocumentDraft(true);
-  showToast("Блок таблицы вставлен — тяните границы строк и столбцов мышью");
+  showToast("Таблица вставлена — кликните вне неё, чтобы скрыть панель управления");
 }
 
 function handleTableAction(wrap, act) {
@@ -1597,6 +2226,22 @@ function handleTableAction(wrap, act) {
   if (act === "del-tbl") {
     if (window.activeTableWrap === wrap) clearActiveTable();
     wrap.remove();
+  } else if (act === "toggle-title") {
+    const existing = wrap.querySelector(".doc-table-title");
+    if (existing) {
+      existing.remove();
+      wrap.dataset.noTitle = "1";
+    } else {
+      delete wrap.dataset.noTitle;
+      const titleDiv = document.createElement("div");
+      titleDiv.className = "doc-table-title";
+      titleDiv.contentEditable = "true";
+      titleDiv.dataset.placeholder = "Название таблицы…";
+      const tools = wrap.querySelector(".doc-table-tools");
+      if (tools) tools.after(titleDiv);
+      else wrap.prepend(titleDiv);
+      titleDiv.focus();
+    }
   } else if (act === "toggle-header") {
     const existingThead = table.querySelector("thead");
     if (existingThead) {
@@ -1668,6 +2313,29 @@ function toggleActiveTableHeader() {
   const wrap = window.activeTableWrap;
   handleTableAction(wrap, "toggle-header");
   if (document.body.contains(wrap)) setActiveTable(wrap);
+}
+
+function toggleActiveTableTitle() {
+  if (!window.activeTableWrap) return showToast("Сначала кликните внутрь таблицы");
+  const wrap = window.activeTableWrap;
+  handleTableAction(wrap, "toggle-title");
+  if (document.body.contains(wrap)) setActiveTable(wrap);
+}
+
+function updateActiveTableBorder(prop, val) {
+  if (!window.activeTableWrap) return showToast("Сначала кликните внутрь таблицы");
+  const wrap = window.activeTableWrap;
+  if (prop === "scope") {
+    wrap.dataset.borderScope = val;
+    wrap.classList.remove("is-borderless");
+  } else if (prop === "style") {
+    wrap.style.setProperty("--tbl-border-style", val);
+  } else if (prop === "width") {
+    wrap.style.setProperty("--tbl-border-width", `${parseInt(val, 10) || 1}px`);
+  } else if (prop === "color") {
+    wrap.style.setProperty("--tbl-border-color", val);
+  }
+  saveDocumentDraft(true);
 }
 
 function toggleActiveTableStyle(cls) {
