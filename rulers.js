@@ -1,44 +1,86 @@
-/* Линейки как в Microsoft Word (горизонтальная сверху и вертикальная слева) */
+/* Линейки как в Microsoft Word (сотые деления, тонкая настройка и режим изменения макета листа) */
 (function (global) {
   const STORAGE_MARGINS_KEY = "scs-page-margins-v1";
-  const STORAGE_RULER_VISIBLE_KEY = "scs-ruler-visible-v1";
+  const STORAGE_HF_OFFSETS_KEY = "scs-hf-offsets-v1";
+  const STORAGE_RULER_SETTINGS_KEY = "scs-ruler-settings-v1";
 
   const DEFAULT_MARGINS = Object.freeze({ left: 15, right: 15, top: 12, bottom: 12 });
   const GOST_MARGINS = Object.freeze({ left: 30, right: 15, top: 20, bottom: 20 });
+  const DEFAULT_HF_OFFSETS = Object.freeze({ topMm: 4, bottomMm: 4 });
+  const DEFAULT_RULER_SETTINGS = Object.freeze({
+    unit: "cm",       // "cm" | "mm"
+    subdivisions: 100, // 100 (сотые 0.01 см), 20 (0.05 см), 10 (0.10 см), 4 (0.25 см)
+    snapCm: 0.01      // шаг привязки в см (0.01 = сотые)
+  });
 
   const PX_PER_MM = 96 / 25.4;
-  const PX_PER_CM = PX_PER_MM * 10;
 
   let rafId = null;
   let dragState = null;
+
+  function roundToTenthMm(val) {
+    return Math.round(val * 10) / 10; // 0.1 мм = 0.01 см (сотые!)
+  }
+
+  function clampFloat(val, min, max, fallback) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    return roundToTenthMm(Math.max(min, Math.min(max, n)));
+  }
+
+  function loadRulerSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_RULER_SETTINGS_KEY) || "null");
+      if (saved && typeof saved === "object") {
+        return {
+          unit: saved.unit === "mm" ? "mm" : "cm",
+          subdivisions: [4, 10, 20, 100].includes(Number(saved.subdivisions)) ? Number(saved.subdivisions) : 100,
+          snapCm: [0.01, 0.05, 0.1, 0.25, 0.5].includes(Number(saved.snapCm)) ? Number(saved.snapCm) : 0.01
+        };
+      }
+    } catch {}
+    return { ...DEFAULT_RULER_SETTINGS };
+  }
+
+  function saveRulerSettings(settings) {
+    const clean = {
+      unit: settings?.unit === "mm" ? "mm" : "cm",
+      subdivisions: [4, 10, 20, 100].includes(Number(settings?.subdivisions)) ? Number(settings.subdivisions) : 100,
+      snapCm: [0.01, 0.05, 0.1, 0.25, 0.5].includes(Number(settings?.snapCm)) ? Number(settings.snapCm) : 0.01
+    };
+    try { localStorage.setItem(STORAGE_RULER_SETTINGS_KEY, JSON.stringify(clean)); } catch {}
+    const corner = document.getElementById("ruler-corner");
+    if (corner) corner.textContent = clean.unit === "mm" ? "мм" : "см";
+    scheduleRulerDraw();
+    return clean;
+  }
+
+  function snapMm(rawMm, settings) {
+    const stepMm = Math.max(0.1, (settings?.snapCm || 0.01) * 10);
+    return roundToTenthMm(Math.round(rawMm / stepMm) * stepMm);
+  }
 
   function loadPageMargins() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_MARGINS_KEY) || "null");
       if (saved && typeof saved === "object") {
         return {
-          left: clampNum(saved.left, 5, 80, DEFAULT_MARGINS.left),
-          right: clampNum(saved.right, 5, 80, DEFAULT_MARGINS.right),
-          top: clampNum(saved.top, 5, 80, DEFAULT_MARGINS.top),
-          bottom: clampNum(saved.bottom, 5, 80, DEFAULT_MARGINS.bottom)
+          left: clampFloat(saved.left, 5, 100, DEFAULT_MARGINS.left),
+          right: clampFloat(saved.right, 5, 100, DEFAULT_MARGINS.right),
+          top: clampFloat(saved.top, 3, 100, DEFAULT_MARGINS.top),
+          bottom: clampFloat(saved.bottom, 3, 100, DEFAULT_MARGINS.bottom)
         };
       }
     } catch {}
     return { ...DEFAULT_MARGINS };
   }
 
-  function clampNum(val, min, max, fallback) {
-    const n = Number(val);
-    if (!Number.isFinite(n)) return fallback;
-    return Math.max(min, Math.min(max, Math.round(n)));
-  }
-
   function applyPageMargins(margins, save = true) {
     const m = {
-      left: clampNum(margins?.left, 5, 100, DEFAULT_MARGINS.left),
-      right: clampNum(margins?.right, 5, 100, DEFAULT_MARGINS.right),
-      top: clampNum(margins?.top, 5, 100, DEFAULT_MARGINS.top),
-      bottom: clampNum(margins?.bottom, 5, 100, DEFAULT_MARGINS.bottom)
+      left: clampFloat(margins?.left, 5, 100, DEFAULT_MARGINS.left),
+      right: clampFloat(margins?.right, 5, 100, DEFAULT_MARGINS.right),
+      top: clampFloat(margins?.top, 3, 100, DEFAULT_MARGINS.top),
+      bottom: clampFloat(margins?.bottom, 3, 100, DEFAULT_MARGINS.bottom)
     };
     const rootStyle = document.documentElement.style;
     rootStyle.setProperty("--sheet-pad-left", `${m.left}mm`);
@@ -52,15 +94,36 @@
     return m;
   }
 
-  function isRulerVisible() {
-    return true;
+  function loadHfOffsets() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_HF_OFFSETS_KEY) || "null");
+      if (saved && typeof saved === "object") {
+        return {
+          topMm: clampFloat(saved.topMm, 0, 60, DEFAULT_HF_OFFSETS.topMm),
+          bottomMm: clampFloat(saved.bottomMm, 0, 60, DEFAULT_HF_OFFSETS.bottomMm)
+        };
+      }
+    } catch {}
+    return { ...DEFAULT_HF_OFFSETS };
   }
 
-  function setRulerVisible() {
-    const ws = document.getElementById("rulers-workspace");
-    if (ws) ws.classList.remove("rulers-hidden");
-    try { localStorage.removeItem(STORAGE_RULER_VISIBLE_KEY); } catch {}
+  function applyHfOffsets(offsets, save = true) {
+    const o = {
+      topMm: clampFloat(offsets?.topMm, 0, 60, DEFAULT_HF_OFFSETS.topMm),
+      bottomMm: clampFloat(offsets?.bottomMm, 0, 60, DEFAULT_HF_OFFSETS.bottomMm)
+    };
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty("--hf-top-offset", `${o.topMm}mm`);
+    rootStyle.setProperty("--hf-bottom-offset", `${o.bottomMm}mm`);
+    if (save) {
+      try { localStorage.setItem(STORAGE_HF_OFFSETS_KEY, JSON.stringify(o)); } catch {}
+    }
     scheduleRulerDraw();
+    return o;
+  }
+
+  function isRulerVisible() {
+    return true;
   }
 
   function getAllPapers() {
@@ -101,6 +164,7 @@
       marginBg: isLight ? "#dde4ee" : "#0d1526",
       border: (cs.getPropertyValue("--border") || (isLight ? "#cbd5e1" : "#334155")).trim(),
       tick: (cs.getPropertyValue("--text-muted") || (isLight ? "#64748b" : "#9aa9bf")).trim(),
+      fineTick: isLight ? "rgba(100,116,139,0.35)" : "rgba(154,169,191,0.32)",
       text: (cs.getPropertyValue("--text-muted") || (isLight ? "#475569" : "#9aa9bf")).trim(),
       accent: (cs.getPropertyValue("--accent") || "#6366f1").trim()
     };
@@ -126,14 +190,21 @@
       return;
     }
     el.style.display = "block";
-    if (axis === "h") {
-      el.style.left = `${Math.round(coord)}px`;
-    } else {
-      el.style.top = `${Math.round(coord)}px`;
-    }
+    if (axis === "h") el.style.left = `${Math.round(coord)}px`;
+    else el.style.top = `${Math.round(coord)}px`;
   }
 
-  function drawHorizontalRuler(paper, sheet, colors) {
+  function getRenderSubdivisions(settings) {
+    // Визуальные штрихи на шкале 1:1 (1 см ≈ 37.8 px):
+    // при 100 (сотые) или 20 рисуем плотную сетку каждые 0.5 мм (20 делений/см) с чёткими 1 мм и 5 мм рисками,
+    // а вся арифметика, подсказки и привязка работают в сотых (0.01 см).
+    const s = settings?.subdivisions || 100;
+    if (s === 4) return 4;
+    if (s === 10) return 10;
+    return 20;
+  }
+
+  function drawHorizontalRuler(paper, sheet, colors, settings) {
     const wrap = document.getElementById("ruler-h-wrap");
     const canvas = document.getElementById("ruler-h-canvas");
     if (!wrap || !canvas) return;
@@ -158,16 +229,13 @@
     const xText0 = sheetRect.left + padL - wrapRect.left;
     const xText1 = sheetRect.right - padR - wrapRect.left;
 
-    // Поля (затемнённые зоны слева и справа)
     ctx.fillStyle = colors.marginBg;
     ctx.fillRect(xPaper0, 0, Math.max(0, xText0 - xPaper0), h);
     ctx.fillRect(xText1, 0, Math.max(0, xPaper1 - xText1), h);
 
-    // Рабочая текстовая область (светлее)
     ctx.fillStyle = colors.trackBg;
     ctx.fillRect(xText0, 2, Math.max(0, xText1 - xText0), h - 4);
 
-    // Границы листа на линейке
     ctx.strokeStyle = colors.border;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -177,53 +245,61 @@
     ctx.lineTo(Math.round(xPaper1) - 0.5, h);
     ctx.stroke();
 
-    // Штрихи и числа в сантиметрах от нулевой отметки (левого поля), как в Word
-    const minStep = Math.ceil((xPaper0 - xText0) / (PX_PER_MM * 2.5));
-    const maxStep = Math.floor((xPaper1 - xText0) / (PX_PER_MM * 2.5));
+    const subdiv = getRenderSubdivisions(settings);
+    const stepPx = (PX_PER_MM * 10) / subdiv;
+    const minStep = Math.ceil((xPaper0 - xText0) / stepPx);
+    const maxStep = Math.floor((xPaper1 - xText0) / stepPx);
 
-    ctx.strokeStyle = colors.tick;
     ctx.fillStyle = colors.text;
-    ctx.font = "10px system-ui, -apple-system, sans-serif";
+    ctx.font = "9.5px system-ui, -apple-system, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
     for (let step = minStep; step <= maxStep; step++) {
-      const x = xText0 + step * PX_PER_MM * 2.5;
+      const x = xText0 + step * stepPx;
       if (x < -12 || x > w + 12) continue;
       const absStep = Math.abs(step);
       const px = Math.round(x) + 0.5;
 
-      if (absStep % 4 === 0) {
-        // Целый сантиметр
-        const cm = absStep / 4;
+      if (absStep % subdiv === 0) {
+        const cm = absStep / subdiv;
         if (cm > 0) {
-          ctx.fillText(String(cm), x, h / 2);
+          const label = settings.unit === "mm" ? String(cm * 10) : String(cm);
+          ctx.fillText(label, x, 9);
         }
+        ctx.strokeStyle = colors.tick;
+        ctx.beginPath();
+        ctx.moveTo(px, h - 10);
+        ctx.lineTo(px, h);
+        ctx.stroke();
+      } else if (absStep % (subdiv / 2) === 0) {
+        ctx.strokeStyle = colors.tick;
+        ctx.beginPath();
+        ctx.moveTo(px, h - 8);
+        ctx.lineTo(px, h);
+        ctx.stroke();
+      } else if (subdiv === 20 && absStep % 2 === 0) {
+        // 1 мм (0.10 см)
+        ctx.strokeStyle = colors.tick;
         ctx.beginPath();
         ctx.moveTo(px, h - 5);
         ctx.lineTo(px, h);
         ctx.stroke();
-      } else if (absStep % 2 === 0) {
-        // Половина сантиметра (5 мм)
-        ctx.beginPath();
-        ctx.moveTo(px, h - 9);
-        ctx.lineTo(px, h - 2);
-        ctx.stroke();
       } else {
-        // Четверть сантиметра (2.5 мм)
+        // тонкие микро-деления (0.05 см / сотая шкала)
+        ctx.strokeStyle = colors.fineTick;
         ctx.beginPath();
-        ctx.moveTo(px, h - 6);
-        ctx.lineTo(px, h - 2);
+        ctx.moveTo(px, h - 3);
+        ctx.lineTo(px, h);
         ctx.stroke();
       }
     }
 
-    // Позиционируем ползунки левого и правого полей
     positionHandle(document.getElementById("ruler-h-left"), "h", xText0, 2, w - 2);
     positionHandle(document.getElementById("ruler-h-right"), "h", xText1, 2, w - 2);
   }
 
-  function drawVerticalRuler(trackedPaper, colors) {
+  function drawVerticalRuler(trackedPaper, colors, settings) {
     const wrap = document.getElementById("ruler-v-wrap");
     const canvas = document.getElementById("ruler-v-canvas");
     if (!wrap || !canvas) return;
@@ -238,6 +314,9 @@
     const papers = getAllPapers();
     if (!papers.length) return;
 
+    const subdiv = getRenderSubdivisions(settings);
+    const stepPx = (PX_PER_MM * 10) / subdiv;
+
     let handleTopY = NaN;
     let handleBottomY = NaN;
 
@@ -248,8 +327,6 @@
       const paperRect = paper.getBoundingClientRect();
       const yPaper0 = paperRect.top - wrapRect.top;
       const yPaper1 = paperRect.bottom - wrapRect.top;
-
-      // Пропускаем листы, полностью вышедшие за видимую область вертикальной линейки
       if (yPaper1 < -20 || yPaper0 > h + 20) continue;
 
       const sheetRect = sheet.getBoundingClientRect();
@@ -265,16 +342,13 @@
         handleBottomY = yText1;
       }
 
-      // Поля (верхнее и нижнее)
       ctx.fillStyle = colors.marginBg;
       ctx.fillRect(0, yPaper0, w, Math.max(0, yText0 - yPaper0));
       ctx.fillRect(0, yText1, w, Math.max(0, yPaper1 - yText1));
 
-      // Рабочая текстовая область
       ctx.fillStyle = colors.trackBg;
       ctx.fillRect(2, yText0, w - 4, Math.max(0, yText1 - yText0));
 
-      // Границы листа
       ctx.strokeStyle = colors.border;
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -284,50 +358,57 @@
       ctx.lineTo(w, Math.round(yPaper1) - 0.5);
       ctx.stroke();
 
-      // Штрихи и числа в сантиметрах от верхнего поля
-      const minStep = Math.ceil((yPaper0 - yText0) / (PX_PER_MM * 2.5));
-      const maxStep = Math.floor((yPaper1 - yText0) / (PX_PER_MM * 2.5));
+      const minStep = Math.ceil((yPaper0 - yText0) / stepPx);
+      const maxStep = Math.floor((yPaper1 - yText0) / stepPx);
 
-      ctx.strokeStyle = colors.tick;
       ctx.fillStyle = colors.text;
-      ctx.font = "10px system-ui, -apple-system, sans-serif";
+      ctx.font = "9.5px system-ui, -apple-system, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
 
       for (let step = minStep; step <= maxStep; step++) {
-        const y = yText0 + step * PX_PER_MM * 2.5;
+        const y = yText0 + step * stepPx;
         if (y < -12 || y > h + 12) continue;
         const absStep = Math.abs(step);
         const py = Math.round(y) + 0.5;
 
-        if (absStep % 4 === 0) {
-          const cm = absStep / 4;
+        if (absStep % subdiv === 0) {
+          const cm = absStep / subdiv;
           if (cm > 0) {
+            const label = settings.unit === "mm" ? String(cm * 10) : String(cm);
             ctx.save();
-            ctx.translate(w / 2, y);
+            ctx.translate(9, y);
             ctx.rotate(-Math.PI / 2);
-            ctx.fillText(String(cm), 0, 0);
+            ctx.fillText(label, 0, 0);
             ctx.restore();
           }
+          ctx.strokeStyle = colors.tick;
+          ctx.beginPath();
+          ctx.moveTo(w - 10, py);
+          ctx.lineTo(w, py);
+          ctx.stroke();
+        } else if (absStep % (subdiv / 2) === 0) {
+          ctx.strokeStyle = colors.tick;
+          ctx.beginPath();
+          ctx.moveTo(w - 8, py);
+          ctx.lineTo(w, py);
+          ctx.stroke();
+        } else if (subdiv === 20 && absStep % 2 === 0) {
+          ctx.strokeStyle = colors.tick;
           ctx.beginPath();
           ctx.moveTo(w - 5, py);
           ctx.lineTo(w, py);
           ctx.stroke();
-        } else if (absStep % 2 === 0) {
-          ctx.beginPath();
-          ctx.moveTo(w - 9, py);
-          ctx.lineTo(w - 2, py);
-          ctx.stroke();
         } else {
+          ctx.strokeStyle = colors.fineTick;
           ctx.beginPath();
-          ctx.moveTo(w - 6, py);
-          ctx.lineTo(w - 2, py);
+          ctx.moveTo(w - 3, py);
+          ctx.lineTo(w, py);
           ctx.stroke();
         }
       }
     }
 
-    // Позиционируем ползунки верхнего и нижнего полей активного/видимого листа
     positionHandle(document.getElementById("ruler-v-top"), "v", handleTopY, 2, h - 2);
     positionHandle(document.getElementById("ruler-v-bottom"), "v", handleBottomY, 2, h - 2);
   }
@@ -335,13 +416,14 @@
   function drawRulersNow() {
     rafId = null;
     const ws = document.getElementById("rulers-workspace");
-    if (!ws || ws.classList.contains("rulers-hidden")) return;
+    if (!ws) return;
 
+    const settings = loadRulerSettings();
     const paper = getTrackedPaper();
     const sheet = paper ? paper.querySelector(".word-sheet") : null;
     const colors = getThemeColors();
-    drawHorizontalRuler(paper, sheet, colors);
-    drawVerticalRuler(paper, colors);
+    drawHorizontalRuler(paper, sheet, colors, settings);
+    drawVerticalRuler(paper, colors, settings);
   }
 
   function scheduleRulerDraw() {
@@ -369,7 +451,13 @@
     return { ws, guide, tip };
   }
 
-  function updateDragOverlay(edge, valueMm, clientX, clientY) {
+  function formatReadout(valueMm, settings) {
+    const cmStr = (valueMm / 10).toFixed(2);
+    const mmStr = valueMm.toFixed(1);
+    return settings?.unit === "mm" ? `${mmStr} мм (${cmStr} см)` : `${cmStr} см (${mmStr} мм)`;
+  }
+
+  function updateDragOverlay(edge, valueMm, clientX, clientY, settings) {
     const { ws, guide, tip } = ensureDragOverlays();
     if (!ws || !guide || !tip) return;
     const wsRect = ws.getBoundingClientRect();
@@ -377,7 +465,7 @@
 
     guide.classList.remove("hidden");
     tip.classList.remove("hidden");
-    tip.textContent = `${labels[edge]}: ${(valueMm / 10).toFixed(1)} см (${valueMm} мм)`;
+    tip.textContent = `${labels[edge]}: ${formatReadout(valueMm, settings)}`;
 
     if (edge === "left" || edge === "right") {
       const x = Math.max(26, Math.min(wsRect.width - 1, clientX - wsRect.left));
@@ -385,8 +473,8 @@
       guide.style.left = `${Math.round(x)}px`;
       guide.style.top = "26px";
       guide.style.width = "1px";
-      guide.style.height = `calc(100% - 26px)`;
-      tip.style.left = `${Math.max(30, Math.min(wsRect.width - 170, Math.round(x) + 8))}px`;
+      guide.style.height = "calc(100% - 26px)";
+      tip.style.left = `${Math.max(30, Math.min(wsRect.width - 190, Math.round(x) + 8))}px`;
       tip.style.top = "32px";
     } else {
       const y = Math.max(26, Math.min(wsRect.height - 1, clientY - wsRect.top));
@@ -394,17 +482,15 @@
       guide.style.top = `${Math.round(y)}px`;
       guide.style.left = "26px";
       guide.style.height = "1px";
-      guide.style.width = `calc(100% - 26px)`;
+      guide.style.width = "calc(100% - 26px)";
       tip.style.left = "34px";
       tip.style.top = `${Math.max(30, Math.min(wsRect.height - 34, Math.round(y) + 8))}px`;
     }
   }
 
   function hideDragOverlay() {
-    const guide = document.getElementById("ruler-guide-line");
-    const tip = document.getElementById("ruler-drag-tip");
-    if (guide) guide.classList.add("hidden");
-    if (tip) tip.classList.add("hidden");
+    document.getElementById("ruler-guide-line")?.classList.add("hidden");
+    document.getElementById("ruler-drag-tip")?.classList.add("hidden");
   }
 
   function bindHandleEvents() {
@@ -415,12 +501,13 @@
         e.stopPropagation();
         const paper = getTrackedPaper();
         if (!paper) return;
-
-        const edge = handle.dataset.edge;
         const sheet = paper.querySelector(".word-sheet");
         if (!sheet) return;
+
+        const edge = handle.dataset.edge;
         const sheetRect = sheet.getBoundingClientRect();
         const margins = loadPageMargins();
+        const settings = loadRulerSettings();
 
         dragState = {
           handle,
@@ -429,35 +516,36 @@
           sheetRect,
           sheetWidthMm: sheetRect.width / PX_PER_MM,
           sheetHeightMm: sheetRect.height / PX_PER_MM,
-          margins
+          margins,
+          settings
         };
         handle.classList.add("dragging");
         try { handle.setPointerCapture(e.pointerId); } catch {}
-        updateDragOverlay(edge, margins[edge], e.clientX, e.clientY);
+        updateDragOverlay(edge, margins[edge], e.clientX, e.clientY, settings);
       });
 
       handle.addEventListener("pointermove", (e) => {
         if (!dragState || dragState.handle !== handle) return;
-        const { edge, sheetRect, sheetWidthMm, sheetHeightMm, margins } = dragState;
+        const { edge, sheetRect, sheetWidthMm, sheetHeightMm, margins, settings } = dragState;
         let nextMm;
 
         if (edge === "left") {
-          const maxMm = Math.max(10, Math.floor(sheetWidthMm - margins.right - 50));
-          nextMm = clampNum((e.clientX - sheetRect.left) / PX_PER_MM, 5, maxMm, margins.left);
+          const maxMm = Math.max(10, sheetWidthMm - margins.right - 50);
+          nextMm = clampFloat(snapMm((e.clientX - sheetRect.left) / PX_PER_MM, settings), 5, maxMm, margins.left);
         } else if (edge === "right") {
-          const maxMm = Math.max(10, Math.floor(sheetWidthMm - margins.left - 50));
-          nextMm = clampNum((sheetRect.right - e.clientX) / PX_PER_MM, 5, maxMm, margins.right);
+          const maxMm = Math.max(10, sheetWidthMm - margins.left - 50);
+          nextMm = clampFloat(snapMm((sheetRect.right - e.clientX) / PX_PER_MM, settings), 5, maxMm, margins.right);
         } else if (edge === "top") {
-          const maxMm = Math.max(10, Math.floor(sheetHeightMm - margins.bottom - 60));
-          nextMm = clampNum((e.clientY - sheetRect.top) / PX_PER_MM, 3, maxMm, margins.top);
+          const maxMm = Math.max(10, sheetHeightMm - margins.bottom - 60);
+          nextMm = clampFloat(snapMm((e.clientY - sheetRect.top) / PX_PER_MM, settings), 3, maxMm, margins.top);
         } else {
-          const maxMm = Math.max(10, Math.floor(sheetHeightMm - margins.top - 60));
-          nextMm = clampNum((sheetRect.bottom - e.clientY) / PX_PER_MM, 3, maxMm, margins.bottom);
+          const maxMm = Math.max(10, sheetHeightMm - margins.top - 60);
+          nextMm = clampFloat(snapMm((sheetRect.bottom - e.clientY) / PX_PER_MM, settings), 3, maxMm, margins.bottom);
         }
 
         margins[edge] = nextMm;
         applyPageMargins(margins, false);
-        updateDragOverlay(edge, nextMm, e.clientX, e.clientY);
+        updateDragOverlay(edge, nextMm, e.clientX, e.clientY, settings);
       });
 
       const finishDrag = () => {
@@ -468,13 +556,8 @@
         dragState = null;
         hideDragOverlay();
         applyPageMargins(margins, true);
-
-        // Переразбиваем листы после изменения полей
         if (typeof window.reflowAllPagesForCurrentSize === "function") {
           window.reflowAllPagesForCurrentSize();
-        } else if (typeof getPages === "function" && typeof checkPageOverflowAndCreateNext === "function") {
-          const pages = getPages();
-          if (pages.length) checkPageOverflowAndCreateNext(pages[0]);
         }
       };
 
@@ -485,11 +568,344 @@
     const corner = document.getElementById("ruler-corner");
     if (corner) {
       corner.addEventListener("dblclick", () => {
-        applyPageMargins(DEFAULT_MARGINS, true);
-        if (typeof showToast === "function") showToast("Поля сброшены к значениям по умолчанию");
+        window.openRulerSettingsModal();
       });
     }
   }
+
+  /* === Модалка 1: Тонкая настройка линеек === */
+  function ensureRulerSettingsModal() {
+    let modal = document.getElementById("ruler-settings-modal");
+    if (modal) return modal;
+    modal = document.createElement("div");
+    modal.id = "ruler-settings-modal";
+    modal.className = "modal-backdrop hidden";
+    modal.setAttribute("onclick", "closeModalOnBackdrop(event, 'ruler-settings-modal')");
+    modal.innerHTML = `
+      <div class="modal-card" style="max-width:540px;">
+        <div class="modal-header">
+          <h2>Тонкая настройка линеек и полей</h2>
+          <button type="button" class="icon-close" onclick="closeModal('ruler-settings-modal')" aria-label="Закрыть">&times;</button>
+        </div>
+        <div class="ruler-settings-form">
+          <div class="rs-grid-2">
+            <label class="rs-field">
+              <span>Единицы измерения</span>
+              <select id="rs-unit" class="font-select">
+                <option value="cm">Сантиметры (см)</option>
+                <option value="mm">Миллиметры (мм)</option>
+              </select>
+            </label>
+            <label class="rs-field">
+              <span>Деления линейки</span>
+              <select id="rs-subdivisions" class="font-select">
+                <option value="100">Сотые (0.01 см · микрошкала)</option>
+                <option value="20">Полумиллиметры (0.05 см)</option>
+                <option value="10">Десятые / мм (0.10 см)</option>
+                <option value="4">Четверти (0.25 см)</option>
+              </select>
+            </label>
+          </div>
+          <label class="rs-field">
+            <span>Шаг привязки ползунков</span>
+            <select id="rs-snap" class="font-select">
+              <option value="0.01">0.01 см (сотые — максимальная точность)</option>
+              <option value="0.05">0.05 см (0.5 мм)</option>
+              <option value="0.1">0.10 см (1 мм)</option>
+              <option value="0.25">0.25 см (2.5 мм)</option>
+              <option value="0.5">0.50 см (5 мм)</option>
+            </select>
+          </label>
+          <fieldset class="rs-fieldset">
+            <legend>Точные поля листа (см, шаг 0.01)</legend>
+            <div class="rs-grid-2">
+              <label class="rs-field"><span>Левое (см)</span><input type="number" id="rs-m-left" class="axis-dark-input" min="0.5" max="10" step="0.01" /></label>
+              <label class="rs-field"><span>Правое (см)</span><input type="number" id="rs-m-right" class="axis-dark-input" min="0.5" max="10" step="0.01" /></label>
+              <label class="rs-field"><span>Верхнее (см)</span><input type="number" id="rs-m-top" class="axis-dark-input" min="0.3" max="10" step="0.01" /></label>
+              <label class="rs-field"><span>Нижнее (см)</span><input type="number" id="rs-m-bottom" class="axis-dark-input" min="0.3" max="10" step="0.01" /></label>
+            </div>
+          </fieldset>
+          <fieldset class="rs-fieldset">
+            <legend>Отступы колонтитулов от края листа (см, шаг 0.01)</legend>
+            <div class="rs-grid-2">
+              <label class="rs-field"><span>Верхний колонтитул (см)</span><input type="number" id="rs-hf-top" class="axis-dark-input" min="0" max="6" step="0.01" /></label>
+              <label class="rs-field"><span>Нижний колонтитул (см)</span><input type="number" id="rs-hf-bottom" class="axis-dark-input" min="0" max="6" step="0.01" /></label>
+            </div>
+          </fieldset>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="flat-btn" onclick="resetRulerSettingsModal()">Сбросить</button>
+          <button type="button" class="flat-btn" onclick="applyGostFromRulerModal()">Поля ГОСТ</button>
+          <button type="button" class="flat-btn" onclick="closeModal('ruler-settings-modal')">Отмена</button>
+          <button type="button" class="flat-btn primary" onclick="saveRulerSettingsFromModal()">Применить</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    return modal;
+  }
+
+  window.openRulerSettingsModal = function () {
+    const modal = ensureRulerSettingsModal();
+    const s = loadRulerSettings();
+    const m = loadPageMargins();
+    const hf = loadHfOffsets();
+    document.getElementById("rs-unit").value = s.unit;
+    document.getElementById("rs-subdivisions").value = String(s.subdivisions);
+    document.getElementById("rs-snap").value = String(s.snapCm);
+    document.getElementById("rs-m-left").value = (m.left / 10).toFixed(2);
+    document.getElementById("rs-m-right").value = (m.right / 10).toFixed(2);
+    document.getElementById("rs-m-top").value = (m.top / 10).toFixed(2);
+    document.getElementById("rs-m-bottom").value = (m.bottom / 10).toFixed(2);
+    document.getElementById("rs-hf-top").value = (hf.topMm / 10).toFixed(2);
+    document.getElementById("rs-hf-bottom").value = (hf.bottomMm / 10).toFixed(2);
+    modal.classList.remove("hidden");
+  };
+
+  window.applyGostFromRulerModal = function () {
+    document.getElementById("rs-m-left").value = "3.00";
+    document.getElementById("rs-m-right").value = "1.50";
+    document.getElementById("rs-m-top").value = "2.00";
+    document.getElementById("rs-m-bottom").value = "2.00";
+  };
+
+  window.resetRulerSettingsModal = function () {
+    document.getElementById("rs-unit").value = DEFAULT_RULER_SETTINGS.unit;
+    document.getElementById("rs-subdivisions").value = String(DEFAULT_RULER_SETTINGS.subdivisions);
+    document.getElementById("rs-snap").value = String(DEFAULT_RULER_SETTINGS.snapCm);
+    document.getElementById("rs-m-left").value = (DEFAULT_MARGINS.left / 10).toFixed(2);
+    document.getElementById("rs-m-right").value = (DEFAULT_MARGINS.right / 10).toFixed(2);
+    document.getElementById("rs-m-top").value = (DEFAULT_MARGINS.top / 10).toFixed(2);
+    document.getElementById("rs-m-bottom").value = (DEFAULT_MARGINS.bottom / 10).toFixed(2);
+    document.getElementById("rs-hf-top").value = (DEFAULT_HF_OFFSETS.topMm / 10).toFixed(2);
+    document.getElementById("rs-hf-bottom").value = (DEFAULT_HF_OFFSETS.bottomMm / 10).toFixed(2);
+  };
+
+  window.saveRulerSettingsFromModal = function () {
+    saveRulerSettings({
+      unit: document.getElementById("rs-unit").value,
+      subdivisions: Number(document.getElementById("rs-subdivisions").value),
+      snapCm: Number(document.getElementById("rs-snap").value)
+    });
+    applyPageMargins({
+      left: (parseFloat(document.getElementById("rs-m-left").value) || 1.5) * 10,
+      right: (parseFloat(document.getElementById("rs-m-right").value) || 1.5) * 10,
+      top: (parseFloat(document.getElementById("rs-m-top").value) || 1.2) * 10,
+      bottom: (parseFloat(document.getElementById("rs-m-bottom").value) || 1.2) * 10
+    }, true);
+    applyHfOffsets({
+      topMm: (parseFloat(document.getElementById("rs-hf-top").value) || 0.4) * 10,
+      bottomMm: (parseFloat(document.getElementById("rs-hf-bottom").value) || 0.4) * 10
+    }, true);
+    if (typeof window.reflowAllPagesForCurrentSize === "function") window.reflowAllPagesForCurrentSize();
+    closeModal("ruler-settings-modal");
+    if (typeof showToast === "function") showToast("Настройки линеек и полей применены");
+  };
+
+  /* === Модалка 2: Режим изменения листа (макет листа + линейка для перемещения колонтитулов) === */
+  let mockupDrag = null;
+  const MOCKUP_PAGE_H_MM = 297;
+
+  function drawMockupRuler() {
+    const canvas = document.getElementById("sheet-mockup-ruler");
+    const stage = document.getElementById("sheet-mockup-page");
+    if (!canvas || !stage) return;
+    const h = stage.clientHeight || 460;
+    const w = 34;
+    const { ctx } = setupHiDpiCanvas(canvas, w, h);
+    const colors = getThemeColors();
+    ctx.fillStyle = colors.bg;
+    ctx.fillRect(0, 0, w, h);
+
+    const pxPerCm = (h / MOCKUP_PAGE_H_MM) * 10;
+    const totalCm = Math.floor(MOCKUP_PAGE_H_MM / 10);
+    ctx.fillStyle = colors.text;
+    ctx.font = "9px system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+
+    for (let mm = 0; mm <= MOCKUP_PAGE_H_MM; mm += 2.5) {
+      const y = (mm / MOCKUP_PAGE_H_MM) * h;
+      const py = Math.round(y) + 0.5;
+      if (mm % 10 === 0) {
+        const cm = mm / 10;
+        if (cm > 0 && cm < totalCm) ctx.fillText(String(cm), w - 11, y);
+        ctx.strokeStyle = colors.tick;
+        ctx.beginPath(); ctx.moveTo(w - 9, py); ctx.lineTo(w, py); ctx.stroke();
+      } else if (mm % 5 === 0) {
+        ctx.strokeStyle = colors.tick;
+        ctx.beginPath(); ctx.moveTo(w - 6, py); ctx.lineTo(w, py); ctx.stroke();
+      } else {
+        ctx.strokeStyle = colors.fineTick;
+        ctx.beginPath(); ctx.moveTo(w - 3, py); ctx.lineTo(w, py); ctx.stroke();
+      }
+    }
+  }
+
+  function updateMockupPositions(topMm, bottomMm) {
+    const stage = document.getElementById("sheet-mockup-page");
+    if (!stage) return;
+    const h = stage.clientHeight || 460;
+    const topPx = (topMm / MOCKUP_PAGE_H_MM) * h;
+    const botPx = (bottomMm / MOCKUP_PAGE_H_MM) * h;
+
+    const topHandle = document.getElementById("mockup-hf-top-handle");
+    const botHandle = document.getElementById("mockup-hf-bot-handle");
+    const topBar = document.getElementById("mockup-hf-top-bar");
+    const botBar = document.getElementById("mockup-hf-bot-bar");
+    const topGuide = document.getElementById("mockup-hf-top-guide");
+    const botGuide = document.getElementById("mockup-hf-bot-guide");
+
+    if (topHandle) topHandle.style.top = `${Math.round(topPx)}px`;
+    if (botHandle) botHandle.style.bottom = `${Math.round(botPx)}px`;
+    if (topBar) topBar.style.top = `${Math.round(topPx)}px`;
+    if (botBar) botBar.style.bottom = `${Math.round(botPx)}px`;
+    if (topGuide) topGuide.style.top = `${Math.round(topPx)}px`;
+    if (botGuide) botGuide.style.bottom = `${Math.round(botPx)}px`;
+
+    const topInp = document.getElementById("mockup-top-cm");
+    const botInp = document.getElementById("mockup-bot-cm");
+    if (topInp && document.activeElement !== topInp) topInp.value = (topMm / 10).toFixed(2);
+    if (botInp && document.activeElement !== botInp) botInp.value = (bottomMm / 10).toFixed(2);
+
+    const lblTop = document.getElementById("mockup-top-readout");
+    const lblBot = document.getElementById("mockup-bot-readout");
+    if (lblTop) lblTop.textContent = `${(topMm / 10).toFixed(2)} см (${topMm.toFixed(1)} мм)`;
+    if (lblBot) lblBot.textContent = `${(bottomMm / 10).toFixed(2)} см (${bottomMm.toFixed(1)} мм)`;
+  }
+
+  function ensureSheetLayoutModal() {
+    let modal = document.getElementById("sheet-layout-modal");
+    if (modal) return modal;
+    modal = document.createElement("div");
+    modal.id = "sheet-layout-modal";
+    modal.className = "modal-backdrop hidden";
+    modal.setAttribute("onclick", "closeModalOnBackdrop(event, 'sheet-layout-modal')");
+    modal.innerHTML = `
+      <div class="modal-card modal-sheet-layout">
+        <div class="modal-header">
+          <h2>Режим изменения листа — макет колонтитулов</h2>
+          <button type="button" class="icon-close" onclick="closeModal('sheet-layout-modal')" aria-label="Закрыть">&times;</button>
+        </div>
+        <div class="sheet-layout-body">
+          <div class="sheet-mockup-stage">
+            <div class="sheet-mockup-ruler-col">
+              <canvas id="sheet-mockup-ruler" class="sheet-mockup-ruler-canvas"></canvas>
+              <div id="mockup-hf-top-handle" class="mockup-hf-handle top" data-hf="top" title="Тяните вверх/вниз — верхний колонтитул">▲</div>
+              <div id="mockup-hf-bot-handle" class="mockup-hf-handle bottom" data-hf="bottom" title="Тяните вверх/вниз — нижний колонтитул">▼</div>
+            </div>
+            <div id="sheet-mockup-page" class="sheet-mockup-page">
+              <div id="mockup-hf-top-guide" class="mockup-guide top"></div>
+              <div id="mockup-hf-top-bar" class="mockup-hf-bar top">Верхний колонтитул</div>
+              <div class="mockup-body-lines">
+                <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+              </div>
+              <div id="mockup-hf-bot-bar" class="mockup-hf-bar bottom">Нижний колонтитул</div>
+              <div id="mockup-hf-bot-guide" class="mockup-guide bottom"></div>
+            </div>
+          </div>
+
+          <div class="sheet-layout-controls">
+            <div class="ribbon-hint" style="line-height:1.45;">
+              Перетаскивайте маркеры на линейке слева от макета листа или введите точный отступ в сантиметрах (до сотых):
+            </div>
+            <label class="rs-field">
+              <span>Верхний колонтитул (от верха, см): <b id="mockup-top-readout">0.40 см</b></span>
+              <input type="number" id="mockup-top-cm" class="axis-dark-input" min="0" max="6" step="0.01" oninput="onMockupInputChange()" />
+            </label>
+            <label class="rs-field">
+              <span>Нижний колонтитул (от низа, см): <b id="mockup-bot-readout">0.40 см</b></span>
+              <input type="number" id="mockup-bot-cm" class="axis-dark-input" min="0" max="6" step="0.01" oninput="onMockupInputChange()" />
+            </label>
+            <button type="button" class="flat-btn" onclick="resetSheetLayoutMockup()">Сбросить (0.40 см)</button>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="flat-btn" onclick="closeModal('sheet-layout-modal')">Закрыть</button>
+          <button type="button" class="flat-btn primary" onclick="confirmSheetLayoutMockup()">Применить к листам</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    // Привязываем перетаскивание маркеров колонтитулов на линейке макета
+    modal.querySelectorAll(".mockup-hf-handle").forEach(hEl => {
+      hEl.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const stage = document.getElementById("sheet-mockup-page");
+        if (!stage) return;
+        mockupDrag = {
+          handle: hEl,
+          which: hEl.dataset.hf,
+          pointerId: e.pointerId,
+          stageRect: stage.getBoundingClientRect(),
+          offsets: loadHfOffsets(),
+          settings: loadRulerSettings()
+        };
+        hEl.classList.add("dragging");
+        try { hEl.setPointerCapture(e.pointerId); } catch {}
+      });
+
+      hEl.addEventListener("pointermove", (e) => {
+        if (!mockupDrag || mockupDrag.handle !== hEl) return;
+        const { which, stageRect, offsets, settings } = mockupDrag;
+        const h = stageRect.height || 460;
+        let mm;
+        if (which === "top") {
+          mm = ((e.clientY - stageRect.top) / h) * MOCKUP_PAGE_H_MM;
+          offsets.topMm = clampFloat(snapMm(mm, settings), 0, 60, offsets.topMm);
+        } else {
+          mm = ((stageRect.bottom - e.clientY) / h) * MOCKUP_PAGE_H_MM;
+          offsets.bottomMm = clampFloat(snapMm(mm, settings), 0, 60, offsets.bottomMm);
+        }
+        applyHfOffsets(offsets, false);
+        updateMockupPositions(offsets.topMm, offsets.bottomMm);
+      });
+
+      const endMockupDrag = () => {
+        if (!mockupDrag || mockupDrag.handle !== hEl) return;
+        const { offsets, pointerId } = mockupDrag;
+        hEl.classList.remove("dragging");
+        try { hEl.releasePointerCapture(pointerId); } catch {}
+        mockupDrag = null;
+        applyHfOffsets(offsets, true);
+      };
+      hEl.addEventListener("pointerup", endMockupDrag);
+      hEl.addEventListener("pointercancel", endMockupDrag);
+    });
+
+    return modal;
+  }
+
+  window.openSheetLayoutModal = function () {
+    const modal = ensureSheetLayoutModal();
+    modal.classList.remove("hidden");
+    const offsets = loadHfOffsets();
+    requestAnimationFrame(() => {
+      drawMockupRuler();
+      updateMockupPositions(offsets.topMm, offsets.bottomMm);
+    });
+  };
+
+  window.onMockupInputChange = function () {
+    const topMm = clampFloat((parseFloat(document.getElementById("mockup-top-cm")?.value) || 0) * 10, 0, 60, 4);
+    const bottomMm = clampFloat((parseFloat(document.getElementById("mockup-bot-cm")?.value) || 0) * 10, 0, 60, 4);
+    applyHfOffsets({ topMm, bottomMm }, true);
+    updateMockupPositions(topMm, bottomMm);
+  };
+
+  window.resetSheetLayoutMockup = function () {
+    applyHfOffsets(DEFAULT_HF_OFFSETS, true);
+    updateMockupPositions(DEFAULT_HF_OFFSETS.topMm, DEFAULT_HF_OFFSETS.bottomMm);
+  };
+
+  window.confirmSheetLayoutMockup = function () {
+    window.onMockupInputChange();
+    if (typeof window.reflowAllPagesForCurrentSize === "function") window.reflowAllPagesForCurrentSize();
+    closeModal("sheet-layout-modal");
+    if (typeof showToast === "function") showToast("Положение колонтитулов применено ко всем листам");
+  };
 
   function initRulers() {
     const ws = document.getElementById("rulers-workspace");
@@ -497,8 +913,12 @@
     const stack = document.getElementById("pages-stack");
     if (!ws || !viewport || !stack) return;
 
+    const settings = loadRulerSettings();
+    const corner = document.getElementById("ruler-corner");
+    if (corner) corner.textContent = settings.unit === "mm" ? "мм" : "см";
+
     applyPageMargins(loadPageMargins(), false);
-    setRulerVisible(isRulerVisible());
+    applyHfOffsets(loadHfOffsets(), false);
     bindHandleEvents();
 
     viewport.addEventListener("scroll", scheduleRulerDraw, { passive: true });
@@ -511,7 +931,6 @@
       ro.observe(stack);
     }
 
-    // Следим за сменой темы (body.light) и появлением/удалением листов или колонтитулов
     const bodyObs = new MutationObserver(scheduleRulerDraw);
     bodyObs.observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
@@ -521,13 +940,10 @@
     scheduleRulerDraw();
   }
 
-  global.toggleWordRulers = function () {
-    setRulerVisible(!isRulerVisible());
-  };
-
   global.isWordRulersVisible = isRulerVisible;
   global.refreshRulers = scheduleRulerDraw;
   global.applyPageMargins = applyPageMargins;
+  global.applyHfOffsets = applyHfOffsets;
   global.clampMarginsToCurrentSheet = function () {
     const paper = getTrackedPaper();
     if (!paper) return;
