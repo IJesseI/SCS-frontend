@@ -134,7 +134,6 @@ window.SCSModules.dev = {
       </label>
       <span class="ribbon-sep"></span>
       <button class="tool-btn accent-tool" onclick="window.print()">⎙ Печать / PDF</button>
-      <button class="tool-btn" id="btn-toggle-rulers" onclick="toggleWordRulers()" title="Показать или скрыть линейки Word">📏 Линейки</button>
       <button class="tool-btn" onclick="applyGostMargins()" title="Установить поля ГОСТ: 30 / 15 / 20 / 20 мм">Поля ГОСТ</button>
       <button class="tool-btn" onclick="exportDocumentBackup()">↓ Бэкап .json</button>
       <button class="tool-btn" onclick="importDocumentBackup()">↑ Восстановить .json</button>
