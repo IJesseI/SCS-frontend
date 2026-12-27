@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Fira+Code:wght@400;600&family=IBM+Plex+Mono:wght@400;600&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&family=Lato:ital,wght@0,400;0,700;1,400&family=Lora:ital,wght@0,400;0,600;1,400&family=Marck+Script&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;600;700&family=Nunito:wght@400;600;700&family=Open+Sans:ital,wght@0,400;0,600;1,400&family=Oswald:wght@400;600&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Raleway:wght@400;600;700&family=Roboto:ital,wght@0,400;0,700;1,400&family=Source+Code+Pro:wght@400;600&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&family=Ubuntu:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="editor.css?v=12" />
+  <link rel="stylesheet" href="editor.css?v=13" />
 </head>
 <body>
   <header class="topbar">
@@ -87,12 +87,25 @@
         <!-- Раскрывающееся содержимое активного подблока -->
         <div class="toolbar ribbon-content" id="ribbon-content"></div>
 
-        <!-- Скрытый input для загрузки JPEG -->
-        <input type="file" id="doc-image-input" accept="image/jpeg,.jpg,.jpeg" class="hidden" />
+        <!-- Скрытый input для загрузки изображений -->
+        <input type="file" id="doc-image-input" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" class="hidden" />
 
-        <!-- Лист на всю ширину центральной колонки -->
-        <div class="pages-viewport" id="pages-viewport">
-          <div class="pages-stack" id="pages-stack"></div>
+        <!-- Лист с горизонтальной и вертикальной линейками как в Word -->
+        <div class="rulers-workspace" id="rulers-workspace">
+          <div class="ruler-corner" id="ruler-corner" title="Единицы: сантиметры · Двойной клик — сбросить поля">см</div>
+          <div class="ruler-h-wrap" id="ruler-h-wrap">
+            <canvas class="ruler-canvas" id="ruler-h-canvas"></canvas>
+            <div class="ruler-handle ruler-handle-h" id="ruler-h-left" data-edge="left" title="Левое поле — потяните для изменения"></div>
+            <div class="ruler-handle ruler-handle-h" id="ruler-h-right" data-edge="right" title="Правое поле — потяните для изменения"></div>
+          </div>
+          <div class="ruler-v-wrap" id="ruler-v-wrap">
+            <canvas class="ruler-canvas" id="ruler-v-canvas"></canvas>
+            <div class="ruler-handle ruler-handle-v" id="ruler-v-top" data-edge="top" title="Верхнее поле — потяните для изменения"></div>
+            <div class="ruler-handle ruler-handle-v" id="ruler-v-bottom" data-edge="bottom" title="Нижнее поле — потяните для изменения"></div>
+          </div>
+          <div class="pages-viewport" id="pages-viewport">
+            <div class="pages-stack" id="pages-stack"></div>
+          </div>
         </div>
 
         <div class="footer-info">
@@ -634,11 +647,14 @@
   <script src="modules/text.js?v=10"></script>
   <script src="modules/styles.js?v=10"></script>
   <script src="modules/tables.js?v=10"></script>
-  <script src="modules/insert.js?v=12"></script>
+  <script src="modules/insert.js?v=13"></script>
   <script src="modules/calc.js?v=10"></script>
-  <script src="modules/dev.js?v=10"></script>
+  <script src="modules/dev.js?v=13"></script>
+
+  <!-- Линейки как в Word -->
+  <script src="rulers.js?v=1"></script>
 
   <!-- Основная логика редактора -->
-  <script src="editor.js?v=12"></script>
+  <script src="editor.js?v=13"></script>
 </body>
 </html>
