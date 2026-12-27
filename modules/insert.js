@@ -402,7 +402,10 @@ window.SCSModules = window.SCSModules || {};
   function loadHfConfig() {
     try {
       const saved = JSON.parse(localStorage.getItem(HF_STORAGE_KEY) || "null");
-      if (saved && typeof saved === "object") return saved;
+      if (saved && typeof saved === "object") {
+        if (!saved.overrides || typeof saved.overrides !== "object") saved.overrides = {};
+        return saved;
+      }
     } catch {}
     return {
       style: "classic",
@@ -413,7 +416,8 @@ window.SCSModules = window.SCSModules || {};
       footerEnabled: true,
       footerLeft: "",
       footerCenter: "",
-      footerRight: ""
+      footerRight: "",
+      overrides: {}
     };
   }
 
@@ -427,77 +431,111 @@ window.SCSModules = window.SCSModules || {};
       .replace(/\{date\}/gi, date);
   }
 
-  function buildHfBar(kind, leftText, centerText, rightText, styleId) {
+  function saveHfCellOverride(pageIdx, kind, slotIdx, value) {
+    const cfg = loadHfConfig();
+    if (!cfg.overrides) cfg.overrides = {};
+    if (!cfg.overrides[pageIdx]) cfg.overrides[pageIdx] = {};
+    if (!Array.isArray(cfg.overrides[pageIdx][kind])) cfg.overrides[pageIdx][kind] = [null, null, null];
+    cfg.overrides[pageIdx][kind][slotIdx] = value;
+    try {
+      localStorage.setItem(HF_STORAGE_KEY, JSON.stringify(cfg));
+    } catch {}
+  }
+
+  function buildHfBar(kind, texts, styleId, pageIdx) {
     const bar = document.createElement("div");
     bar.className = `scs-hf scs-hf-${kind} scs-hf-style-${styleId}`;
     bar.dataset.scsHf = kind;
 
-    const makeCell = (cls, text, placeholder) => {
+    const specs = [
+      { cls: "scs-hf-left", ph: "Слева", idx: 0 },
+      { cls: "scs-hf-center", ph: "По центру", idx: 1 },
+      { cls: "scs-hf-right", ph: "Справа", idx: 2 }
+    ];
+
+    specs.forEach(({ cls, ph, idx }) => {
       const span = document.createElement("span");
       span.className = `scs-hf-cell ${cls}`;
-      // Редактирование опциональное — по двойному клику, чтобы случайный ввод не попадал в колонтитул
+      // Редактирование опциональное — только по двойному клику
       span.setAttribute("contenteditable", "false");
       span.title = "Двойной клик — редактировать";
-      span.dataset.placeholder = placeholder;
-      span.textContent = text;
+      span.dataset.placeholder = ph;
+      span.textContent = texts[idx] || "";
       span.addEventListener("dblclick", (e) => {
         e.stopPropagation();
         span.setAttribute("contenteditable", "true");
         span.focus();
       });
+      span.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === "Escape") {
+          e.preventDefault();
+          span.blur();
+        }
+      });
       span.addEventListener("blur", () => {
         span.setAttribute("contenteditable", "false");
+        saveHfCellOverride(pageIdx, kind, idx, span.textContent || "");
         if (typeof saveDocumentDraft === "function") saveDocumentDraft(true);
       });
-      return span;
-    };
+      bar.appendChild(span);
+    });
 
-    bar.appendChild(makeCell("scs-hf-left", leftText, "Слева"));
-    bar.appendChild(makeCell("scs-hf-center", centerText, "По центру"));
-    bar.appendChild(makeCell("scs-hf-right", rightText, "Справа"));
     return bar;
   }
 
-  window.applyHeadersFooters = function (cfg) {
+  function renderHeadersFootersOnPages(cfg, shouldSaveDraft) {
     const pages = typeof getPages === "function" ? getPages() : Array.from(document.querySelectorAll(".word-sheet"));
     const total = pages.length || 1;
-    pages.forEach((page, idx) => {
-      page.querySelectorAll(":scope > .scs-hf").forEach(el => el.remove());
-      if (!cfg) return;
+
+    pages.forEach((sheet, idx) => {
+      // Удаляем любые старые колонтитулы, которые раньше могли попасть внутрь .word-sheet
+      sheet.querySelectorAll(".scs-hf").forEach(el => el.remove());
+
+      const paper = sheet.closest(".page-paper") || sheet.parentElement;
+      if (!paper) return;
+      paper.querySelectorAll(":scope > .scs-hf").forEach(el => el.remove());
+
+      if (!cfg || (!cfg.headerEnabled && !cfg.footerEnabled)) return;
+
       const num = idx + 1;
+      const ov = (cfg.overrides && cfg.overrides[idx]) || {};
+
       if (cfg.headerEnabled) {
-        const top = buildHfBar(
-          "top",
-          resolveHfTokens(cfg.headerLeft, num, total),
-          resolveHfTokens(cfg.headerCenter, num, total),
-          resolveHfTokens(cfg.headerRight, num, total),
-          cfg.style || "classic"
-        );
-        page.insertBefore(top, page.firstChild);
+        const topTexts = [
+          ov.top && ov.top[0] != null ? ov.top[0] : resolveHfTokens(cfg.headerLeft, num, total),
+          ov.top && ov.top[1] != null ? ov.top[1] : resolveHfTokens(cfg.headerCenter, num, total),
+          ov.top && ov.top[2] != null ? ov.top[2] : resolveHfTokens(cfg.headerRight, num, total)
+        ];
+        const topBar = buildHfBar("top", topTexts, cfg.style || "classic", idx);
+        paper.insertBefore(topBar, sheet);
       }
+
       if (cfg.footerEnabled) {
-        const bottom = buildHfBar(
-          "bottom",
-          resolveHfTokens(cfg.footerLeft, num, total),
-          resolveHfTokens(cfg.footerCenter, num, total),
-          resolveHfTokens(cfg.footerRight, num, total),
-          cfg.style || "classic"
-        );
-        page.appendChild(bottom);
-      }
-      // Гарантируем редактируемый абзац между верхним и нижним колонтитулами
-      const middleNodes = Array.from(page.childNodes).filter(
-        n => !(n.nodeType === 1 && n.classList && n.classList.contains("scs-hf"))
-      );
-      const hasContent = middleNodes.some(n => (n.textContent || "").trim().length > 0 || n.nodeType === 1);
-      if (!hasContent) {
-        const p = document.createElement("p");
-        p.appendChild(document.createElement("br"));
-        const bottomEl = page.querySelector(":scope > .scs-hf-bottom");
-        page.insertBefore(p, bottomEl || null);
+        const botTexts = [
+          ov.bottom && ov.bottom[0] != null ? ov.bottom[0] : resolveHfTokens(cfg.footerLeft, num, total),
+          ov.bottom && ov.bottom[1] != null ? ov.bottom[1] : resolveHfTokens(cfg.footerCenter, num, total),
+          ov.bottom && ov.bottom[2] != null ? ov.bottom[2] : resolveHfTokens(cfg.footerRight, num, total)
+        ];
+        const botBar = buildHfBar("bottom", botTexts, cfg.style || "classic", idx);
+        paper.appendChild(botBar);
       }
     });
-    if (typeof saveDocumentDraft === "function") saveDocumentDraft(true);
+
+    if (shouldSaveDraft && typeof saveDocumentDraft === "function") saveDocumentDraft(true);
+  }
+
+  window.applyHeadersFooters = function (cfg) {
+    renderHeadersFootersOnPages(cfg, true);
+  };
+
+  window.syncHeadersFooters = function () {
+    const raw = localStorage.getItem(HF_STORAGE_KEY);
+    if (!raw) {
+      renderHeadersFootersOnPages(null, false);
+      return;
+    }
+    const cfg = loadHfConfig();
+    renderHeadersFootersOnPages(cfg, false);
   };
 
   function ensureHfModal() {
@@ -582,7 +620,8 @@ window.SCSModules = window.SCSModules || {};
       footerEnabled: Boolean(document.getElementById("hf-bot-enabled").checked),
       footerLeft: document.getElementById("hf-bot-left").value,
       footerCenter: document.getElementById("hf-bot-center").value,
-      footerRight: document.getElementById("hf-bot-right").value
+      footerRight: document.getElementById("hf-bot-right").value,
+      overrides: {}
     };
     localStorage.setItem(HF_STORAGE_KEY, JSON.stringify(cfg));
     window.applyHeadersFooters(cfg);
@@ -596,51 +635,6 @@ window.SCSModules = window.SCSModules || {};
     closeModal("scs-hf-modal");
     showToast("Колонтитулы удалены");
   };
-
-  // Автоматически дублируем колонтитулы на новые листы (при автопереносе или кнопке «Новый лист»)
-  let hfObserverTimer = null;
-  function setupHfAutoSync() {
-    const stack = document.getElementById("pages-stack");
-    if (!stack || stack.dataset.hfObserved) return;
-    stack.dataset.hfObserved = "1";
-    const obs = new MutationObserver(() => {
-      const raw = localStorage.getItem(HF_STORAGE_KEY);
-      if (!raw) return;
-      clearTimeout(hfObserverTimer);
-      hfObserverTimer = setTimeout(() => {
-        const cfg = loadHfConfig();
-        if (!cfg.headerEnabled && !cfg.footerEnabled) return;
-        const pages = typeof getPages === "function" ? getPages() : Array.from(document.querySelectorAll(".word-sheet"));
-        const total = pages.length || 1;
-        pages.forEach((page, idx) => {
-          const num = idx + 1;
-          page.querySelectorAll(":scope > .scs-hf").forEach(el => el.remove());
-          if (cfg.headerEnabled) {
-            page.insertBefore(buildHfBar("top", resolveHfTokens(cfg.headerLeft, num, total), resolveHfTokens(cfg.headerCenter, num, total), resolveHfTokens(cfg.headerRight, num, total), cfg.style || "classic"), page.firstChild);
-          }
-          if (cfg.footerEnabled) {
-            page.appendChild(buildHfBar("bottom", resolveHfTokens(cfg.footerLeft, num, total), resolveHfTokens(cfg.footerCenter, num, total), resolveHfTokens(cfg.footerRight, num, total), cfg.style || "classic"));
-          }
-          const middleNodes = Array.from(page.childNodes).filter(
-            n => !(n.nodeType === 1 && n.classList && n.classList.contains("scs-hf"))
-          );
-          const hasContent = middleNodes.some(n => (n.textContent || "").trim().length > 0 || n.nodeType === 1);
-          if (!hasContent) {
-            const p = document.createElement("p");
-            p.appendChild(document.createElement("br"));
-            const bottomEl = page.querySelector(":scope > .scs-hf-bottom");
-            page.insertBefore(p, bottomEl || null);
-          }
-        });
-      }, 120);
-    });
-    obs.observe(stack, { childList: true });
-  }
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", setupHfAutoSync);
-  } else {
-    setupHfAutoSync();
-  }
 })();
 
 window.SCSModules.insert = {
