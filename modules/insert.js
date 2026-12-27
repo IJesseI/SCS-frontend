@@ -487,13 +487,13 @@ window.SCSModules = window.SCSModules || {};
     if (modal) return modal;
     modal = document.createElement("div");
     modal.id = "scs-hf-modal";
-    modal.className = "modal hidden";
+    modal.className = "modal-backdrop hidden";
+    modal.setAttribute("onclick", "closeModalOnBackdrop(event, 'scs-hf-modal')");
     modal.innerHTML = `
-      <div class="modal-backdrop" onclick="closeModal('scs-hf-modal')"></div>
       <div class="modal-card" style="max-width:560px;">
-        <div class="modal-head">
-          <h3>Колонтитулы (верхний и нижний)</h3>
-          <button type="button" class="icon-btn" onclick="closeModal('scs-hf-modal')">✕</button>
+        <div class="modal-header">
+          <h2>Колонтитулы (верхний и нижний)</h2>
+          <button type="button" class="icon-close" onclick="closeModal('scs-hf-modal')" aria-label="Закрыть">&times;</button>
         </div>
         <div style="display:flex;flex-direction:column;gap:12px;">
           <label class="ribbon-field" style="justify-content:space-between;">
