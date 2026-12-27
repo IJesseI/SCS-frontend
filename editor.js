@@ -453,7 +453,7 @@ function findTextSplitIndex(sheet, textNode) {
     const mid = (lo + hi + 1) >> 1;
     textNode.nodeValue = full.slice(0, mid);
     sheet.scrollTop = 0;
-    if (sheet.scrollHeight <= sheet.clientHeight + 1) {
+    if (sheet.scrollHeight <= sheet.clientHeight) {
       lo = mid;
     } else {
       hi = mid - 1;
@@ -487,7 +487,7 @@ function checkPageOverflowAndCreateNext(sheet, depth = 0) {
   if (!stack || !stack.classList.contains("fixed-page-mode")) return;
 
   sheet.scrollTop = 0;
-  if (sheet.scrollHeight <= sheet.clientHeight + 1) return;
+  if (sheet.scrollHeight <= sheet.clientHeight) return;
 
   if (depth === 0) isPaginatingSheet = true;
   try {
@@ -498,6 +498,7 @@ function checkPageOverflowAndCreateNext(sheet, depth = 0) {
     let nextSheet = pages[idx + 1];
     if (!nextSheet) {
       nextSheet = createPageElement("");
+      nextSheet.dataset.scsAutoPage = "1";
       showToast(`Лист ${idx + 1} заполнен — создан лист ${idx + 2}`);
     }
 
@@ -518,7 +519,7 @@ function checkPageOverflowAndCreateNext(sheet, depth = 0) {
     let caretMove = null; // { node, offset }
     let guard = 0;
 
-    while (sheet.scrollHeight > sheet.clientHeight + 1 && sheet.lastChild && guard < 80) {
+    while (sheet.scrollHeight > sheet.clientHeight && sheet.lastChild && guard < 80) {
       guard++;
       const last = sheet.lastChild;
 
@@ -722,7 +723,7 @@ function checkPageOverflowAndCreateNext(sheet, depth = 0) {
     nextSheet.scrollTop = 0;
 
     // Каскадно переносим, если переполнился и следующий лист (например, после вставки большого текста)
-    if (nextSheet.scrollHeight > nextSheet.clientHeight + 1) {
+    if (nextSheet.scrollHeight > nextSheet.clientHeight) {
       checkPageOverflowAndCreateNext(nextSheet, depth + 1);
     }
 
@@ -733,6 +734,99 @@ function checkPageOverflowAndCreateNext(sheet, depth = 0) {
     if (depth === 0) isPaginatingSheet = false;
   }
 }
+
+window.reflowAllPagesForCurrentSize = function () {
+  if (isPaginatingSheet) return;
+  const initialPages = getPages();
+  if (!initialPages.length) return;
+
+  isPaginatingSheet = true;
+  try {
+    // 1. Склеиваем обратно разорванные при автопереносе фрагменты, чтобы при смене формата (например A5 -> A4) не оставалось пустых хвостов
+    let pages = getPages();
+    for (let i = pages.length - 1; i >= 1; i--) {
+      const cur = pages[i];
+      const prev = pages[i - 1];
+      if (!cur || !prev) continue;
+
+      const isAuto = cur.dataset.scsAutoPage === "1";
+      const first = cur.firstChild;
+      const isSplitStart = Boolean(first && first.nodeType === 1 && first.dataset?.scsSplitCont === "1");
+
+      if (isAuto || isSplitStart) {
+        if (first && first.nodeType === 3 && prev.lastChild && prev.lastChild.nodeType === 3) {
+          prev.lastChild.nodeValue += first.nodeValue;
+          first.remove();
+        } else if (
+          isSplitStart &&
+          prev.lastChild &&
+          prev.lastChild.nodeType === 1 &&
+          prev.lastChild.tagName === first.tagName
+        ) {
+          while (first.firstChild) {
+            const ch = first.firstChild;
+            if (ch.nodeType === 3 && prev.lastChild.lastChild && prev.lastChild.lastChild.nodeType === 3) {
+              prev.lastChild.lastChild.nodeValue += ch.nodeValue;
+              ch.remove();
+            } else {
+              prev.lastChild.appendChild(ch);
+            }
+          }
+          first.remove();
+        }
+
+        if (isAuto) {
+          while (cur.firstChild) {
+            const ch = cur.firstChild;
+            if (ch.nodeType === 3 && prev.lastChild && prev.lastChild.nodeType === 3) {
+              prev.lastChild.nodeValue += ch.nodeValue;
+              ch.remove();
+            } else {
+              prev.appendChild(ch);
+            }
+          }
+        }
+
+        const hasRemaining =
+          (cur.textContent || "").replace(/\u200B/g, "").trim().length > 0 ||
+          Boolean(cur.querySelector("img, table, svg, canvas, .math-inline, .resizable-media, .scs-table-wrap, .scs-toc-block"));
+
+        if (!hasRemaining) {
+          cur.closest(".page-frame")?.remove();
+        }
+      }
+    }
+
+    refreshPageNumbers();
+  } finally {
+    isPaginatingSheet = false;
+  }
+
+  // 2. Переразбиваем все переполненные листы под новый размер (например A4 -> A5)
+  const stack = document.getElementById("pages-stack");
+  if (stack && stack.classList.contains("fixed-page-mode")) {
+    let i = 0;
+    while (i < getPages().length && i < 60) {
+      const sh = getPages()[i];
+      if (sh) {
+        sh.scrollTop = 0;
+        if (sh.scrollHeight > sh.clientHeight) {
+          checkPageOverflowAndCreateNext(sh);
+        }
+      }
+      i++;
+    }
+  }
+
+  getPages().forEach(sh => { sh.scrollTop = 0; });
+  if (!activePageEl || !document.body.contains(activePageEl)) {
+    activePageEl = getPages()[0] || null;
+  }
+  refreshPageNumbers();
+  updateStats();
+  saveDocumentDraft(true);
+  if (typeof window.refreshRulers === "function") window.refreshRulers();
+};
 
 function createPageElement(initialHtml = "") {
   const frame = document.createElement("div");
@@ -782,7 +876,7 @@ function createPageElement(initialHtml = "") {
     const stack = document.getElementById("pages-stack");
     if (stack && stack.classList.contains("fixed-page-mode")) {
       if (sheet.scrollTop) sheet.scrollTop = 0;
-      if (sheet.scrollHeight > sheet.clientHeight + 1) {
+      if (sheet.scrollHeight > sheet.clientHeight) {
         checkPageOverflowAndCreateNext(sheet);
       }
     }
