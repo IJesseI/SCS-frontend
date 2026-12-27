@@ -884,11 +884,22 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
 
 /* === Колонтитулы === */
 .word-sheet {
-  display: flex;
-  flex-direction: column;
+  position: relative;
+  display: block;
+}
+
+.word-sheet:has(> .scs-hf-top) {
+  padding-top: 64px;
+}
+
+.word-sheet:has(> .scs-hf-bottom) {
+  padding-bottom: 64px;
 }
 
 .scs-hf {
+  position: absolute;
+  left: 36px;
+  right: 36px;
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
   align-items: center;
@@ -896,7 +907,7 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
   font-size: 12px;
   color: var(--text, currentColor);
   padding: 6px 4px;
-  flex-shrink: 0;
+  z-index: 2;
 }
 .scs-hf-cell {
   min-height: 1.4em;
@@ -919,8 +930,8 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
   opacity: 0.45;
   pointer-events: none;
 }
-.scs-hf-top { margin-bottom: 14px; }
-.scs-hf-bottom { margin-top: auto; padding-top: 8px; }
+.scs-hf-top { top: 14px; margin: 0; }
+.scs-hf-bottom { bottom: 14px; margin: 0; }
 .scs-hf-left { text-align: left; }
 .scs-hf-center { text-align: center; }
 .scs-hf-right { text-align: right; }
