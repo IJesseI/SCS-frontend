@@ -614,10 +614,11 @@ window.SCSModules = window.SCSModules || {};
         const total = pages.length || 1;
         pages.forEach((page, idx) => {
           const num = idx + 1;
-          if (cfg.headerEnabled && !page.querySelector(":scope > .scs-hf-top")) {
+          page.querySelectorAll(":scope > .scs-hf").forEach(el => el.remove());
+          if (cfg.headerEnabled) {
             page.insertBefore(buildHfBar("top", resolveHfTokens(cfg.headerLeft, num, total), resolveHfTokens(cfg.headerCenter, num, total), resolveHfTokens(cfg.headerRight, num, total), cfg.style || "classic"), page.firstChild);
           }
-          if (cfg.footerEnabled && !page.querySelector(":scope > .scs-hf-bottom")) {
+          if (cfg.footerEnabled) {
             page.appendChild(buildHfBar("bottom", resolveHfTokens(cfg.footerLeft, num, total), resolveHfTokens(cfg.footerCenter, num, total), resolveHfTokens(cfg.footerRight, num, total), cfg.style || "classic"));
           }
           const middleNodes = Array.from(page.childNodes).filter(
