@@ -95,11 +95,12 @@ window.SCSModules.text = {
         id="line-height-input"
         class="font-select size-select"
         list="line-height-presets"
-        min="0.8"
+        min="0.7"
         max="5"
-        step="0.05"
+        step="0.01"
         value="${window.currentLineHeight || 1.7}"
-        title="Межстрочный интервал (можно выбрать или ввести вручную)"
+        title="Межстрочный интервал для выделенного текста / текущего абзаца (шаг 0.01)"
+        onmousedown="saveSelection()"
         oninput="applyLineHeight(this.value)"
       />
       <datalist id="line-height-presets">
