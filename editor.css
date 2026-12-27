@@ -888,6 +888,10 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
   display: block;
 }
 
+.pages-stack.fixed-page-mode .word-sheet {
+  overflow: hidden;
+}
+
 .word-sheet:has(> .scs-hf-top) {
   padding-top: 72px;
 }
