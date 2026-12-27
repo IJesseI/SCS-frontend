@@ -1,4 +1,4 @@
-const API_URL = "http://aeagbohztksdqiqzuzrpsp3a.147.45.75.150.sslip.io";
+const API_URL = (window.SCS_CONFIG && window.SCS_CONFIG.API_URL) || "http://aeagbohztksdqiqzuzrpsp3a.147.45.75.150.sslip.io";
 const STORAGE_DOC_KEY = "scs-editor-doc-v2";
 const STORAGE_PRESETS_KEY = "scs-editor-presets-v1";
 const STORAGE_PRESET_FOLDERS_KEY = "scs-preset-folders-v1";
@@ -347,13 +347,8 @@ function calcEval() {
   const inp = document.getElementById("calc-input");
   if (!inp) return;
   try {
-    const expr = normalizeCalcPowersForEval(inp.value)
-      .replace(/\bpi\b/gi, "Math.PI")
-      .replace(/\bans\b/gi, `(${calcLastAns})`)
-      .replace(/\bln\s*\(/gi, "Math.log(")
-      .replace(/\be\b/g, "Math.E")
-      .replace(/−/g, "-");
-    const res = new Function("fact", `with (Math) { return (${expr}); }`)(calcFactorial);
+    const expr = normalizeCalcPowersForEval(inp.value);
+    const res = window.safeEvalMath(expr, { ans: calcLastAns });
     if (!Number.isFinite(res)) throw new Error("Некорректный результат");
     calcLastAns = res;
     inp.value = String(res);
@@ -505,23 +500,24 @@ function createPageElement(initialHtml = "") {
     for (const item of items) {
       if (item.type && item.type.startsWith("image/")) {
         event.preventDefault();
-        if (item.type !== "image/jpeg") {
-          showToast("Разрешена вставка фото только в формате JPEG (.jpg / .jpeg)");
+        if (!["image/jpeg", "image/png", "image/webp"].includes(item.type)) {
+          showToast("Поддерживаются изображения JPEG, PNG и WebP");
           return;
         }
         const file = item.getAsFile();
         if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          activePageEl = sheet;
-          saveSelection();
-          const wrap = buildResizableImage(reader.result, "Вставленное изображение");
-          insertNodeAtCursor(wrap);
-          updateStats();
-          saveDocumentDraft(true);
-          showToast("Картинка вставлена (пропорционально тянется и ужимается за угол)");
-        };
-        reader.readAsDataURL(file);
+        convertImageFileToJpegDataUrl(file)
+          .then((dataUrl) => {
+            activePageEl = sheet;
+            saveSelection();
+            const wrap = buildResizableImage(dataUrl, "Вставленное изображение");
+            insertNodeAtCursor(wrap);
+            ensureCursorAfterMedia(wrap);
+            updateStats();
+            saveDocumentDraft(true);
+            showToast("Картинка вставлена (конвертирована в JPEG при необходимости)");
+          })
+          .catch((err) => showToast(err.message || "Ошибка вставки изображения"));
         return;
       }
     }
@@ -1412,6 +1408,62 @@ function insertSymbolIntoActiveTarget(label, code) {
 }
 
 /* === Загрузка JPEG === */
+function convertImageFileToJpegDataUrl(file, quality = 0.86) {
+  const MAX_BYTES = 5 * 1024 * 1024;
+  if (!file || file.size > MAX_BYTES) {
+    return Promise.reject(new Error("Файл слишком большой (максимум 5 МБ)"));
+  }
+  const type = (file.type || "").toLowerCase();
+  const isJpeg = type === "image/jpeg" || /\.jpe?g$/i.test(file.name || "");
+  const isSupported = isJpeg || type === "image/png" || type === "image/webp" || /\.(png|webp)$/i.test(file.name || "");
+  if (!isSupported) {
+    return Promise.reject(new Error("Поддерживаются только изображения JPEG, PNG и WebP"));
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Не удалось прочитать файл изображения"));
+    reader.onload = () => {
+      if (isJpeg) {
+        resolve(reader.result);
+        return;
+      }
+      const img = new Image();
+      img.onerror = () => reject(new Error("Не удалось декодировать изображение"));
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth || img.width;
+        canvas.height = img.naturalHeight || img.height;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function ensureCursorAfterMedia(node) {
+  if (!node || !node.parentNode) return;
+  let next = node.nextSibling;
+  if (!next || (next.nodeType === 1 && next.getAttribute && next.getAttribute("contenteditable") === "false")) {
+    const p = document.createElement("p");
+    p.appendChild(document.createElement("br"));
+    node.parentNode.insertBefore(p, next || null);
+    next = p;
+  }
+  const sel = window.getSelection();
+  if (!sel) return;
+  const r = document.createRange();
+  r.setStart(next, 0);
+  r.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(r);
+  savedRange = r.cloneRange();
+}
+
 function triggerImageInsert() {
   saveSelection();
   document.getElementById("doc-image-input")?.click();
@@ -1420,22 +1472,18 @@ function triggerImageInsert() {
 document.getElementById("doc-image-input")?.addEventListener("change", (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
-  const isJpeg = file.type === "image/jpeg" || /\.jpe?g$/i.test(file.name);
-  if (!isJpeg) {
-    showToast("Можно загружать только изображения JPEG (.jpg / .jpeg)");
-    e.target.value = "";
-    return;
-  }
-  const reader = new FileReader();
-  reader.onload = () => {
-    if (activeTabId !== "document") switchTab("document");
-    insertNodeAtCursor(buildResizableImage(reader.result, file.name, 460));
-    updateStats();
-    saveDocumentDraft(true);
-    showToast("Фото вставлено (можно ужимать и растягивать пропорционально)");
-  };
-  reader.readAsDataURL(file);
-  e.target.value = "";
+  convertImageFileToJpegDataUrl(file)
+    .then((dataUrl) => {
+      if (activeTabId !== "document") switchTab("document");
+      const wrap = buildResizableImage(dataUrl, file.name, 460);
+      insertNodeAtCursor(wrap);
+      ensureCursorAfterMedia(wrap);
+      updateStats();
+      saveDocumentDraft(true);
+      showToast("Фото вставлено (можно ужимать и растягивать пропорционально)");
+    })
+    .catch((err) => showToast(err.message || "Ошибка загрузки изображения"))
+    .finally(() => { e.target.value = ""; });
 });
 
 function insertNodeAtCursor(node) {
@@ -1605,7 +1653,7 @@ function drawGraphPreview() {
   if (!jsExpr || xmax <= xmin) return;
 
   let fn;
-  try { fn = new Function("x", `with (Math) { return (${jsExpr}); }`); }
+  try { fn = window.compileSafeMath(jsExpr); }
   catch { return; }
 
   const samples = [];
@@ -1903,6 +1951,44 @@ function addFormulaToPreset(latex) {
   showToast(`Формула добавлена в «${targetPreset.name || "Пресет"}»`);
 }
 
+function appendAiTextActions(msgEl, rawText) {
+  const text = String(rawText || "").trim();
+  if (!text) return;
+  const bar = document.createElement("div");
+  bar.className = "ai-formula-btns";
+  bar.style.marginTop = "6px";
+
+  const copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.className = "ai-action-btn";
+  copyBtn.textContent = "Копировать";
+  copyBtn.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast("Ответ скопирован в буфер обмена");
+    } catch {
+      showToast("Не удалось скопировать ответ");
+    }
+  });
+
+  const insertBtn = document.createElement("button");
+  insertBtn.type = "button";
+  insertBtn.className = "ai-action-btn";
+  insertBtn.textContent = "Вставить в документ";
+  insertBtn.addEventListener("click", () => {
+    const span = document.createElement("span");
+    span.innerHTML = safeRenderRichText(text);
+    insertNodeAtCursor(span);
+    updateStats();
+    saveDocumentDraft(true);
+    showToast("Ответ вставлен в документ");
+  });
+
+  bar.appendChild(copyBtn);
+  bar.appendChild(insertBtn);
+  msgEl.appendChild(bar);
+}
+
 function appendAiFormulaActions(msgEl, formulas) {
   if (!formulas.length) return;
   const box = document.createElement("div");
@@ -1964,7 +2050,19 @@ async function sendAiMessage(event) {
   list.scrollTop = list.scrollHeight;
 
   const allText = getAllPagesText().trim();
-  const docContext = [docTitleEl.value ? `Заголовок: ${docTitleEl.value}` : "", allText ? `Текст:\n${allText}` : ""].filter(Boolean).join("\n\n");
+  const fullContext = [docTitleEl.value ? `Заголовок: ${docTitleEl.value}` : "", allText ? `Текст:\n${allText}` : ""].filter(Boolean).join("\n\n");
+  const AI_CONTEXT_LIMIT = 20000;
+  const wasTruncated = fullContext.length > AI_CONTEXT_LIMIT;
+  const docContext = wasTruncated ? fullContext.slice(0, AI_CONTEXT_LIMIT) : fullContext;
+
+  if (wasTruncated) {
+    const notice = document.createElement("div");
+    notice.className = "ai-msg assistant";
+    notice.style.fontSize = "12px";
+    notice.style.opacity = "0.85";
+    notice.textContent = `Внимание: документ длинный (${fullContext.length} симв.) — AI видит первые ${AI_CONTEXT_LIMIT} символов.`;
+    list.appendChild(notice);
+  }
 
   try {
     const res = await fetch(`${API_URL}/ai/chat`, {
@@ -1977,6 +2075,7 @@ async function sendAiMessage(event) {
     const replyText = data.reply || "Пустой ответ от модели.";
     reply.innerHTML = safeRenderRichText(replyText);
     appendAiFormulaActions(reply, extractFormulasFromText(replyText));
+    appendAiTextActions(reply, replyText);
     aiHistory.push({ role: "user", text });
     aiHistory.push({ role: "model", text: replyText });
     saveDocumentDraft(true);
@@ -1996,7 +2095,7 @@ function renderAiHistory() {
   for (const item of aiHistory) {
     const el = document.createElement("div");
     if (item.role === "user") { el.className = "ai-msg user"; el.textContent = item.text; }
-    else { el.className = "ai-msg assistant"; el.innerHTML = safeRenderRichText(item.text); appendAiFormulaActions(el, extractFormulasFromText(item.text)); }
+    else { el.className = "ai-msg assistant"; el.innerHTML = safeRenderRichText(item.text); appendAiFormulaActions(el, extractFormulasFromText(item.text)); appendAiTextActions(el, item.text); }
     list.appendChild(el);
   }
   list.scrollTop = list.scrollHeight;
@@ -2785,10 +2884,72 @@ function saveDocumentDraft(silent = false) {
     aiHistory,
     updatedAt: new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
   };
-  localStorage.setItem(STORAGE_DOC_KEY, JSON.stringify(draft));
-  document.getElementById("save-state").textContent = `Сохранено в ${draft.updatedAt}`;
-  if (!silent) showToast("Документ и пресеты сохранены");
+  try {
+    localStorage.setItem(STORAGE_DOC_KEY, JSON.stringify(draft));
+    document.getElementById("save-state").textContent = `Сохранено в ${draft.updatedAt}`;
+    if (!silent) showToast("Документ и пресеты сохранены");
+  } catch (err) {
+    const isQuota = err && (err.name === "QuotaExceededError" || err.code === 22 || err.code === 1014);
+    document.getElementById("save-state").textContent = isQuota ? "Ошибка: память браузера переполнена" : "Ошибка сохранения";
+    showToast(
+      isQuota
+        ? "Лимит localStorage исчерпан (~5 МБ). Удалите лишние картинки или скачайте резервную копию .json."
+        : "Не удалось сохранить документ в localStorage"
+    );
+  }
 }
+
+window.exportDocumentBackup = function () {
+  const payload = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    title: docTitleEl?.value || "",
+    tag: docTagEl?.value || "",
+    pages: getPages().map(p => p.innerHTML),
+    presets,
+    aiHistory
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const safeName = (docTitleEl?.value || "scs-backup").replace(/[^a-zA-Zа-яА-Я0-9_-]+/g, "_").slice(0, 50) || "scs-backup";
+  a.href = url;
+  a.download = `${safeName}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast("Резервная копия .json скачана");
+};
+
+window.importDocumentBackup = function () {
+  const inp = document.createElement("input");
+  inp.type = "file";
+  inp.accept = ".json,application/json";
+  inp.onchange = () => {
+    const file = inp.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(String(reader.result || "{}"));
+        if (typeof data.title === "string" && docTitleEl) docTitleEl.value = data.title;
+        if (typeof data.tag === "string" && docTagEl) docTagEl.value = data.tag;
+        if (Array.isArray(data.pages) && data.pages.length) {
+          pagesStackEl.innerHTML = "";
+          data.pages.forEach(html => { activePageEl = createPageElement(html); });
+        }
+        if (Array.isArray(data.presets)) { presets = data.presets; persistPresets(); renderPresetsSidebar(); }
+        if (Array.isArray(data.aiHistory)) { aiHistory = data.aiHistory; renderAiHistory(); }
+        updateStats();
+        saveDocumentDraft(true);
+        showToast("Резервная копия восстановлена");
+      } catch {
+        showToast("Некорректный файл резервной копии .json");
+      }
+    };
+    reader.readAsText(file);
+  };
+  inp.click();
+};
 
 function saveAll() { persistPresets(); saveDocumentDraft(false); }
 
