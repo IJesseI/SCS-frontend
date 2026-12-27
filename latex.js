@@ -515,10 +515,13 @@
     text = text.replace(/\\\(([^)\n]+?)\\\)/g, (_, expr) => pushBlock(expr, false));
 
     text = esc(text)
+      .replace(/^\s*(?:\*{3,}|-{3,}|_{3,})\s*$/gm, `<hr class="ai-hr" />`)
       .replace(/`([^`]+)`/g, `<code class="ai-code">$1</code>`)
-      .replace(/\*\*([^*]+)\*\*/g, `<strong>$1</strong>`)
       .replace(/^###\s+(.+)$/gm, `<strong>$1</strong>`)
       .replace(/^##\s+(.+)$/gm, `<strong>$1</strong>`)
+      .replace(/^\s*[\*\-]\s+(.+)$/gm, `• $1`)
+      .replace(/\*\*([^*]+)\*\*/g, `<strong>$1</strong>`)
+      .replace(/\*([^*\n]+)\*/g, `<em>$1</em>`)
       .replace(/\n/g, "<br>");
     return text.replace(/\u0000B(\d+)\u0000/g, (_, idx) => blocks[Number(idx)]);
   }
