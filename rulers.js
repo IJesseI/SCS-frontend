@@ -476,6 +476,7 @@
     bindHandleEvents();
 
     viewport.addEventListener("scroll", scheduleRulerDraw, { passive: true });
+    window.addEventListener("scroll", scheduleRulerDraw, { passive: true });
     window.addEventListener("resize", scheduleRulerDraw, { passive: true });
 
     if (typeof ResizeObserver === "function") {
