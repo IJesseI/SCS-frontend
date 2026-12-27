@@ -57,7 +57,10 @@ window.applyPageSize = function (cfg) {
     stack.classList.remove("fixed-page-mode");
     document.documentElement.style.removeProperty("--fixed-page-w");
     document.documentElement.style.removeProperty("--fixed-page-h");
-    if (typeof window.refreshRulers === "function") window.refreshRulers();
+    requestAnimationFrame(() => {
+      if (typeof window.reflowAllPagesForCurrentSize === "function") window.reflowAllPagesForCurrentSize();
+      if (typeof window.refreshRulers === "function") window.refreshRulers();
+    });
     return;
   }
 
@@ -76,7 +79,11 @@ window.applyPageSize = function (cfg) {
   document.documentElement.style.setProperty("--fixed-page-w", w);
   document.documentElement.style.setProperty("--fixed-page-h", h);
   stack.classList.add("fixed-page-mode");
-  if (typeof window.refreshRulers === "function") window.refreshRulers();
+  requestAnimationFrame(() => {
+    if (typeof window.clampMarginsToCurrentSheet === "function") window.clampMarginsToCurrentSheet();
+    if (typeof window.reflowAllPagesForCurrentSize === "function") window.reflowAllPagesForCurrentSize();
+    if (typeof window.refreshRulers === "function") window.refreshRulers();
+  });
 };
 
 window.onPagePresetChange = function (presetKey) {
