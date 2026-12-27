@@ -889,6 +889,8 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
 }
 
 .pages-stack.fixed-page-mode .word-sheet {
+  height: var(--fixed-page-h, 297mm);
+  max-height: var(--fixed-page-h, 297mm);
   overflow: hidden;
 }
 
