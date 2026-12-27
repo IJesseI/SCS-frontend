@@ -53,16 +53,13 @@
   }
 
   function isRulerVisible() {
-    const saved = localStorage.getItem(STORAGE_RULER_VISIBLE_KEY);
-    return saved === null ? true : saved === "1";
+    return true;
   }
 
-  function setRulerVisible(visible) {
+  function setRulerVisible() {
     const ws = document.getElementById("rulers-workspace");
-    if (ws) ws.classList.toggle("rulers-hidden", !visible);
-    try { localStorage.setItem(STORAGE_RULER_VISIBLE_KEY, visible ? "1" : "0"); } catch {}
-    const btn = document.getElementById("btn-toggle-rulers");
-    if (btn) btn.classList.toggle("active", Boolean(visible));
+    if (ws) ws.classList.remove("rulers-hidden");
+    try { localStorage.removeItem(STORAGE_RULER_VISIBLE_KEY); } catch {}
     scheduleRulerDraw();
   }
 
