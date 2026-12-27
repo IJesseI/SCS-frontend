@@ -522,6 +522,7 @@ window.SCSModules = window.SCSModules || {};
     });
 
     if (shouldSaveDraft && typeof saveDocumentDraft === "function") saveDocumentDraft(true);
+    if (typeof window.refreshRulers === "function") window.refreshRulers();
   }
 
   window.applyHeadersFooters = function (cfg) {
