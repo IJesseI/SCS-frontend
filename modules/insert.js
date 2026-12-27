@@ -474,6 +474,17 @@ window.SCSModules = window.SCSModules || {};
         );
         page.appendChild(bottom);
       }
+      // Гарантируем редактируемый абзац между верхним и нижним колонтитулами
+      const middleNodes = Array.from(page.childNodes).filter(
+        n => !(n.nodeType === 1 && n.classList && n.classList.contains("scs-hf"))
+      );
+      const hasContent = middleNodes.some(n => (n.textContent || "").trim().length > 0 || n.nodeType === 1);
+      if (!hasContent) {
+        const p = document.createElement("p");
+        p.appendChild(document.createElement("br"));
+        const bottomEl = page.querySelector(":scope > .scs-hf-bottom");
+        page.insertBefore(p, bottomEl || null);
+      }
     });
     if (typeof saveDocumentDraft === "function") saveDocumentDraft(true);
   };
