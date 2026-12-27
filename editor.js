@@ -414,58 +414,323 @@ function getActivePage() {
 }
 function getAllPagesText() { return getPages().map(p => p.innerText || "").join("\n\n"); }
 
-function checkPageOverflowAndCreateNext(sheet) {
-  if (!sheet) return;
+let isPaginatingSheet = false;
+
+function isAtomicBlockNode(node) {
+  if (!node || node.nodeType !== 1) return false;
+  if (node.getAttribute && node.getAttribute("contenteditable") === "false") return true;
+  if (node.classList && (
+    node.classList.contains("scs-table-wrap") ||
+    node.classList.contains("resizable-media") ||
+    node.classList.contains("scs-toc-block") ||
+    node.classList.contains("math-inline")
+  )) return true;
+  const tag = node.tagName;
+  return tag === "IMG" || tag === "TABLE" || tag === "HR" || tag === "SVG" || tag === "CANVAS";
+}
+
+function getLastSplittableTextNode(root) {
+  if (!root) return null;
+  for (let i = root.childNodes.length - 1; i >= 0; i--) {
+    const ch = root.childNodes[i];
+    if (ch.nodeType === 3) {
+      if (ch.nodeValue && ch.nodeValue.length > 0) return ch;
+    } else if (ch.nodeType === 1 && !isAtomicBlockNode(ch)) {
+      const found = getLastSplittableTextNode(ch);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function findTextSplitIndex(sheet, textNode) {
+  const full = textNode.nodeValue || "";
+  if (!full.length) return 0;
+
+  let lo = 0;
+  let hi = full.length;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    textNode.nodeValue = full.slice(0, mid);
+    sheet.scrollTop = 0;
+    if (sheet.scrollHeight <= sheet.clientHeight + 1) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+
+  let splitAt = lo;
+  if (splitAt > 0 && splitAt < full.length) {
+    const lookbackStart = Math.max(1, splitAt - 30);
+    for (let j = splitAt - 1; j >= lookbackStart; j--) {
+      if (/\s/.test(full[j])) {
+        splitAt = j + 1;
+        break;
+      }
+    }
+  }
+  return splitAt;
+}
+
+function isEmptyPlaceholderBlock(node) {
+  if (!node || node.nodeType !== 1) return false;
+  if (node.tagName !== "P" && node.tagName !== "DIV") return false;
+  if (node.querySelector("img, table, svg, canvas, .math-inline, .resizable-media, .scs-table-wrap, .scs-toc-block")) return false;
+  return (node.textContent || "").replace(/\u200B/g, "").trim() === "";
+}
+
+function checkPageOverflowAndCreateNext(sheet, depth = 0) {
+  if (!sheet || depth > 25) return;
+  if (depth === 0 && isPaginatingSheet) return;
   const stack = document.getElementById("pages-stack");
   if (!stack || !stack.classList.contains("fixed-page-mode")) return;
 
-  if (sheet.scrollHeight > sheet.clientHeight + 2) {
+  sheet.scrollTop = 0;
+  if (sheet.scrollHeight <= sheet.clientHeight + 1) return;
+
+  if (depth === 0) isPaginatingSheet = true;
+  try {
     const pages = getPages();
     const idx = pages.indexOf(sheet);
-    let nextSheet = pages[idx + 1];
+    if (idx === -1) return;
 
+    let nextSheet = pages[idx + 1];
     if (!nextSheet) {
       nextSheet = createPageElement("");
       showToast(`Лист ${idx + 1} заполнен — создан лист ${idx + 2}`);
     }
 
-    const isHf = (n) => n && n.nodeType === 1 && n.classList && n.classList.contains("scs-hf");
-    const contentNodes = Array.from(sheet.childNodes).filter(n => !isHf(n));
-    const nextTopHf = nextSheet.querySelector(":scope > .scs-hf-top");
-    const nextBottomHf = nextSheet.querySelector(":scope > .scs-hf-bottom");
-    const insertTarget = nextTopHf ? nextTopHf.nextSibling : nextSheet.firstChild;
-
-    if (contentNodes.length > 1) {
-      const lastNode = contentNodes[contentNodes.length - 1];
-      if (insertTarget && insertTarget !== nextBottomHf) {
-        nextSheet.insertBefore(lastNode, insertTarget);
-      } else {
-        nextSheet.insertBefore(lastNode, nextBottomHf || null);
-      }
-    } else {
-      const existingEditable = Array.from(nextSheet.childNodes).filter(n => !isHf(n));
-      if (existingEditable.length === 0) {
-        const p = document.createElement("p");
-        p.appendChild(document.createElement("br"));
-        nextSheet.insertBefore(p, nextBottomHf || null);
-      }
-    }
-
-    activePageEl = nextSheet;
-    nextSheet.focus();
     const sel = window.getSelection();
-    if (sel) {
-      const editableNodes = Array.from(nextSheet.childNodes).filter(n => !isHf(n));
-      const target = editableNodes[editableNodes.length - 1] || nextSheet;
-      const range = document.createRange();
-      range.selectNodeContents(target);
-      range.collapse(false);
-      sel.removeAllRanges();
-      sel.addRange(range);
+    let wasCaretInSheet = false;
+    let caretNode = null;
+    let caretOffset = 0;
+    if (sel && sel.rangeCount > 0) {
+      const r = sel.getRangeAt(0);
+      if (sheet.contains(r.endContainer)) {
+        wasCaretInSheet = true;
+        caretNode = r.endContainer;
+        caretOffset = r.endOffset;
+      }
     }
 
-    updateStats();
-    saveDocumentDraft(true);
+    const movedNodes = [];
+    let caretMove = null; // { node, offset }
+    let guard = 0;
+
+    while (sheet.scrollHeight > sheet.clientHeight + 1 && sheet.lastChild && guard < 80) {
+      guard++;
+      const last = sheet.lastChild;
+
+      // 1. Текстовый узел прямо внутри листа
+      if (last.nodeType === 3) {
+        const orig = last.nodeValue || "";
+        const splitAt = findTextSplitIndex(sheet, last);
+        if (splitAt <= 0) {
+          last.nodeValue = orig;
+          if (sheet.childNodes.length > 1) {
+            if (wasCaretInSheet && caretNode === last) caretMove = { node: last, offset: caretOffset };
+            movedNodes.unshift(last);
+            last.remove();
+          } else {
+            break;
+          }
+        } else if (splitAt < orig.length) {
+          last.nodeValue = orig.slice(0, splitAt);
+          const tail = document.createTextNode(orig.slice(splitAt));
+          if (wasCaretInSheet && caretNode === last && caretOffset >= splitAt) {
+            caretMove = { node: tail, offset: caretOffset - splitAt };
+          } else if (wasCaretInSheet && caretNode === sheet && caretOffset >= sheet.childNodes.length) {
+            caretMove = { node: tail, offset: tail.nodeValue.length };
+          }
+          movedNodes.unshift(tail);
+          break;
+        } else {
+          last.nodeValue = orig;
+          break;
+        }
+        continue;
+      }
+
+      // 2. Атомарный элемент (картинка, таблица, формула, <br>, <hr> и т.д.)
+      if (last.nodeType !== 1 || isAtomicBlockNode(last) || last.tagName === "BR") {
+        if (sheet.childNodes.length > 1) {
+          if (wasCaretInSheet && caretNode && (last === caretNode || last.contains(caretNode))) {
+            caretMove = { node: caretNode, offset: caretOffset };
+          }
+          movedNodes.unshift(last);
+          last.remove();
+        } else {
+          break;
+        }
+        continue;
+      }
+
+      // 3. Обычный текстовый блок (<p>, <div>, <blockquote>, <h1>..<h6>, <span>)
+      const lastText = getLastSplittableTextNode(last);
+      if (lastText) {
+        const orig = lastText.nodeValue || "";
+        const splitAt = findTextSplitIndex(sheet, lastText);
+
+        if (splitAt > 0 && splitAt < orig.length) {
+          lastText.nodeValue = orig.slice(0, splitAt);
+          const tailText = document.createTextNode(orig.slice(splitAt));
+
+          const clone = last.cloneNode(false);
+          clone.removeAttribute("id");
+          clone.dataset.scsSplitCont = "1";
+
+          if (lastText.parentNode === last) {
+            clone.appendChild(tailText);
+            while (lastText.nextSibling) {
+              clone.appendChild(lastText.nextSibling);
+            }
+          } else {
+            // Сохраняем вложенный inline-тег (span/b/i и т.д.)
+            let inner = tailText;
+            let p = lastText.parentNode;
+            while (p && p !== last) {
+              const wrap = p.cloneNode(false);
+              wrap.removeAttribute("id");
+              wrap.appendChild(inner);
+              inner = wrap;
+              p = p.parentNode;
+            }
+            clone.appendChild(inner);
+          }
+
+          if (wasCaretInSheet && caretNode === lastText && caretOffset >= splitAt) {
+            caretMove = { node: tailText, offset: caretOffset - splitAt };
+          } else if (
+            wasCaretInSheet &&
+            ((caretNode === last && caretOffset >= last.childNodes.length) ||
+              (caretNode === sheet && caretOffset >= sheet.childNodes.length))
+          ) {
+            caretMove = { node: tailText, offset: tailText.nodeValue.length };
+          }
+          movedNodes.unshift(clone);
+          break;
+        }
+
+        // Не поместился даже первый символ lastText — восстанавливаем
+        lastText.nodeValue = orig;
+      }
+
+      // Переносим блок целиком, если перед ним есть ещё содержимое на листе
+      if (sheet.childNodes.length > 1) {
+        if (wasCaretInSheet && caretNode && (last === caretNode || last.contains(caretNode))) {
+          caretMove = { node: caretNode, offset: caretOffset };
+        }
+        movedNodes.unshift(last);
+        last.remove();
+      } else if (last.childNodes.length > 1) {
+        // Единственный блок на листе с несколькими дочерними узлами — выносим его последний узел
+        const sub = last.lastChild;
+        const clone = last.cloneNode(false);
+        clone.removeAttribute("id");
+        clone.dataset.scsSplitCont = "1";
+        if (wasCaretInSheet && caretNode && (sub === caretNode || sub.contains(caretNode))) {
+          caretMove = { node: caretNode, offset: caretOffset };
+        }
+        clone.appendChild(sub);
+        movedNodes.unshift(clone);
+      } else {
+        break;
+      }
+    }
+
+    // Вставляем перенесённые узлы в начало следующего листа
+    if (movedNodes.length > 0) {
+      if (nextSheet.childNodes.length === 1 && isEmptyPlaceholderBlock(nextSheet.firstChild)) {
+        nextSheet.firstChild.remove();
+      }
+
+      // Если перенесли продолжение того же абзаца, а на следующем листе уже есть его хвост — склеиваем без разрыва строки
+      const firstMoved = movedNodes[0];
+      const nextFirst = nextSheet.firstChild;
+      if (
+        movedNodes.length === 1 &&
+        firstMoved.nodeType === 3 &&
+        nextFirst &&
+        nextFirst.nodeType === 3
+      ) {
+        const addedLen = firstMoved.nodeValue.length;
+        nextFirst.nodeValue = firstMoved.nodeValue + nextFirst.nodeValue;
+        if (caretMove && caretMove.node === firstMoved) {
+          caretMove = { node: nextFirst, offset: Math.min(caretMove.offset, addedLen) };
+        }
+      } else if (
+        movedNodes.length === 1 &&
+        firstMoved.nodeType === 1 &&
+        firstMoved.dataset?.scsSplitCont === "1" &&
+        firstMoved.childNodes.length === 1 &&
+        firstMoved.firstChild.nodeType === 3 &&
+        nextFirst &&
+        nextFirst.nodeType === 1 &&
+        nextFirst.tagName === firstMoved.tagName &&
+        nextFirst.dataset?.scsSplitCont === "1"
+      ) {
+        const movedText = firstMoved.firstChild;
+        if (nextFirst.firstChild && nextFirst.firstChild.nodeType === 3) {
+          const addedLen = movedText.nodeValue.length;
+          nextFirst.firstChild.nodeValue = movedText.nodeValue + nextFirst.firstChild.nodeValue;
+          if (caretMove && caretMove.node === movedText) {
+            caretMove = { node: nextFirst.firstChild, offset: Math.min(caretMove.offset, addedLen) };
+          }
+        } else {
+          nextFirst.insertBefore(movedText, nextFirst.firstChild);
+        }
+      } else {
+        const anchor = nextSheet.firstChild;
+        movedNodes.forEach(node => nextSheet.insertBefore(node, anchor));
+      }
+    }
+
+    // Если курсор был в перенесённой части — переводим фокус и курсор в точную позицию на следующем листе
+    if (caretMove && nextSheet.contains(caretMove.node)) {
+      activePageEl = nextSheet;
+      nextSheet.focus({ preventScroll: true });
+      if (sel) {
+        const range = document.createRange();
+        if (caretMove.node.nodeType === 3) {
+          const maxOff = caretMove.node.nodeValue.length;
+          range.setStart(caretMove.node, Math.max(0, Math.min(caretMove.offset, maxOff)));
+        } else {
+          range.selectNodeContents(caretMove.node);
+          range.collapse(false);
+        }
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      nextSheet.closest(".page-frame")?.scrollIntoView({ block: "nearest" });
+    } else if (wasCaretInSheet && !sheet.contains(caretNode)) {
+      activePageEl = nextSheet;
+      nextSheet.focus({ preventScroll: true });
+      if (sel) {
+        const range = document.createRange();
+        const target = nextSheet.firstChild || nextSheet;
+        range.selectNodeContents(target);
+        range.collapse(false);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      nextSheet.closest(".page-frame")?.scrollIntoView({ block: "nearest" });
+    }
+
+    sheet.scrollTop = 0;
+    nextSheet.scrollTop = 0;
+
+    // Каскадно переносим, если переполнился и следующий лист (например, после вставки большого текста)
+    if (nextSheet.scrollHeight > nextSheet.clientHeight + 1) {
+      checkPageOverflowAndCreateNext(nextSheet, depth + 1);
+    }
+
+    if (depth === 0) {
+      updateStats();
+    }
+  } finally {
+    if (depth === 0) isPaginatingSheet = false;
   }
 }
 
@@ -477,11 +742,16 @@ function createPageElement(initialHtml = "") {
   caption.className = "page-caption";
   caption.innerHTML = `<span class="page-num-label">Лист 1</span><button type="button" class="page-del-btn" title="Удалить этот лист">Удалить лист</button>`;
 
+  const paper = document.createElement("div");
+  paper.className = "page-paper";
+
   const sheet = document.createElement("div");
   sheet.className = "word-sheet";
   sheet.contentEditable = "true";
   sheet.dataset.placeholder = "Начни писать научный текст здесь... Нажми на любую формулу, чтобы редактировать её вживую.";
   sheet.innerHTML = initialHtml;
+  // Очищаем возможные старые .scs-hf, сохранившиеся внутри листа от предыдущих версий
+  sheet.querySelectorAll(".scs-hf").forEach(el => el.remove());
 
   caption.querySelector(".page-del-btn").addEventListener("click", () => {
     if (getPages().length <= 1) return showToast("Нельзя удалить последний лист");
@@ -501,12 +771,27 @@ function createPageElement(initialHtml = "") {
   sheet.addEventListener("focus", () => { activePageEl = sheet; updateFormatToolbarState(); });
   sheet.addEventListener("keyup", () => { activePageEl = sheet; saveSelection(); updateFormatToolbarState(); });
   sheet.addEventListener("mouseup", () => { activePageEl = sheet; saveSelection(); updateFormatToolbarState(); });
+  sheet.addEventListener("scroll", () => {
+    const stack = document.getElementById("pages-stack");
+    if (stack && stack.classList.contains("fixed-page-mode") && sheet.scrollTop !== 0) {
+      sheet.scrollTop = 0;
+    }
+  });
   sheet.addEventListener("input", () => {
     activePageEl = sheet;
-    normalizePageMedia(sheet);
-    updateStats();
+    const stack = document.getElementById("pages-stack");
+    if (stack && stack.classList.contains("fixed-page-mode")) {
+      if (sheet.scrollTop) sheet.scrollTop = 0;
+      if (sheet.scrollHeight > sheet.clientHeight + 1) {
+        checkPageOverflowAndCreateNext(sheet);
+      }
+    }
     clearTimeout(autoPageTimer);
-    autoPageTimer = setTimeout(() => checkPageOverflowAndCreateNext(sheet), 40);
+    autoPageTimer = setTimeout(() => {
+      normalizePageMedia(sheet);
+      updateStats();
+      saveDocumentDraft(true);
+    }, 180);
   });
 
   sheet.addEventListener("paste", (event) => {
@@ -536,11 +821,17 @@ function createPageElement(initialHtml = "") {
         return;
       }
     }
-    setTimeout(() => { normalizePageMedia(sheet); updateStats(); }, 30);
+    setTimeout(() => {
+      normalizePageMedia(sheet);
+      checkPageOverflowAndCreateNext(sheet);
+      updateStats();
+      saveDocumentDraft(true);
+    }, 30);
   });
 
+  paper.appendChild(sheet);
   frame.appendChild(caption);
-  frame.appendChild(sheet);
+  frame.appendChild(paper);
   pagesStackEl.appendChild(frame);
   normalizePageMedia(sheet);
   refreshPageNumbers();
@@ -555,6 +846,7 @@ function refreshPageNumbers() {
     if (label) label.textContent = `Лист ${idx + 1}`;
     if (delBtn) delBtn.classList.toggle("hidden", frames.length <= 1);
   });
+  if (typeof window.syncHeadersFooters === "function") window.syncHeadersFooters();
 }
 
 function insertNewSheet() {
@@ -2915,12 +3207,15 @@ function saveDocumentDraft(silent = false) {
 }
 
 window.exportDocumentBackup = function () {
+  let headersFooters = null;
+  try { headersFooters = JSON.parse(localStorage.getItem("scs-headers-footers-v1") || "null"); } catch {}
   const payload = {
     version: 1,
     exportedAt: new Date().toISOString(),
     title: docTitleEl?.value || "",
     tag: docTagEl?.value || "",
     pages: getPages().map(p => p.innerHTML),
+    headersFooters,
     presets,
     aiHistory
   };
@@ -2951,6 +3246,10 @@ window.importDocumentBackup = function () {
         if (Array.isArray(data.pages) && data.pages.length) {
           pagesStackEl.innerHTML = "";
           data.pages.forEach(html => { activePageEl = createPageElement(html); });
+        }
+        if (data.headersFooters && typeof data.headersFooters === "object") {
+          try { localStorage.setItem("scs-headers-footers-v1", JSON.stringify(data.headersFooters)); } catch {}
+          if (typeof window.syncHeadersFooters === "function") window.syncHeadersFooters();
         }
         if (Array.isArray(data.presets)) { presets = data.presets; persistPresets(); renderPresetsSidebar(); }
         if (Array.isArray(data.aiHistory)) { aiHistory = data.aiHistory; renderAiHistory(); }
@@ -3007,6 +3306,7 @@ function loadState() {
 
   loadWorkspaceLayout();
   if (typeof window.applyPageSize === "function") window.applyPageSize();
+  if (typeof window.syncHeadersFooters === "function") window.syncHeadersFooters();
   loadDocFont();
   renderAiHistory();
   updateStats();
