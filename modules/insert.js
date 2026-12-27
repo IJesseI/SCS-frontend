@@ -388,6 +388,195 @@ window.SCSModules = window.SCSModules || {};
   };
 
   window.insertAxisBlock = window.openAxisModal;
+
+  /* === Колонтитулы (верхний и нижний) === */
+  const HF_STORAGE_KEY = "scs-headers-footers-v1";
+  const HF_STYLES = [
+    { id: "classic", label: "Классический (тонкая линия)" },
+    { id: "minimal", label: "Минимализм (без линий)" },
+    { id: "accent", label: "Акцентный (цветная линия)" },
+    { id: "boxed", label: "В рамке (с фоном)" },
+    { id: "gost", label: "Академический / ГОСТ" }
+  ];
+
+  function loadHfConfig() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(HF_STORAGE_KEY) || "null");
+      if (saved && typeof saved === "object") return saved;
+    } catch {}
+    return {
+      style: "classic",
+      headerEnabled: false,
+      headerLeft: "{title}",
+      headerCenter: "",
+      headerRight: "{date}",
+      footerEnabled: true,
+      footerLeft: "",
+      footerCenter: "Стр. {page} из {total}",
+      footerRight: ""
+    };
+  }
+
+  function resolveHfTokens(tpl, pageNum, totalPages) {
+    const title = (document.getElementById("doc-title")?.value || "").trim();
+    const date = new Date().toLocaleDateString("ru-RU");
+    return String(tpl || "")
+      .replace(/\{page\}/gi, String(pageNum))
+      .replace(/\{total\}/gi, String(totalPages))
+      .replace(/\{title\}/gi, title)
+      .replace(/\{date\}/gi, date);
+  }
+
+  function buildHfBar(kind, leftText, centerText, rightText, styleId) {
+    const bar = document.createElement("div");
+    bar.className = `scs-hf scs-hf-${kind} scs-hf-style-${styleId}`;
+    bar.setAttribute("contenteditable", "false");
+    bar.dataset.scsHf = kind;
+
+    const l = document.createElement("span");
+    l.className = "scs-hf-cell scs-hf-left";
+    l.textContent = leftText;
+
+    const c = document.createElement("span");
+    c.className = "scs-hf-cell scs-hf-center";
+    c.textContent = centerText;
+
+    const r = document.createElement("span");
+    r.className = "scs-hf-cell scs-hf-right";
+    r.textContent = rightText;
+
+    bar.appendChild(l);
+    bar.appendChild(c);
+    bar.appendChild(r);
+    return bar;
+  }
+
+  window.applyHeadersFooters = function (cfg) {
+    const pages = typeof getPages === "function" ? getPages() : Array.from(document.querySelectorAll(".word-sheet"));
+    const total = pages.length || 1;
+    pages.forEach((page, idx) => {
+      page.querySelectorAll(":scope > .scs-hf").forEach(el => el.remove());
+      if (!cfg) return;
+      const num = idx + 1;
+      if (cfg.headerEnabled) {
+        const top = buildHfBar(
+          "top",
+          resolveHfTokens(cfg.headerLeft, num, total),
+          resolveHfTokens(cfg.headerCenter, num, total),
+          resolveHfTokens(cfg.headerRight, num, total),
+          cfg.style || "classic"
+        );
+        page.insertBefore(top, page.firstChild);
+      }
+      if (cfg.footerEnabled) {
+        const bottom = buildHfBar(
+          "bottom",
+          resolveHfTokens(cfg.footerLeft, num, total),
+          resolveHfTokens(cfg.footerCenter, num, total),
+          resolveHfTokens(cfg.footerRight, num, total),
+          cfg.style || "classic"
+        );
+        page.appendChild(bottom);
+      }
+    });
+    if (typeof saveDocumentDraft === "function") saveDocumentDraft(true);
+  };
+
+  function ensureHfModal() {
+    let modal = document.getElementById("scs-hf-modal");
+    if (modal) return modal;
+    modal = document.createElement("div");
+    modal.id = "scs-hf-modal";
+    modal.className = "modal hidden";
+    modal.innerHTML = `
+      <div class="modal-backdrop" onclick="closeModal('scs-hf-modal')"></div>
+      <div class="modal-card" style="max-width:560px;">
+        <div class="modal-head">
+          <h3>Колонтитулы (верхний и нижний)</h3>
+          <button type="button" class="icon-btn" onclick="closeModal('scs-hf-modal')">✕</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <label class="ribbon-field" style="justify-content:space-between;">
+            <span>Стиль оформления:</span>
+            <select id="hf-style-select" class="font-select" style="min-width:240px;">
+              ${HF_STYLES.map(s => `<option value="${s.id}">${s.label}</option>`).join("")}
+            </select>
+          </label>
+          <div style="font-size:12px;opacity:0.78;">
+            Доступные подстановки: <code>{page}</code> — номер листа, <code>{total}</code> — всего листов, <code>{title}</code> — заголовок, <code>{date}</code> — дата.
+          </div>
+
+          <fieldset style="border:1px solid var(--border);border-radius:8px;padding:10px;">
+            <legend style="padding:0 6px;font-size:13px;">
+              <label><input type="checkbox" id="hf-top-enabled" /> Верхний колонтитул</label>
+            </legend>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">
+              <input id="hf-top-left" class="axis-dark-input" type="text" placeholder="Слева" />
+              <input id="hf-top-center" class="axis-dark-input" type="text" placeholder="По центру" />
+              <input id="hf-top-right" class="axis-dark-input" type="text" placeholder="Справа" />
+            </div>
+          </fieldset>
+
+          <fieldset style="border:1px solid var(--border);border-radius:8px;padding:10px;">
+            <legend style="padding:0 6px;font-size:13px;">
+              <label><input type="checkbox" id="hf-bot-enabled" /> Нижний колонтитул</label>
+            </legend>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">
+              <input id="hf-bot-left" class="axis-dark-input" type="text" placeholder="Слева" />
+              <input id="hf-bot-center" class="axis-dark-input" type="text" placeholder="По центру" />
+              <input id="hf-bot-right" class="axis-dark-input" type="text" placeholder="Справа" />
+            </div>
+          </fieldset>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="flat-btn" onclick="removeHeadersFooters()">Убрать все</button>
+          <button type="button" class="flat-btn" onclick="closeModal('scs-hf-modal')">Отмена</button>
+          <button type="button" class="flat-btn primary" onclick="saveAndApplyHeadersFooters()">Применить</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    return modal;
+  }
+
+  window.openHeadersFootersModal = function () {
+    const modal = ensureHfModal();
+    const cfg = loadHfConfig();
+    document.getElementById("hf-style-select").value = cfg.style || "classic";
+    document.getElementById("hf-top-enabled").checked = Boolean(cfg.headerEnabled);
+    document.getElementById("hf-top-left").value = cfg.headerLeft || "";
+    document.getElementById("hf-top-center").value = cfg.headerCenter || "";
+    document.getElementById("hf-top-right").value = cfg.headerRight || "";
+    document.getElementById("hf-bot-enabled").checked = Boolean(cfg.footerEnabled);
+    document.getElementById("hf-bot-left").value = cfg.footerLeft || "";
+    document.getElementById("hf-bot-center").value = cfg.footerCenter || "";
+    document.getElementById("hf-bot-right").value = cfg.footerRight || "";
+    modal.classList.remove("hidden");
+  };
+
+  window.saveAndApplyHeadersFooters = function () {
+    const cfg = {
+      style: document.getElementById("hf-style-select").value || "classic",
+      headerEnabled: Boolean(document.getElementById("hf-top-enabled").checked),
+      headerLeft: document.getElementById("hf-top-left").value,
+      headerCenter: document.getElementById("hf-top-center").value,
+      headerRight: document.getElementById("hf-top-right").value,
+      footerEnabled: Boolean(document.getElementById("hf-bot-enabled").checked),
+      footerLeft: document.getElementById("hf-bot-left").value,
+      footerCenter: document.getElementById("hf-bot-center").value,
+      footerRight: document.getElementById("hf-bot-right").value
+    };
+    localStorage.setItem(HF_STORAGE_KEY, JSON.stringify(cfg));
+    window.applyHeadersFooters(cfg);
+    closeModal("scs-hf-modal");
+    showToast("Колонтитулы применены ко всем листам");
+  };
+
+  window.removeHeadersFooters = function () {
+    window.applyHeadersFooters(null);
+    closeModal("scs-hf-modal");
+    showToast("Колонтитулы удалены");
+  };
 })();
 
 window.SCSModules.insert = {
@@ -397,10 +586,11 @@ window.SCSModules.insert = {
     return `
       <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openSymbolsModal()">Ω Символ / Буква</button>
       <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openConstructsModal()">{ [ ( Матрица / Система</button>
-      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="triggerImageInsert()">▣ Фото (JPEG)</button>
+      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="triggerImageInsert()">▣ Фото (JPG/PNG/WebP)</button>
       <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openGraphModal()">ƒ(x) График / GeoGebra</button>
       <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openAxisModal()">—●— Ось</button>
       <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openTocInsertModal()">☰ Оглавление</button>
+      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openHeadersFootersModal()">▭ Колонтитулы</button>
       <button class="tool-btn" onmousedown="event.preventDefault()" onclick="insertNewSheet()">⊞ Новый лист</button>
     `;
   }
