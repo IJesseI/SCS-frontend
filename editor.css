@@ -1069,15 +1069,15 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
     background: #fff !important;
   }
   .word-sheet {
-    display: flex !important;
-    flex-direction: column !important;
+    position: relative !important;
+    display: block !important;
     min-height: 296mm !important;
     height: 296mm !important;
     width: 210mm !important;
     overflow: hidden !important;
     box-shadow: none !important;
     border: none !important;
-    margin: 0 auto !important;
+    margin: 0 !important;
     padding: 20mm 15mm 20mm 30mm !important;
     color: #000 !important;
     background: #fff !important;
@@ -1086,6 +1086,21 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
   }
   .word-sheet:last-child { page-break-after: auto; }
   .scs-hf { color: #000 !important; }
+  .scs-hf-top {
+    position: absolute !important;
+    top: 8mm !important;
+    left: 30mm !important;
+    right: 15mm !important;
+    margin: 0 !important;
+  }
+  .scs-hf-bottom {
+    position: absolute !important;
+    bottom: 8mm !important;
+    left: 30mm !important;
+    right: 15mm !important;
+    margin: 0 !important;
+    padding-top: 4px !important;
+  }
   .scs-hf-cell { background: transparent !important; box-shadow: none !important; }
   .scs-hf-cell:empty::before { content: none !important; display: none !important; }
 }
