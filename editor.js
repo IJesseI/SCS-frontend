@@ -429,21 +429,33 @@ function checkPageOverflowAndCreateNext(sheet) {
       showToast(`Лист ${idx + 1} заполнен — создан лист ${idx + 2}`);
     }
 
-    const lastNode = sheet.lastChild;
-    if (lastNode && sheet.childNodes.length > 1) {
-      if (nextSheet.firstChild) {
-        nextSheet.insertBefore(lastNode, nextSheet.firstChild);
+    const isHf = (n) => n && n.nodeType === 1 && n.classList && n.classList.contains("scs-hf");
+    const contentNodes = Array.from(sheet.childNodes).filter(n => !isHf(n));
+    const nextTopHf = nextSheet.querySelector(":scope > .scs-hf-top");
+    const nextBottomHf = nextSheet.querySelector(":scope > .scs-hf-bottom");
+    const insertTarget = nextTopHf ? nextTopHf.nextSibling : nextSheet.firstChild;
+
+    if (contentNodes.length > 1) {
+      const lastNode = contentNodes[contentNodes.length - 1];
+      if (insertTarget && insertTarget !== nextBottomHf) {
+        nextSheet.insertBefore(lastNode, insertTarget);
       } else {
-        nextSheet.appendChild(lastNode);
+        nextSheet.insertBefore(lastNode, nextBottomHf || null);
       }
+    } else {
+      const p = document.createElement("p");
+      p.appendChild(document.createElement("br"));
+      nextSheet.insertBefore(p, nextBottomHf || null);
     }
 
     activePageEl = nextSheet;
     nextSheet.focus();
     const sel = window.getSelection();
     if (sel) {
+      const editableNodes = Array.from(nextSheet.childNodes).filter(n => !isHf(n));
+      const target = editableNodes[editableNodes.length - 1] || nextSheet;
       const range = document.createRange();
-      range.selectNodeContents(nextSheet);
+      range.selectNodeContents(target);
       range.collapse(false);
       sel.removeAllRanges();
       sel.addRange(range);
