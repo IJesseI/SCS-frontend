@@ -404,8 +404,6 @@ window.SCSModules = window.SCSModules || {};
       const saved = JSON.parse(localStorage.getItem(HF_STORAGE_KEY) || "null");
       if (saved && typeof saved === "object") {
         if (!saved.overrides || typeof saved.overrides !== "object") saved.overrides = {};
-        if (typeof saved.headerLine !== "boolean") saved.headerLine = saved.style !== "minimal";
-        if (typeof saved.footerLine !== "boolean") saved.footerLine = saved.style !== "minimal";
         return saved;
       }
     } catch {}
@@ -446,10 +444,9 @@ window.SCSModules = window.SCSModules || {};
     } catch {}
   }
 
-  function buildHfBar(kind, texts, styleId, pageIdx, showLine) {
+  function buildHfBar(kind, texts, styleId, pageIdx, showLine = true) {
     const bar = document.createElement("div");
-    const lineCls = showLine ? "scs-hf-has-line" : "scs-hf-no-line";
-    bar.className = `scs-hf scs-hf-${kind} scs-hf-style-${styleId} ${lineCls}`;
+    bar.className = `scs-hf scs-hf-${kind} scs-hf-style-${styleId}${showLine === false ? " scs-hf-no-line" : ""}`;
     bar.dataset.scsHf = kind;
 
     const specs = [
@@ -511,8 +508,7 @@ window.SCSModules = window.SCSModules || {};
           ov.top && ov.top[1] != null ? ov.top[1] : resolveHfTokens(cfg.headerCenter, num, total),
           ov.top && ov.top[2] != null ? ov.top[2] : resolveHfTokens(cfg.headerRight, num, total)
         ];
-        const showTopLine = typeof cfg.headerLine === "boolean" ? cfg.headerLine : cfg.style !== "minimal";
-        const topBar = buildHfBar("top", topTexts, cfg.style || "classic", idx, showTopLine);
+        const topBar = buildHfBar("top", topTexts, cfg.style || "classic", idx, cfg.headerLine !== false);
         paper.insertBefore(topBar, sheet);
       }
 
@@ -522,8 +518,7 @@ window.SCSModules = window.SCSModules || {};
           ov.bottom && ov.bottom[1] != null ? ov.bottom[1] : resolveHfTokens(cfg.footerCenter, num, total),
           ov.bottom && ov.bottom[2] != null ? ov.bottom[2] : resolveHfTokens(cfg.footerRight, num, total)
         ];
-        const showBotLine = typeof cfg.footerLine === "boolean" ? cfg.footerLine : cfg.style !== "minimal";
-        const botBar = buildHfBar("bottom", botTexts, cfg.style || "classic", idx, showBotLine);
+        const botBar = buildHfBar("bottom", botTexts, cfg.style || "classic", idx, cfg.footerLine !== false);
         paper.appendChild(botBar);
       }
     });
@@ -562,7 +557,7 @@ window.SCSModules = window.SCSModules || {};
         <div style="display:flex;flex-direction:column;gap:12px;">
           <label class="ribbon-field" style="justify-content:space-between;">
             <span>Стиль оформления:</span>
-            <select id="hf-style-select" class="font-select" style="min-width:240px;" onchange="onHfStyleSelectChange(this.value)">
+            <select id="hf-style-select" class="font-select" style="min-width:240px;">
               ${HF_STYLES.map(s => `<option value="${s.id}">${s.label}</option>`).join("")}
             </select>
           </label>
@@ -579,8 +574,8 @@ window.SCSModules = window.SCSModules || {};
               <input id="hf-top-center" class="axis-dark-input" type="text" placeholder="По центру" />
               <input id="hf-top-right" class="axis-dark-input" type="text" placeholder="Справа" />
             </div>
-            <label style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;cursor:pointer;">
-              <input type="checkbox" id="hf-top-line" checked /> Показывать разделительную линию
+            <label style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;opacity:0.85;cursor:pointer;">
+              <input type="checkbox" id="hf-top-line" checked /> Показывать линию
             </label>
           </fieldset>
 
@@ -593,8 +588,8 @@ window.SCSModules = window.SCSModules || {};
               <input id="hf-bot-center" class="axis-dark-input" type="text" placeholder="По центру" />
               <input id="hf-bot-right" class="axis-dark-input" type="text" placeholder="Справа" />
             </div>
-            <label style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;cursor:pointer;">
-              <input type="checkbox" id="hf-bot-line" checked /> Показывать разделительную линию
+            <label style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;opacity:0.85;cursor:pointer;">
+              <input type="checkbox" id="hf-bot-line" checked /> Показывать линию
             </label>
           </fieldset>
         </div>
@@ -609,25 +604,17 @@ window.SCSModules = window.SCSModules || {};
     return modal;
   }
 
-  window.onHfStyleSelectChange = function (styleId) {
-    const defaultLine = styleId !== "minimal";
-    const topLineEl = document.getElementById("hf-top-line");
-    const botLineEl = document.getElementById("hf-bot-line");
-    if (topLineEl) topLineEl.checked = defaultLine;
-    if (botLineEl) botLineEl.checked = defaultLine;
-  };
-
   window.openHeadersFootersModal = function () {
     const modal = ensureHfModal();
     const cfg = loadHfConfig();
     document.getElementById("hf-style-select").value = cfg.style || "classic";
     document.getElementById("hf-top-enabled").checked = Boolean(cfg.headerEnabled);
-    document.getElementById("hf-top-line").checked = Boolean(cfg.headerLine);
+    document.getElementById("hf-top-line").checked = cfg.headerLine !== false;
     document.getElementById("hf-top-left").value = cfg.headerLeft || "";
     document.getElementById("hf-top-center").value = cfg.headerCenter || "";
     document.getElementById("hf-top-right").value = cfg.headerRight || "";
     document.getElementById("hf-bot-enabled").checked = Boolean(cfg.footerEnabled);
-    document.getElementById("hf-bot-line").checked = Boolean(cfg.footerLine);
+    document.getElementById("hf-bot-line").checked = cfg.footerLine !== false;
     document.getElementById("hf-bot-left").value = cfg.footerLeft || "";
     document.getElementById("hf-bot-center").value = cfg.footerCenter || "";
     document.getElementById("hf-bot-right").value = cfg.footerRight || "";
