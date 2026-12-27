@@ -879,7 +879,8 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
 .scs-m-overline { border-top: 1px solid currentColor; padding-top: 1px; display: inline-block; }
 .scs-m-underline { border-bottom: 1px solid currentColor; padding-bottom: 1px; display: inline-block; }
 .scs-m-accent { display: inline-flex; flex-direction: column; align-items: center; vertical-align: baseline; line-height: 1; }
-.scs-m-accent-mark { font-size: 0.65em; line-height: 0.55; margin-bottom: -1px; user-select: none; }
+.scs-m-accent-mark { font-size: 0.65em; line-height: 0.35; margin-bottom: -0.22em; user-select: none; }
+.ai-hr { border: 0; border-top: 1px solid var(--border); margin: 10px 0; }
 .scs-m-accent-body { display: inline-block; min-width: 0.4em; }
 .scs-m-frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 3px; font-size: 0.88em; }
 .scs-m-num { padding: 0 4px 1px; border-bottom: 1px solid currentColor; width: 100%; text-align: center; }
@@ -912,8 +913,33 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
 .scs-m-case-cell:empty::before { content: "\200B"; }
 
 @media (max-width: 1440px) {
-  .editor-layout { grid-template-columns: var(--ai-width) minmax(0, 1fr); }
+  .editor-layout { grid-template-columns: minmax(280px, var(--ai-width)) minmax(0, 1fr); }
+  .ai-sidebar { position: sticky; top: 12px; height: calc(100vh - 24px); max-height: calc(100vh - 24px); }
   .presets-sidebar { grid-column: 1 / -1; position: static; max-height: none; }
+}
+
+@media print {
+  body { background: #fff !important; color: #000 !important; }
+  .ribbon, .ai-sidebar, .presets-sidebar, .dev-toolbar, .editor-topbar, .tabs-bar, .toast, .modal-overlay, #calc-window, .ai-formula-actions, .ai-formula-btns {
+    display: none !important;
+  }
+  .editor-layout, .pages-viewport, .pages-stack {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+  .word-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 auto !important;
+    padding: 20mm 15mm 20mm 30mm !important;
+    color: #000 !important;
+    background: #fff !important;
+    page-break-after: always;
+  }
+  .word-sheet:last-child { page-break-after: auto; }
 }
 
 @media (max-width: 1000px) {
