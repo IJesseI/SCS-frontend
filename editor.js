@@ -443,9 +443,12 @@ function checkPageOverflowAndCreateNext(sheet) {
         nextSheet.insertBefore(lastNode, nextBottomHf || null);
       }
     } else {
-      const p = document.createElement("p");
-      p.appendChild(document.createElement("br"));
-      nextSheet.insertBefore(p, nextBottomHf || null);
+      const existingEditable = Array.from(nextSheet.childNodes).filter(n => !isHf(n));
+      if (existingEditable.length === 0) {
+        const p = document.createElement("p");
+        p.appendChild(document.createElement("br"));
+        nextSheet.insertBefore(p, nextBottomHf || null);
+      }
     }
 
     activePageEl = nextSheet;
