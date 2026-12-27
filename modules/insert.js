@@ -435,9 +435,20 @@ window.SCSModules = window.SCSModules || {};
     const makeCell = (cls, text, placeholder) => {
       const span = document.createElement("span");
       span.className = `scs-hf-cell ${cls}`;
-      span.setAttribute("contenteditable", "true");
+      // Редактирование опциональное — по двойному клику, чтобы случайный ввод не попадал в колонтитул
+      span.setAttribute("contenteditable", "false");
+      span.title = "Двойной клик — редактировать";
       span.dataset.placeholder = placeholder;
       span.textContent = text;
+      span.addEventListener("dblclick", (e) => {
+        e.stopPropagation();
+        span.setAttribute("contenteditable", "true");
+        span.focus();
+      });
+      span.addEventListener("blur", () => {
+        span.setAttribute("contenteditable", "false");
+        if (typeof saveDocumentDraft === "function") saveDocumentDraft(true);
+      });
       return span;
     };
 
@@ -580,10 +591,45 @@ window.SCSModules = window.SCSModules || {};
   };
 
   window.removeHeadersFooters = function () {
+    localStorage.removeItem(HF_STORAGE_KEY);
     window.applyHeadersFooters(null);
     closeModal("scs-hf-modal");
     showToast("Колонтитулы удалены");
   };
+
+  // Автоматически дублируем колонтитулы на новые листы (при автопереносе или кнопке «Новый лист»)
+  let hfObserverTimer = null;
+  function setupHfAutoSync() {
+    const stack = document.getElementById("pages-stack");
+    if (!stack || stack.dataset.hfObserved) return;
+    stack.dataset.hfObserved = "1";
+    const obs = new MutationObserver(() => {
+      const raw = localStorage.getItem(HF_STORAGE_KEY);
+      if (!raw) return;
+      clearTimeout(hfObserverTimer);
+      hfObserverTimer = setTimeout(() => {
+        const cfg = loadHfConfig();
+        if (!cfg.headerEnabled && !cfg.footerEnabled) return;
+        const pages = typeof getPages === "function" ? getPages() : Array.from(document.querySelectorAll(".word-sheet"));
+        const total = pages.length || 1;
+        pages.forEach((page, idx) => {
+          const num = idx + 1;
+          if (cfg.headerEnabled && !page.querySelector(":scope > .scs-hf-top")) {
+            page.insertBefore(buildHfBar("top", resolveHfTokens(cfg.headerLeft, num, total), resolveHfTokens(cfg.headerCenter, num, total), resolveHfTokens(cfg.headerRight, num, total), cfg.style || "classic"), page.firstChild);
+          }
+          if (cfg.footerEnabled && !page.querySelector(":scope > .scs-hf-bottom")) {
+            page.appendChild(buildHfBar("bottom", resolveHfTokens(cfg.footerLeft, num, total), resolveHfTokens(cfg.footerCenter, num, total), resolveHfTokens(cfg.footerRight, num, total), cfg.style || "classic"));
+          }
+        });
+      }, 120);
+    });
+    obs.observe(stack, { childList: true });
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", setupHfAutoSync);
+  } else {
+    setupHfAutoSync();
+  }
 })();
 
 window.SCSModules.insert = {
