@@ -881,6 +881,47 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
 .scs-m-accent { display: inline-flex; flex-direction: column; align-items: center; vertical-align: baseline; line-height: 1; }
 .scs-m-accent-mark { font-size: 0.65em; line-height: 0.35; margin-bottom: -0.22em; user-select: none; }
 .ai-hr { border: 0; border-top: 1px solid var(--border); margin: 10px 0; }
+
+/* === Колонтитулы === */
+.scs-hf {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #64748b;
+  padding: 6px 4px;
+  user-select: none;
+}
+.scs-hf-top { margin-bottom: 14px; }
+.scs-hf-bottom { margin-top: 20px; }
+.scs-hf-left { text-align: left; }
+.scs-hf-center { text-align: center; }
+.scs-hf-right { text-align: right; }
+
+.scs-hf-style-classic.scs-hf-top { border-bottom: 1px solid #cbd5e1; }
+.scs-hf-style-classic.scs-hf-bottom { border-top: 1px solid #cbd5e1; }
+
+.scs-hf-style-minimal { opacity: 0.72; font-size: 11px; border: none; }
+
+.scs-hf-style-accent { color: #4f46e5; font-weight: 500; }
+.scs-hf-style-accent.scs-hf-top { border-bottom: 2px solid #6366f1; }
+.scs-hf-style-accent.scs-hf-bottom { border-top: 2px solid #6366f1; }
+
+.scs-hf-style-boxed {
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+
+.scs-hf-style-gost {
+  font-family: "Times New Roman", Georgia, serif;
+  font-size: 12pt;
+  color: #0f172a;
+}
+.scs-hf-style-gost.scs-hf-top { border-bottom: 1px solid #0f172a; }
+.scs-hf-style-gost.scs-hf-bottom { border-top: 1px solid #0f172a; }
 .scs-m-accent-body { display: inline-block; min-width: 0.4em; }
 .scs-m-frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 3px; font-size: 0.88em; }
 .scs-m-num { padding: 0 4px 1px; border-bottom: 1px solid currentColor; width: 100%; text-align: center; }
