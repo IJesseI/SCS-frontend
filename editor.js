@@ -2210,7 +2210,19 @@ function confirmInsertTable() {
   attachTableResizers(wrap);
   setActiveTable(wrap);
   switchRibbonTab("tables");
-  wrap.querySelector("tbody td, thead th")?.focus();
+  const firstCell = wrap.querySelector("tbody td, thead th");
+  if (firstCell) {
+    firstCell.focus();
+    const sel = window.getSelection();
+    if (sel) {
+      const r = document.createRange();
+      r.selectNodeContents(firstCell);
+      r.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(r);
+      savedRange = r.cloneRange();
+    }
+  }
   updateStats();
   saveDocumentDraft(true);
   showToast("Таблица вставлена — кликните вне неё, чтобы скрыть панель управления");
