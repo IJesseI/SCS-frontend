@@ -131,6 +131,10 @@ window.SCSModules.dev = {
         <span class="ribbon-hint">пробелов</span>
       </label>
       <span class="ribbon-sep"></span>
+      <button class="tool-btn accent-tool" onclick="window.print()">⎙ Печать / PDF</button>
+      <button class="tool-btn" onclick="exportDocumentBackup()">↓ Бэкап .json</button>
+      <button class="tool-btn" onclick="importDocumentBackup()">↑ Восстановить .json</button>
+      <span class="ribbon-sep"></span>
       <button class="tool-btn accent-tool" id="btn-layout-mode" onclick="toggleLayoutEditMode()">◫ Режим макета (тянуть панели)</button>
       <button class="tool-btn" onclick="resetWorkspaceLayout()">↺ Сбросить ширину панелей</button>
       <button class="tool-btn" onclick="togglePanelVisibility('ai')">Показать / скрыть AI</button>
