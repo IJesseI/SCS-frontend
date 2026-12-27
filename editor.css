@@ -995,6 +995,24 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
     color: #000 !important;
     margin: 0 !important;
     padding: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  body * {
+    visibility: hidden !important;
+  }
+  .pages-viewport,
+  .pages-stack,
+  .word-sheet,
+  .word-sheet * {
+    visibility: visible !important;
+  }
+  .pages-viewport,
+  .pages-stack {
+    overflow: visible !important;
+    max-height: none !important;
+    height: auto !important;
+    border: none !important;
   }
   .topbar,
   .layout-mode-banner,
