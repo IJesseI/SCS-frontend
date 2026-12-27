@@ -430,24 +430,20 @@ window.SCSModules = window.SCSModules || {};
   function buildHfBar(kind, leftText, centerText, rightText, styleId) {
     const bar = document.createElement("div");
     bar.className = `scs-hf scs-hf-${kind} scs-hf-style-${styleId}`;
-    bar.setAttribute("contenteditable", "false");
     bar.dataset.scsHf = kind;
 
-    const l = document.createElement("span");
-    l.className = "scs-hf-cell scs-hf-left";
-    l.textContent = leftText;
+    const makeCell = (cls, text, placeholder) => {
+      const span = document.createElement("span");
+      span.className = `scs-hf-cell ${cls}`;
+      span.setAttribute("contenteditable", "true");
+      span.dataset.placeholder = placeholder;
+      span.textContent = text;
+      return span;
+    };
 
-    const c = document.createElement("span");
-    c.className = "scs-hf-cell scs-hf-center";
-    c.textContent = centerText;
-
-    const r = document.createElement("span");
-    r.className = "scs-hf-cell scs-hf-right";
-    r.textContent = rightText;
-
-    bar.appendChild(l);
-    bar.appendChild(c);
-    bar.appendChild(r);
+    bar.appendChild(makeCell("scs-hf-left", leftText, "Слева"));
+    bar.appendChild(makeCell("scs-hf-center", centerText, "По центру"));
+    bar.appendChild(makeCell("scs-hf-right", rightText, "Справа"));
     return bar;
   }
 
