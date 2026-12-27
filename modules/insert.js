@@ -620,6 +620,16 @@ window.SCSModules = window.SCSModules || {};
           if (cfg.footerEnabled && !page.querySelector(":scope > .scs-hf-bottom")) {
             page.appendChild(buildHfBar("bottom", resolveHfTokens(cfg.footerLeft, num, total), resolveHfTokens(cfg.footerCenter, num, total), resolveHfTokens(cfg.footerRight, num, total), cfg.style || "classic"));
           }
+          const middleNodes = Array.from(page.childNodes).filter(
+            n => !(n.nodeType === 1 && n.classList && n.classList.contains("scs-hf"))
+          );
+          const hasContent = middleNodes.some(n => (n.textContent || "").trim().length > 0 || n.nodeType === 1);
+          if (!hasContent) {
+            const p = document.createElement("p");
+            p.appendChild(document.createElement("br"));
+            const bottomEl = page.querySelector(":scope > .scs-hf-bottom");
+            page.insertBefore(p, bottomEl || null);
+          }
         });
       }, 120);
     });
