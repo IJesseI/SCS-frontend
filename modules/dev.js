@@ -57,6 +57,7 @@ window.applyPageSize = function (cfg) {
     stack.classList.remove("fixed-page-mode");
     document.documentElement.style.removeProperty("--fixed-page-w");
     document.documentElement.style.removeProperty("--fixed-page-h");
+    if (typeof window.refreshRulers === "function") window.refreshRulers();
     return;
   }
 
@@ -75,6 +76,7 @@ window.applyPageSize = function (cfg) {
   document.documentElement.style.setProperty("--fixed-page-w", w);
   document.documentElement.style.setProperty("--fixed-page-h", h);
   stack.classList.add("fixed-page-mode");
+  if (typeof window.refreshRulers === "function") window.refreshRulers();
 };
 
 window.onPagePresetChange = function (presetKey) {
@@ -132,6 +134,8 @@ window.SCSModules.dev = {
       </label>
       <span class="ribbon-sep"></span>
       <button class="tool-btn accent-tool" onclick="window.print()">⎙ Печать / PDF</button>
+      <button class="tool-btn" id="btn-toggle-rulers" onclick="toggleWordRulers()" title="Показать или скрыть линейки Word">📏 Линейки</button>
+      <button class="tool-btn" onclick="applyGostMargins()" title="Установить поля ГОСТ: 30 / 15 / 20 / 20 мм">Поля ГОСТ</button>
       <button class="tool-btn" onclick="exportDocumentBackup()">↓ Бэкап .json</button>
       <button class="tool-btn" onclick="importDocumentBackup()">↑ Восстановить .json</button>
       <span class="ribbon-sep"></span>
@@ -145,5 +149,9 @@ window.SCSModules.dev = {
   onMount() {
     const btn = document.getElementById("btn-layout-mode");
     if (btn) btn.classList.toggle("active", Boolean(layoutEditMode));
+    const rBtn = document.getElementById("btn-toggle-rulers");
+    if (rBtn && typeof window.isWordRulersVisible === "function") {
+      rBtn.classList.toggle("active", Boolean(window.isWordRulersVisible()));
+    }
   }
 };
