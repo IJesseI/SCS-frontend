@@ -63,21 +63,27 @@
     scheduleRulerDraw();
   }
 
+  function getAllPapers() {
+    const stack = document.getElementById("pages-stack");
+    if (!stack) return [];
+    return Array.from(stack.querySelectorAll(".page-paper"));
+  }
+
   function getTrackedPaper() {
     const viewport = document.getElementById("pages-viewport");
-    const stack = document.getElementById("pages-stack");
-    if (!viewport || !stack) return null;
-
-    const papers = Array.from(stack.querySelectorAll(".page-paper"));
-    if (!papers.length) return null;
+    const papers = getAllPapers();
+    if (!viewport || !papers.length) return papers[0] || null;
 
     const vpRect = viewport.getBoundingClientRect();
+    const visTop = Math.max(vpRect.top, 0);
+    const visBottom = Math.min(vpRect.bottom, window.innerHeight || vpRect.bottom);
+
     let bestPaper = null;
     let bestOverlap = -1;
 
     for (const paper of papers) {
       const r = paper.getBoundingClientRect();
-      const overlap = Math.max(0, Math.min(r.bottom, vpRect.bottom) - Math.max(r.top, vpRect.top));
+      const overlap = Math.max(0, Math.min(r.bottom, visBottom) - Math.max(r.top, visTop));
       if (overlap > bestOverlap) {
         bestOverlap = overlap;
         bestPaper = paper;
@@ -217,7 +223,7 @@
     positionHandle(document.getElementById("ruler-h-right"), "h", xText1, 2, w - 2);
   }
 
-  function drawVerticalRuler(paper, sheet, colors) {
+  function drawVerticalRuler(trackedPaper, colors) {
     const wrap = document.getElementById("ruler-v-wrap");
     const canvas = document.getElementById("ruler-v-canvas");
     if (!wrap || !canvas) return;
@@ -229,83 +235,101 @@
     ctx.fillStyle = colors.bg;
     ctx.fillRect(0, 0, w, h);
 
-    if (!paper || !sheet) return;
+    const papers = getAllPapers();
+    if (!papers.length) return;
 
-    const paperRect = paper.getBoundingClientRect();
-    const sheetRect = sheet.getBoundingClientRect();
-    const sheetStyle = getComputedStyle(sheet);
-    const padT = parseFloat(sheetStyle.paddingTop) || 0;
-    const padB = parseFloat(sheetStyle.paddingBottom) || 0;
+    let handleTopY = NaN;
+    let handleBottomY = NaN;
 
-    const yPaper0 = paperRect.top - wrapRect.top;
-    const yPaper1 = paperRect.bottom - wrapRect.top;
-    const yText0 = sheetRect.top + padT - wrapRect.top;
-    const yText1 = sheetRect.bottom - padB - wrapRect.top;
+    for (const paper of papers) {
+      const sheet = paper.querySelector(".word-sheet");
+      if (!sheet) continue;
 
-    // Поля (верхнее и нижнее)
-    ctx.fillStyle = colors.marginBg;
-    ctx.fillRect(0, yPaper0, w, Math.max(0, yText0 - yPaper0));
-    ctx.fillRect(0, yText1, w, Math.max(0, yPaper1 - yText1));
+      const paperRect = paper.getBoundingClientRect();
+      const yPaper0 = paperRect.top - wrapRect.top;
+      const yPaper1 = paperRect.bottom - wrapRect.top;
 
-    // Рабочая текстовая область
-    ctx.fillStyle = colors.trackBg;
-    ctx.fillRect(2, yText0, w - 4, Math.max(0, yText1 - yText0));
+      // Пропускаем листы, полностью вышедшие за видимую область вертикальной линейки
+      if (yPaper1 < -20 || yPaper0 > h + 20) continue;
 
-    // Границы листа
-    ctx.strokeStyle = colors.border;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, Math.round(yPaper0) + 0.5);
-    ctx.lineTo(w, Math.round(yPaper0) + 0.5);
-    ctx.moveTo(0, Math.round(yPaper1) - 0.5);
-    ctx.lineTo(w, Math.round(yPaper1) - 0.5);
-    ctx.stroke();
+      const sheetRect = sheet.getBoundingClientRect();
+      const sheetStyle = getComputedStyle(sheet);
+      const padT = parseFloat(sheetStyle.paddingTop) || 0;
+      const padB = parseFloat(sheetStyle.paddingBottom) || 0;
 
-    // Штрихи и числа в сантиметрах от верхнего поля
-    const minStep = Math.ceil((yPaper0 - yText0) / (PX_PER_MM * 2.5));
-    const maxStep = Math.floor((yPaper1 - yText0) / (PX_PER_MM * 2.5));
+      const yText0 = sheetRect.top + padT - wrapRect.top;
+      const yText1 = sheetRect.bottom - padB - wrapRect.top;
 
-    ctx.strokeStyle = colors.tick;
-    ctx.fillStyle = colors.text;
-    ctx.font = "10px system-ui, -apple-system, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
+      if (paper === trackedPaper) {
+        handleTopY = yText0;
+        handleBottomY = yText1;
+      }
 
-    for (let step = minStep; step <= maxStep; step++) {
-      const y = yText0 + step * PX_PER_MM * 2.5;
-      if (y < -12 || y > h + 12) continue;
-      const absStep = Math.abs(step);
-      const py = Math.round(y) + 0.5;
+      // Поля (верхнее и нижнее)
+      ctx.fillStyle = colors.marginBg;
+      ctx.fillRect(0, yPaper0, w, Math.max(0, yText0 - yPaper0));
+      ctx.fillRect(0, yText1, w, Math.max(0, yPaper1 - yText1));
 
-      if (absStep % 4 === 0) {
-        const cm = absStep / 4;
-        if (cm > 0) {
-          ctx.save();
-          ctx.translate(w / 2, y);
-          ctx.rotate(-Math.PI / 2);
-          ctx.fillText(String(cm), 0, 0);
-          ctx.restore();
+      // Рабочая текстовая область
+      ctx.fillStyle = colors.trackBg;
+      ctx.fillRect(2, yText0, w - 4, Math.max(0, yText1 - yText0));
+
+      // Границы листа
+      ctx.strokeStyle = colors.border;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, Math.round(yPaper0) + 0.5);
+      ctx.lineTo(w, Math.round(yPaper0) + 0.5);
+      ctx.moveTo(0, Math.round(yPaper1) - 0.5);
+      ctx.lineTo(w, Math.round(yPaper1) - 0.5);
+      ctx.stroke();
+
+      // Штрихи и числа в сантиметрах от верхнего поля
+      const minStep = Math.ceil((yPaper0 - yText0) / (PX_PER_MM * 2.5));
+      const maxStep = Math.floor((yPaper1 - yText0) / (PX_PER_MM * 2.5));
+
+      ctx.strokeStyle = colors.tick;
+      ctx.fillStyle = colors.text;
+      ctx.font = "10px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      for (let step = minStep; step <= maxStep; step++) {
+        const y = yText0 + step * PX_PER_MM * 2.5;
+        if (y < -12 || y > h + 12) continue;
+        const absStep = Math.abs(step);
+        const py = Math.round(y) + 0.5;
+
+        if (absStep % 4 === 0) {
+          const cm = absStep / 4;
+          if (cm > 0) {
+            ctx.save();
+            ctx.translate(w / 2, y);
+            ctx.rotate(-Math.PI / 2);
+            ctx.fillText(String(cm), 0, 0);
+            ctx.restore();
+          }
+          ctx.beginPath();
+          ctx.moveTo(w - 5, py);
+          ctx.lineTo(w, py);
+          ctx.stroke();
+        } else if (absStep % 2 === 0) {
+          ctx.beginPath();
+          ctx.moveTo(w - 9, py);
+          ctx.lineTo(w - 2, py);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(w - 6, py);
+          ctx.lineTo(w - 2, py);
+          ctx.stroke();
         }
-        ctx.beginPath();
-        ctx.moveTo(w - 5, py);
-        ctx.lineTo(w, py);
-        ctx.stroke();
-      } else if (absStep % 2 === 0) {
-        ctx.beginPath();
-        ctx.moveTo(w - 9, py);
-        ctx.lineTo(w - 2, py);
-        ctx.stroke();
-      } else {
-        ctx.beginPath();
-        ctx.moveTo(w - 6, py);
-        ctx.lineTo(w - 2, py);
-        ctx.stroke();
       }
     }
 
-    // Позиционируем ползунки верхнего и нижнего полей
-    positionHandle(document.getElementById("ruler-v-top"), "v", yText0, 2, h - 2);
-    positionHandle(document.getElementById("ruler-v-bottom"), "v", yText1, 2, h - 2);
+    // Позиционируем ползунки верхнего и нижнего полей активного/видимого листа
+    positionHandle(document.getElementById("ruler-v-top"), "v", handleTopY, 2, h - 2);
+    positionHandle(document.getElementById("ruler-v-bottom"), "v", handleBottomY, 2, h - 2);
   }
 
   function drawRulersNow() {
@@ -317,7 +341,7 @@
     const sheet = paper ? paper.querySelector(".word-sheet") : null;
     const colors = getThemeColors();
     drawHorizontalRuler(paper, sheet, colors);
-    drawVerticalRuler(paper, sheet, colors);
+    drawVerticalRuler(paper, colors);
   }
 
   function scheduleRulerDraw() {
@@ -445,8 +469,10 @@
         hideDragOverlay();
         applyPageMargins(margins, true);
 
-        // Проверяем переполнение после изменения полей
-        if (typeof getPages === "function" && typeof checkPageOverflowAndCreateNext === "function") {
+        // Переразбиваем листы после изменения полей
+        if (typeof window.reflowAllPagesForCurrentSize === "function") {
+          window.reflowAllPagesForCurrentSize();
+        } else if (typeof getPages === "function" && typeof checkPageOverflowAndCreateNext === "function") {
           const pages = getPages();
           if (pages.length) checkPageOverflowAndCreateNext(pages[0]);
         }
@@ -502,12 +528,41 @@
   global.isWordRulersVisible = isRulerVisible;
   global.refreshRulers = scheduleRulerDraw;
   global.applyPageMargins = applyPageMargins;
+  global.clampMarginsToCurrentSheet = function () {
+    const paper = getTrackedPaper();
+    if (!paper) return;
+    const sheet = paper.querySelector(".word-sheet");
+    if (!sheet) return;
+    const r = sheet.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return;
+    const wMm = r.width / PX_PER_MM;
+    const hMm = r.height / PX_PER_MM;
+    const m = loadPageMargins();
+    let changed = false;
+    if (m.left + m.right > wMm - 40) {
+      const half = Math.max(5, Math.floor((wMm - 40) / 2));
+      m.left = Math.min(m.left, half);
+      m.right = Math.min(m.right, half);
+      changed = true;
+    }
+    if (m.top + m.bottom > hMm - 50) {
+      const half = Math.max(3, Math.floor((hMm - 50) / 2));
+      m.top = Math.min(m.top, half);
+      m.bottom = Math.min(m.bottom, half);
+      changed = true;
+    }
+    if (changed) applyPageMargins(m, true);
+    else scheduleRulerDraw();
+  };
+
   global.applyGostMargins = function () {
     applyPageMargins(GOST_MARGINS, true);
+    if (typeof window.reflowAllPagesForCurrentSize === "function") window.reflowAllPagesForCurrentSize();
     if (typeof showToast === "function") showToast("Установлены поля ГОСТ: левое 30 мм, правое 15 мм, верх/низ 20 мм");
   };
   global.resetPageMargins = function () {
     applyPageMargins(DEFAULT_MARGINS, true);
+    if (typeof window.reflowAllPagesForCurrentSize === "function") window.reflowAllPagesForCurrentSize();
     if (typeof showToast === "function") showToast("Поля листа сброшены");
   };
 
