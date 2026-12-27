@@ -518,7 +518,7 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
   grid-template-rows: 26px minmax(0, 1fr);
   border: 1px solid var(--border);
   background: var(--surface);
-  overflow: hidden;
+  overflow: visible;
 }
 
 .rulers-workspace.rulers-hidden {
@@ -535,6 +535,9 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
 .ruler-corner {
   grid-column: 1;
   grid-row: 1;
+  position: sticky;
+  top: 0;
+  z-index: 16;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -555,7 +558,9 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
 .ruler-h-wrap {
   grid-column: 2;
   grid-row: 1;
-  position: relative;
+  position: sticky;
+  top: 0;
+  z-index: 15;
   overflow: hidden;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
