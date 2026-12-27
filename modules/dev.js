@@ -141,6 +141,8 @@ window.SCSModules.dev = {
       </label>
       <span class="ribbon-sep"></span>
       <button class="tool-btn accent-tool" onclick="window.print()">⎙ Печать / PDF</button>
+      <button class="tool-btn accent-tool" onclick="openSheetLayoutModal()" title="Открыть макет листа и двигать колонтитулы линейкой">📐 Режим изменения листа</button>
+      <button class="tool-btn" onclick="openRulerSettingsModal()" title="Тонкая настройка делений (сотые), шага привязки и точных полей">⚙ Настройка линеек</button>
       <button class="tool-btn" onclick="applyGostMargins()" title="Установить поля ГОСТ: 30 / 15 / 20 / 20 мм">Поля ГОСТ</button>
       <button class="tool-btn" onclick="exportDocumentBackup()">↓ Бэкап .json</button>
       <button class="tool-btn" onclick="importDocumentBackup()">↑ Восстановить .json</button>
