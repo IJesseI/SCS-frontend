@@ -407,12 +407,12 @@ window.SCSModules = window.SCSModules || {};
     return {
       style: "classic",
       headerEnabled: false,
-      headerLeft: "{title}",
+      headerLeft: "",
       headerCenter: "",
-      headerRight: "{date}",
+      headerRight: "",
       footerEnabled: true,
       footerLeft: "",
-      footerCenter: "Стр. {page} из {total}",
+      footerCenter: "",
       footerRight: ""
     };
   }
