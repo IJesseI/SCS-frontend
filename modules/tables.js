@@ -219,7 +219,7 @@ window.SCSModules.tables = {
             onmousedown="event.preventDefault()" onclick="toggleRibbonGroup(this, event)"
             data-tip-title="Строки, столбцы и ячейки"
             data-tip-desc="Добавление/удаление строк и столбцов, объединение выделенных через Shift+Клик ячеек, разбиение и сброс размеров.">
-            ⊞ Строки и ячейки <span class="rg-chev">▾</span>
+            Строки и ячейки <span class="rg-chev">▾</span>
           </button>
           <div class="ribbon-subgroup-popover">
             <div class="ribbon-sub-title">Структура таблицы</div>
@@ -241,13 +241,13 @@ window.SCSModules.tables = {
             <div class="ribbon-sub-row">
               <button class="tool-btn" onmousedown="event.preventDefault()" onclick="mergeSelectedTableCells()"
                 data-tip-title="Объединить ячейки (Merge)" data-tip-key="Shift+Клик"
-                data-tip-desc="Выделите диапазон ячеек с зажатым Shift, затем нажмите сюда, чтобы слить их в одну.">⊞ Объединить</button>
+                data-tip-desc="Выделите диапазон ячеек с зажатым Shift, затем нажмите сюда, чтобы слить их в одну.">Объединить</button>
               <button class="tool-btn" onmousedown="event.preventDefault()" onclick="splitActiveTableCell()"
                 data-tip-title="Разбить ячейку (Split)"
-                data-tip-desc="Разъединяет ранее объединённую ячейку обратно на отдельные ячейки.">⊟ Разбить</button>
+                data-tip-desc="Разъединяет ранее объединённую ячейку обратно на отдельные ячейки.">Разбить</button>
               <button class="tool-btn" onmousedown="event.preventDefault()" onclick="resetActiveTableSizes()"
                 data-tip-title="Сбросить ширину и высоту"
-                data-tip-desc="Возвращает всем столбцам и строкам таблицы равномерные размеры по умолчанию.">↺ Сбросить размеры</button>
+                data-tip-desc="Возвращает всем столбцам и строкам таблицы равномерные размеры по умолчанию.">Сбросить размеры</button>
             </div>
           </div>
         </div>
@@ -257,7 +257,7 @@ window.SCSModules.tables = {
             onmousedown="event.preventDefault()" onclick="toggleRibbonGroup(this, event)"
             data-tip-title="Оформление таблицы и ячейки"
             data-tip-desc="Строка заголовков, название таблицы, чередование полос, компактный вид, заливка и вертикальное выравнивание ячеек.">
-            🎨 Оформление <span class="rg-chev">▾</span>
+            Оформление <span class="rg-chev">▾</span>
           </button>
           <div class="ribbon-subgroup-popover">
             <div class="ribbon-sub-title">Отображение таблицы</div>
@@ -280,14 +280,14 @@ window.SCSModules.tables = {
               <label class="color-tool-wrap"
                 data-tip-title="Заливка ячейки"
                 data-tip-desc="Задаёт цвет фона активной ячейки или выделенного через Shift+Клик диапазона.">
-                <span>▨</span>
+                <span>Фон</span>
                 <input type="color" value="#1e293b" oninput="applyActiveCellFill(this.value)" />
               </label>
               <select class="font-select"
                 data-tip-title="Вертикальное выравнивание"
                 data-tip-desc="Выравнивает текст в ячейке по верхнему краю, по центру или по нижнему краю."
                 onchange="if(this.value) applyActiveCellVAlign(this.value)">
-                <option value="">Выравнивание ↕</option>
+                <option value="">Выравнивание</option>
                 <option value="top">По верху</option>
                 <option value="middle">По центру</option>
                 <option value="bottom">По низу</option>
@@ -301,7 +301,7 @@ window.SCSModules.tables = {
             onmousedown="event.preventDefault()" onclick="toggleRibbonGroup(this, event)"
             data-tip-title="Границы таблицы"
             data-tip-desc="Настройка области границ (все, внешние, горизонтальные, без границ), стиля линий, толщины и цвета.">
-            ▦ Границы <span class="rg-chev">▾</span>
+            Границы <span class="rg-chev">▾</span>
           </button>
           <div class="ribbon-subgroup-popover">
             <div class="ribbon-sub-title">Параметры линий и рамки</div>
@@ -335,7 +335,7 @@ window.SCSModules.tables = {
               <label class="color-tool-wrap"
                 data-tip-title="Цвет границ"
                 data-tip-desc="Задаёт цвет линий активной таблицы.">
-                <span>▦</span>
+                <span>Цвет</span>
                 <input type="color" value="${borderColor}" oninput="updateActiveTableBorder('color', this.value)" />
               </label>
             </div>
@@ -344,14 +344,14 @@ window.SCSModules.tables = {
 
         <button class="tool-btn danger-inline" onmousedown="event.preventDefault()" onclick="tableActionActive('del-tbl')"
           data-tip-title="Удалить таблицу"
-          data-tip-desc="Удаляет активную таблицу с листа (можно вернуть через Ctrl+Z).">✕ Удалить</button>
+          data-tip-desc="Удаляет активную таблицу с листа (можно вернуть через Ctrl+Z).">Удалить</button>
       `
       : `<span class="ribbon-hint">Кликните внутрь любой таблицы на листе, чтобы открыть группы её настроек</span>`;
 
     return `
       <button class="tool-btn accent-tool" onmousedown="event.preventDefault()" onclick="openTableModal()"
         data-tip-title="Конструктор таблиц и импорт Excel"
-        data-tip-desc="Открывает окно создания таблицы с заполнением ячеек, настройкой границ, отключением названия и импортом .xlsx/.csv/буфера Excel.">▦ Создать / Импорт Excel</button>
+        data-tip-desc="Открывает окно создания таблицы с заполнением ячеек, настройкой границ, отключением названия и импортом .xlsx/.csv/буфера Excel.">Создать / Импорт Excel</button>
       <button class="tool-btn" onmousedown="event.preventDefault()" onclick="quickInsertTable(2, 2)"
         data-tip-title="Быстрый шаблон 2×2"
         data-tip-desc="Открывает конструктор таблицы, сразу предзаполненный на 2 строки и 2 столбца.">2×2</button>
