@@ -707,13 +707,13 @@
     box.id = "zoom-controls";
     box.className = "zoom-controls";
     box.innerHTML = `
-      <button type="button" class="zoom-btn" onclick="toggleOutlinePanel()" title="Дерево документа (заголовки)">☰ Структура</button>
-      <button type="button" class="zoom-btn" onclick="openFindReplaceBar(false)" title="Поиск и замена (Ctrl+F)">🔍</button>
+      <button type="button" class="zoom-btn" onclick="toggleOutlinePanel()" title="Дерево документа (заголовки)">Структура</button>
+      <button type="button" class="zoom-btn" onclick="openFindReplaceBar(false)" title="Поиск и замена (Ctrl+F)">Поиск</button>
       <button type="button" class="zoom-btn" onclick="setEditorZoom(${currentZoom} - 10)" title="Уменьшить">−</button>
       <input type="range" id="zoom-slider" min="50" max="200" step="5" value="${currentZoom}" oninput="setEditorZoom(this.value)" />
       <button type="button" class="zoom-btn" onclick="setEditorZoom(${currentZoom} + 10)" title="Увеличить">+</button>
       <span id="zoom-label" class="zoom-label" onclick="setEditorZoom(100)" title="Сбросить на 100%">${currentZoom}%</span>
-      <button type="button" class="zoom-btn" onclick="fitEditorZoomToWidth()" title="По ширине окна">⤢</button>
+      <button type="button" class="zoom-btn" onclick="fitEditorZoomToWidth()" title="По ширине окна">По ширине</button>
     `;
     footer.insertBefore(box, document.getElementById("save-state"));
     if (currentZoom !== 100) global.setEditorZoom(currentZoom);
@@ -794,9 +794,9 @@
       <button type="button" onmousedown="event.preventDefault()" onclick="execFormat('superscript')" title="Надстрочный">x²</button>
       <button type="button" onmousedown="event.preventDefault()" onclick="execFormat('subscript')" title="Подстрочный">x₂</button>
       <button type="button" onmousedown="event.preventDefault()" onclick="execFormat('formatBlock', 'H2')" title="Заголовок 2">H2</button>
-      <button type="button" onmousedown="event.preventDefault()" onclick="insertHyperlinkPrompt()" title="Ссылка">🔗</button>
-      <button type="button" onmousedown="event.preventDefault()" onclick="addMarginComment()" title="Комментарий на полях">💬</button>
-      <button type="button" onmousedown="event.preventDefault()" onclick="clearSelectionFormatting()" title="Очистить формат">Tx</button>
+      <button type="button" onmousedown="event.preventDefault()" onclick="insertHyperlinkPrompt()" title="Ссылка">Ссылка</button>
+      <button type="button" onmousedown="event.preventDefault()" onclick="addMarginComment()" title="Комментарий на полях">Коммент.</button>
+      <button type="button" onmousedown="event.preventDefault()" onclick="clearSelectionFormatting()" title="Очистить формат">Сброс</button>
     `;
     document.body.appendChild(tb);
     return tb;
