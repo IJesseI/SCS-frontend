@@ -3390,10 +3390,49 @@ body.light .scs-rich-tooltip {
   border-radius: 0;
 }
 
+/* Разбиение длинной таблицы при автопагинации — продолжение не дублирует заголовок таблицы */
+.doc-table-wrap[data-scs-tbl-cont="1"] .doc-table-title {
+  display: none !important;
+}
+
 @media print {
+  @page scs-landscape {
+    size: A4 landscape;
+    margin: 0;
+  }
+  .page-frame.page-landscape {
+    page: scs-landscape;
+    width: 297mm !important;
+  }
   .page-frame,
   .page-paper,
   .word-sheet {
     border-radius: 0 !important;
+  }
+  .word-sheet p,
+  .word-sheet div,
+  .word-sheet li,
+  .word-sheet blockquote {
+    orphans: 2;
+    widows: 2;
+  }
+  .word-sheet h1,
+  .word-sheet h2,
+  .word-sheet h3,
+  .word-sheet h4,
+  .word-sheet h5,
+  .word-sheet h6,
+  .doc-table-title {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  .resizable-media,
+  .scs-eq-block,
+  .doc-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .doc-table thead {
+    display: table-header-group;
   }
 }
