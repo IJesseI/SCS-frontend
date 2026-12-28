@@ -409,6 +409,8 @@ window.SCSModules = window.SCSModules || {};
     } catch {}
     return {
       style: "classic",
+      differentFirstPage: false,
+      startPageNumber: 1,
       headerEnabled: false,
       headerLine: true,
       headerLeft: "",
@@ -499,14 +501,19 @@ window.SCSModules = window.SCSModules || {};
 
       if (!cfg || (!cfg.headerEnabled && !cfg.footerEnabled)) return;
 
-      const num = idx + 1;
+      // Особый колонтитул для первой страницы (титульник без номера)
+      if (idx === 0 && cfg.differentFirstPage) return;
+
+      const startNum = Math.max(1, parseInt(cfg.startPageNumber, 10) || 1);
+      const num = idx + startNum;
+      const totalDisplay = total + startNum - 1;
       const ov = (cfg.overrides && cfg.overrides[idx]) || {};
 
       if (cfg.headerEnabled) {
         const topTexts = [
-          ov.top && ov.top[0] != null ? ov.top[0] : resolveHfTokens(cfg.headerLeft, num, total),
-          ov.top && ov.top[1] != null ? ov.top[1] : resolveHfTokens(cfg.headerCenter, num, total),
-          ov.top && ov.top[2] != null ? ov.top[2] : resolveHfTokens(cfg.headerRight, num, total)
+          ov.top && ov.top[0] != null ? ov.top[0] : resolveHfTokens(cfg.headerLeft, num, totalDisplay),
+          ov.top && ov.top[1] != null ? ov.top[1] : resolveHfTokens(cfg.headerCenter, num, totalDisplay),
+          ov.top && ov.top[2] != null ? ov.top[2] : resolveHfTokens(cfg.headerRight, num, totalDisplay)
         ];
         const topBar = buildHfBar("top", topTexts, cfg.style || "classic", idx, cfg.headerLine !== false);
         paper.insertBefore(topBar, sheet);
@@ -514,9 +521,9 @@ window.SCSModules = window.SCSModules || {};
 
       if (cfg.footerEnabled) {
         const botTexts = [
-          ov.bottom && ov.bottom[0] != null ? ov.bottom[0] : resolveHfTokens(cfg.footerLeft, num, total),
-          ov.bottom && ov.bottom[1] != null ? ov.bottom[1] : resolveHfTokens(cfg.footerCenter, num, total),
-          ov.bottom && ov.bottom[2] != null ? ov.bottom[2] : resolveHfTokens(cfg.footerRight, num, total)
+          ov.bottom && ov.bottom[0] != null ? ov.bottom[0] : resolveHfTokens(cfg.footerLeft, num, totalDisplay),
+          ov.bottom && ov.bottom[1] != null ? ov.bottom[1] : resolveHfTokens(cfg.footerCenter, num, totalDisplay),
+          ov.bottom && ov.bottom[2] != null ? ov.bottom[2] : resolveHfTokens(cfg.footerRight, num, totalDisplay)
         ];
         const botBar = buildHfBar("bottom", botTexts, cfg.style || "classic", idx, cfg.footerLine !== false);
         paper.appendChild(botBar);
@@ -564,6 +571,15 @@ window.SCSModules = window.SCSModules || {};
           <div style="font-size:12px;opacity:0.78;">
             Доступные подстановки: <code>{page}</code> — номер листа, <code>{total}</code> — всего листов, <code>{title}</code> — заголовок, <code>{date}</code> — дата.
           </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;font-size:12px;">
+            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+              <input type="checkbox" id="hf-diff-first" /> Особый колонтитул (скрыть на 1-й / титульной странице)
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:6px;">
+              Начать нумерацию с:
+              <input type="number" id="hf-start-page" class="axis-dark-input" min="1" max="999" value="1" style="width:64px;" />
+            </label>
+          </div>
 
           <fieldset style="border:1px solid var(--border);border-radius:8px;padding:10px;">
             <legend style="padding:0 6px;font-size:13px;">
@@ -608,6 +624,8 @@ window.SCSModules = window.SCSModules || {};
     const modal = ensureHfModal();
     const cfg = loadHfConfig();
     document.getElementById("hf-style-select").value = cfg.style || "classic";
+    document.getElementById("hf-diff-first").checked = Boolean(cfg.differentFirstPage);
+    document.getElementById("hf-start-page").value = String(Math.max(1, parseInt(cfg.startPageNumber, 10) || 1));
     document.getElementById("hf-top-enabled").checked = Boolean(cfg.headerEnabled);
     document.getElementById("hf-top-line").checked = cfg.headerLine !== false;
     document.getElementById("hf-top-left").value = cfg.headerLeft || "";
@@ -624,6 +642,8 @@ window.SCSModules = window.SCSModules || {};
   window.saveAndApplyHeadersFooters = function () {
     const cfg = {
       style: document.getElementById("hf-style-select").value || "classic",
+      differentFirstPage: Boolean(document.getElementById("hf-diff-first").checked),
+      startPageNumber: Math.max(1, parseInt(document.getElementById("hf-start-page").value, 10) || 1),
       headerEnabled: Boolean(document.getElementById("hf-top-enabled").checked),
       headerLine: Boolean(document.getElementById("hf-top-line").checked),
       headerLeft: document.getElementById("hf-top-left").value,
@@ -662,6 +682,12 @@ window.SCSModules.insert = {
       <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openAxisModal()">—●— Ось</button>
       <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openTocInsertModal()">☰ Оглавление</button>
       <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openHeadersFootersModal()">▭ Колонтитулы</button>
+      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="insertDisplayNumberedFormula()" title="Выключная формула по центру с автонумерацией (1) справа">∑ (1) Формула</button>
+      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="insertFootnote()" title="Постраничная сноска внизу текущего листа">¹ Сноска</button>
+      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openCrossRefModal()" title="Динамическая ссылка на формулу, таблицу или рисунок">🔗 Ссылка на объект</button>
+      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openBibliographyModal()" title="База источников (DOI / BibTeX), цитаты [1] и список литературы ГОСТ/APA">📚 Библиография</button>
+      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="insertForcedPageBreak()" title="Принудительный разрыв страницы (Ctrl+Enter)">✂ Разрыв стр.</button>
+      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="toggleActiveSheetLandscape()" title="Переключить текущий лист в альбомную / книжную ориентацию">▭ Альбомный лист</button>
       <button class="tool-btn" onmousedown="event.preventDefault()" onclick="insertNewSheet()">⊞ Новый лист</button>
     `;
   }
