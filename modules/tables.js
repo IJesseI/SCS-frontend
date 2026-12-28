@@ -217,6 +217,18 @@ window.SCSModules.tables = {
         <button class="tool-btn" onmousedown="event.preventDefault()" onclick="tableActionActive('del-row')">− Строка</button>
         <button class="tool-btn" onmousedown="event.preventDefault()" onclick="tableActionActive('add-col')">+ Столбец</button>
         <button class="tool-btn" onmousedown="event.preventDefault()" onclick="tableActionActive('del-col')">− Столбец</button>
+        <button class="tool-btn" onmousedown="event.preventDefault()" onclick="mergeSelectedTableCells()" title="Объединить выделенные через Shift+Клик ячейки">⊞ Объединить</button>
+        <button class="tool-btn" onmousedown="event.preventDefault()" onclick="splitActiveTableCell()" title="Разбить объединённую ячейку">⊟ Разбить</button>
+        <label class="color-tool-wrap" title="Заливка активной / выделенных ячеек">
+          <span>▨</span>
+          <input type="color" value="#1e293b" oninput="applyActiveCellFill(this.value)" />
+        </label>
+        <select class="font-select" title="Вертикальное выравнивание в ячейке" onchange="if(this.value) applyActiveCellVAlign(this.value)">
+          <option value="">Выравн.↕</option>
+          <option value="top">По верху</option>
+          <option value="middle">По центру</option>
+          <option value="bottom">По низу</option>
+        </select>
         <button class="tool-btn ${hasHeader ? "active" : ""}" onmousedown="event.preventDefault()" onclick="toggleActiveTableHeader()">Заголовок</button>
         <button class="tool-btn ${hasTitle ? "active" : ""}" onmousedown="event.preventDefault()" onclick="toggleActiveTableTitle()">Название</button>
         <button class="tool-btn ${isStriped ? "active" : ""}" onmousedown="event.preventDefault()" onclick="toggleActiveTableStyle('is-striped')">Полосы</button>
