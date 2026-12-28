@@ -226,6 +226,7 @@
       <button type="button" onclick="setActiveMediaAlign('center')" title="По центру">По центру</button>
       <button type="button" onclick="setActiveMediaAlign('left')" title="Обтекание слева">Обтек. слева</button>
       <button type="button" onclick="setActiveMediaAlign('right')" title="Обтекание справа">Обтек. справа</button>
+      <button type="button" onclick="openCropModalForActiveMedia()" title="Обрезать изображение">Обрезать</button>
       <button type="button" onclick="toggleActiveMediaCaption()" title="Привязанная подпись рисунка">+ Подпись</button>
     `;
     document.body.appendChild(bar);
@@ -255,6 +256,163 @@
     activeMediaWrap.classList.remove("media-align-inline", "media-align-center", "media-align-left", "media-align-right");
     activeMediaWrap.classList.add(`media-align-${mode}`);
     if (typeof saveDocumentDraft === "function") saveDocumentDraft(true);
+  };
+
+  /* 4b. Обрезка изображений (Crop) прямо на листе через canvas */
+  let cropTargetImg = null;
+  let cropOrigSrc = "";
+  let cropOrigWidth = 0;
+  let cropOrigHeight = 0;
+
+  function ensureCropModal() {
+    let modal = document.getElementById("scs-crop-modal");
+    if (modal) return modal;
+    modal = document.createElement("div");
+    modal.id = "scs-crop-modal";
+    modal.className = "modal-backdrop hidden";
+    modal.setAttribute("onclick", "if(event.target===this) closeCropModal()");
+    modal.innerHTML = `
+      <div class="modal-card scs-crop-card">
+        <div class="modal-header">
+          <h2>Обрезка изображения</h2>
+          <button type="button" class="icon-close" onclick="closeCropModal()" aria-label="Закрыть">&times;</button>
+        </div>
+        <div class="scs-crop-stage">
+          <canvas id="scs-crop-canvas"></canvas>
+        </div>
+        <div class="scs-crop-controls">
+          <label>Сверху (%): <input type="range" id="crop-top" min="0" max="45" value="0" oninput="updateCropPreview()" /> <span id="crop-top-val">0%</span></label>
+          <label>Снизу (%): <input type="range" id="crop-bottom" min="0" max="45" value="0" oninput="updateCropPreview()" /> <span id="crop-bottom-val">0%</span></label>
+          <label>Слева (%): <input type="range" id="crop-left" min="0" max="45" value="0" oninput="updateCropPreview()" /> <span id="crop-left-val">0%</span></label>
+          <label>Справа (%): <input type="range" id="crop-right" min="0" max="45" value="0" oninput="updateCropPreview()" /> <span id="crop-right-val">0%</span></label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="flat-btn" onclick="resetCropSliders()">Сбросить</button>
+          <button type="button" class="flat-btn" onclick="closeCropModal()">Отмена</button>
+          <button type="button" class="flat-btn primary" onclick="applyCropToImage()">Применить обрезку</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    return modal;
+  }
+
+  global.openCropModalForActiveMedia = function () {
+    const img = activeMediaWrap?.querySelector("img");
+    if (!img || !img.src) return showToast("Сначала выберите изображение");
+    cropTargetImg = img;
+    cropOrigSrc = img.dataset.origSrc || img.src;
+    img.dataset.origSrc = cropOrigSrc;
+
+    const modal = ensureCropModal();
+    resetCropSliders(true);
+
+    const loader = new Image();
+    loader.onload = () => {
+      cropOrigWidth = loader.naturalWidth || 1;
+      cropOrigHeight = loader.naturalHeight || 1;
+      global._cropLoaderImg = loader;
+      modal.classList.remove("hidden");
+      global.updateCropPreview();
+    };
+    loader.onerror = () => showToast("Не удалось загрузить изображение для обрезки");
+    loader.src = cropOrigSrc;
+  };
+
+  global.closeCropModal = function () {
+    document.getElementById("scs-crop-modal")?.classList.add("hidden");
+  };
+
+  global.resetCropSliders = function (silent = false) {
+    ["top", "bottom", "left", "right"].forEach(side => {
+      const el = document.getElementById(`crop-${side}`);
+      const lbl = document.getElementById(`crop-${side}-val`);
+      if (el) el.value = "0";
+      if (lbl) lbl.textContent = "0%";
+    });
+    if (!silent) global.updateCropPreview();
+  };
+
+  global.updateCropPreview = function () {
+    const img = global._cropLoaderImg;
+    const canvas = document.getElementById("scs-crop-canvas");
+    if (!img || !canvas) return;
+    const t = parseInt(document.getElementById("crop-top")?.value || "0", 10);
+    const b = parseInt(document.getElementById("crop-bottom")?.value || "0", 10);
+    const l = parseInt(document.getElementById("crop-left")?.value || "0", 10);
+    const r = parseInt(document.getElementById("crop-right")?.value || "0", 10);
+
+    document.getElementById("crop-top-val").textContent = `${t}%`;
+    document.getElementById("crop-bottom-val").textContent = `${b}%`;
+    document.getElementById("crop-left-val").textContent = `${l}%`;
+    document.getElementById("crop-right-val").textContent = `${r}%`;
+
+    const maxW = 540, maxH = 340;
+    const scale = Math.min(maxW / cropOrigWidth, maxH / cropOrigHeight, 1);
+    const dw = Math.max(40, Math.round(cropOrigWidth * scale));
+    const dh = Math.max(40, Math.round(cropOrigHeight * scale));
+    canvas.width = dw;
+    canvas.height = dh;
+
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, dw, dh);
+    ctx.drawImage(img, 0, 0, dw, dh);
+
+    const x1 = Math.round(dw * (l / 100));
+    const y1 = Math.round(dh * (t / 100));
+    const x2 = Math.round(dw * (1 - r / 100));
+    const y2 = Math.round(dh * (1 - b / 100));
+
+    // Затемняем обрезаемые края
+    ctx.fillStyle = "rgba(15, 23, 42, 0.65)";
+    ctx.fillRect(0, 0, dw, y1);
+    ctx.fillRect(0, y2, dw, dh - y2);
+    ctx.fillRect(0, y1, x1, y2 - y1);
+    ctx.fillRect(x2, y1, dw - x2, y2 - y1);
+
+    // Рамка области обрезки
+    ctx.strokeStyle = "#6366f1";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x1 + 1, y1 + 1, Math.max(1, x2 - x1 - 2), Math.max(1, y2 - y1 - 2));
+  };
+
+  global.applyCropToImage = function () {
+    const img = global._cropLoaderImg;
+    if (!img || !cropTargetImg) return;
+    const t = parseInt(document.getElementById("crop-top")?.value || "0", 10) / 100;
+    const b = parseInt(document.getElementById("crop-bottom")?.value || "0", 10) / 100;
+    const l = parseInt(document.getElementById("crop-left")?.value || "0", 10) / 100;
+    const r = parseInt(document.getElementById("crop-right")?.value || "0", 10) / 100;
+
+    if (l + r >= 0.95 || t + b >= 0.95) {
+      return showToast("Слишком сильная обрезка — оставьте хотя бы 5% изображения");
+    }
+
+    const sx = Math.round(cropOrigWidth * l);
+    const sy = Math.round(cropOrigHeight * t);
+    const sw = Math.max(1, Math.round(cropOrigWidth * (1 - l - r)));
+    const sh = Math.max(1, Math.round(cropOrigHeight * (1 - t - b)));
+
+    const outCanvas = document.createElement("canvas");
+    outCanvas.width = sw;
+    outCanvas.height = sh;
+    const ctx = outCanvas.getContext("2d");
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+
+    try {
+      const mime = cropOrigSrc.startsWith("data:image/png") ? "image/png" : "image/jpeg";
+      const dataUrl = outCanvas.toDataURL(mime, 0.92);
+      if (typeof pushHistorySnapshot === "function") pushHistorySnapshot(true);
+      cropTargetImg.src = dataUrl;
+      if (activeMediaWrap) {
+        activeMediaWrap.style.height = "";
+      }
+      global.closeCropModal();
+      if (typeof saveDocumentDraft === "function") saveDocumentDraft(true);
+      showToast("Изображение обрезано");
+    } catch {
+      showToast("Не удалось применить обрезку (ограничение CORS)");
+    }
   };
 
   global.toggleActiveMediaCaption = function () {
