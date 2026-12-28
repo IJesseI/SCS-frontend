@@ -136,7 +136,7 @@ window.SCSModules.styles = {
           onmousedown="event.preventDefault()" onclick="toggleRibbonGroup(this, event)"
           data-tip-title="Научные блоки"
           data-tip-desc="Готовые оформления для теорем, определений, цитат и листингов кода.">
-          ✦ Научные блоки <span class="rg-chev">▾</span>
+          Научные блоки <span class="rg-chev">▾</span>
         </button>
         <div class="ribbon-subgroup-popover">
           <div class="ribbon-sub-title">Академические блоки</div>
@@ -149,7 +149,7 @@ window.SCSModules.styles = {
           onmousedown="event.preventDefault()" onclick="toggleRibbonGroup(this, event)"
           data-tip-title="Мои сохранённые стили"
           data-tip-desc="Пользовательские пресеты оформления и сохранение текущего шрифта/интервала в свой стиль.">
-          ★ Мои стили (${customList.length}) <span class="rg-chev">▾</span>
+          Мои стили (${customList.length}) <span class="rg-chev">▾</span>
         </button>
         <div class="ribbon-subgroup-popover">
           <div class="ribbon-sub-title">Пользовательские стили</div>
