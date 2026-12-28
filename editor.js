@@ -4,6 +4,8 @@ const STORAGE_PRESETS_KEY = "scs-editor-presets-v1";
 const STORAGE_PRESET_FOLDERS_KEY = "scs-preset-folders-v1";
 const STORAGE_TAB_FOLDERS_KEY = "scs-tab-folders-v1";
 const STORAGE_PROFILE_WORK_KEY = "scs-profile-saved-work-v1";
+const STORAGE_PROFILE_WORKS_KEY = "scs-profile-works-v1";
+const STORAGE_USER_PROFILE_KEY = "scs-user-profile-v1";
 const STORAGE_FONT_KEY = "scs-editor-font-v1";
 const STORAGE_LAYOUT_KEY = "scs-editor-layout-v3";
 
@@ -212,19 +214,146 @@ function togglePanelVisibility(panel) {
   if (prBtn) prBtn.classList.toggle("is-active", !hiddenPanels.presets);
 }
 
-/* === Сохранение в локальный профиль === */
-function saveToLocalProfile() {
-  const snapshot = {
-    title: docTitleEl.value,
-    tag: docTagEl.value,
-    pages: getPages().map(p => p.innerHTML),
-    presets,
-    presetFolders,
-    tabFolders,
-    savedAt: new Date().toLocaleString("ru-RU")
+let activeWorkId = null;
+let activeWorkPrivate = false;
+
+/* === Работа с профилем и списком работ (общая база с index.html) === */
+function loadUserProfileName() {
+  try {
+    const p = JSON.parse(localStorage.getItem(STORAGE_USER_PROFILE_KEY) || "null");
+    if (p && p.name) return String(p.name).trim();
+  } catch {}
+  return "Исследователь";
+}
+
+function loadProfileWorksList() {
+  try {
+    const raw = localStorage.getItem(STORAGE_PROFILE_WORKS_KEY);
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) return arr;
+    }
+    const legacyRaw = localStorage.getItem(STORAGE_PROFILE_WORK_KEY);
+    if (legacyRaw) {
+      const legacy = JSON.parse(legacyRaw);
+      if (legacy && typeof legacy === "object") {
+        const now = Date.now();
+        const pages = Array.isArray(legacy.pages) && legacy.pages.length ? legacy.pages : [""];
+        const tmp = document.createElement("div");
+        tmp.innerHTML = pages[0] || "";
+        const migrated = [{
+          id: "work_" + now.toString(36),
+          title: (legacy.title || "").trim() || "Без названия",
+          tag: (legacy.tag || "").trim(),
+          author: loadUserProfileName(),
+          excerpt: (tmp.textContent || "").replace(/\s+/g, " ").trim().slice(0, 220),
+          pages,
+          isPrivate: false,
+          createdAt: now,
+          updatedAt: now
+        }];
+        localStorage.setItem(STORAGE_PROFILE_WORKS_KEY, JSON.stringify(migrated));
+        return migrated;
+      }
+    }
+  } catch {}
+  return [];
+}
+
+function saveProfileWorksList(list) {
+  localStorage.setItem(STORAGE_PROFILE_WORKS_KEY, JSON.stringify(list));
+}
+
+function updateWorkPrivacyButton() {
+  const btn = document.getElementById("doc-privacy-btn");
+  if (!btn) return;
+  btn.textContent = activeWorkPrivate ? "Приватная" : "Публичная";
+  btn.classList.toggle("is-active", activeWorkPrivate);
+  btn.title = activeWorkPrivate
+    ? "Приватная работа (видна только в профиле) — нажмите, чтобы сделать публичной"
+    : "Публичная работа (видна в недавних и в архиве) — нажмите, чтобы сделать приватной";
+}
+
+function toggleCurrentWorkPrivacy() {
+  activeWorkPrivate = !activeWorkPrivate;
+  updateWorkPrivacyButton();
+  if (activeWorkId) {
+    saveToLocalProfile(activeWorkPrivate, false, true);
+    showToast(
+      activeWorkPrivate
+        ? "Работа сделана приватной (скрыта из недавних и архива)"
+        : "Работа сделана публичной (отображается в недавних и архиве)"
+    );
+  } else {
+    saveDocumentDraft(true);
+    showToast(
+      activeWorkPrivate
+        ? "Режим сохранения: приватная (нажмите «Сохранить в профиль»)"
+        : "Режим сохранения: публичная (будет видна в недавних и архиве)"
+    );
+  }
+}
+
+function buildCurrentWorkRecord(existingWork = null, forcePrivate = null) {
+  const pagesEls = getPages();
+  const pagesHtml = pagesEls.map(p => p.innerHTML);
+  const landscapeFlags = pagesEls.map(p => Boolean(p.closest(".page-frame")?.classList.contains("page-landscape")));
+  const footnotes = pagesEls.map(p => p.closest(".page-paper")?.querySelector(".page-footnotes")?.innerHTML || "");
+  let headersFooters = null;
+  try { headersFooters = JSON.parse(localStorage.getItem("scs-headers-footers-v1") || "null"); } catch {}
+
+  const plainText = getAllPagesText().replace(/\s+/g, " ").trim();
+  const excerpt = plainText.slice(0, 220);
+  const now = Date.now();
+  const isPrivate = typeof forcePrivate === "boolean"
+    ? forcePrivate
+    : (existingWork ? Boolean(existingWork.isPrivate) : Boolean(activeWorkPrivate));
+
+  return {
+    id: existingWork ? existingWork.id : ("work_" + now.toString(36) + Math.random().toString(36).slice(2, 5)),
+    title: (docTitleEl.value || "").trim() || "Без названия",
+    tag: (docTagEl.value || "").trim(),
+    author: loadUserProfileName(),
+    excerpt,
+    pages: pagesHtml,
+    landscapeFlags,
+    footnotes,
+    headersFooters,
+    isPrivate,
+    createdAt: existingWork ? (existingWork.createdAt || now) : now,
+    updatedAt: now
   };
-  localStorage.setItem(STORAGE_PROFILE_WORK_KEY, JSON.stringify(snapshot));
-  showToast(`Работа сохранена в локальный профиль (${snapshot.savedAt})`);
+}
+
+function saveToLocalProfile(forcePrivate = null, createNew = false, silent = false) {
+  if (activeInlineBlock && !silent) closeInlineEditor(activeInlineBlock);
+  try {
+    const works = loadProfileWorksList();
+    let idx = !createNew && activeWorkId ? works.findIndex(w => w.id === activeWorkId) : -1;
+    const existing = idx >= 0 ? works[idx] : null;
+    const nextPrivate = typeof forcePrivate === "boolean" ? forcePrivate : activeWorkPrivate;
+    const record = buildCurrentWorkRecord(existing, nextPrivate);
+
+    if (idx >= 0) works[idx] = record;
+    else works.unshift(record);
+
+    saveProfileWorksList(works);
+    activeWorkId = record.id;
+    activeWorkPrivate = Boolean(record.isPrivate);
+    updateWorkPrivacyButton();
+    saveDocumentDraft(true);
+
+    if (!silent) {
+      showToast(
+        record.isPrivate
+          ? `Сохранено в профиль как приватная работа («${record.title}»)`
+          : `Опубликовано в профиле, недавних и архиве («${record.title}»)`
+      );
+    }
+  } catch (err) {
+    const isQuota = err && (err.name === "QuotaExceededError" || err.code === 22 || err.code === 1014);
+    showToast(isQuota ? "Память localStorage переполнена — удалите старые работы или скачайте бэкап .json" : "Не удалось сохранить работу в профиль");
+  }
 }
 
 /* === Управление модульной лентой подблоков (Ribbon) === */
@@ -4186,6 +4315,8 @@ function saveDocumentDraft(silent = false) {
   if (activeInlineBlock && !silent) closeInlineEditor(activeInlineBlock);
   const pagesHtml = getPages().map(p => p.innerHTML);
   const draft = {
+    workId: activeWorkId,
+    isPrivate: activeWorkPrivate,
     title: docTitleEl.value,
     tag: docTagEl.value,
     pages: pagesHtml,
@@ -4267,11 +4398,18 @@ window.importDocumentBackup = function () {
   inp.click();
 };
 
-function saveAll() { persistPresets(); saveDocumentDraft(false); }
+function saveAll() {
+  persistPresets();
+  saveDocumentDraft(false);
+  if (activeWorkId) saveToLocalProfile(activeWorkPrivate, false, true);
+}
 
 function clearDocument() {
   activeInlineBlock = null; activeCaseRow = null; formulaModeActive = false; updateFormulaModeBtn();
   clearActiveTable();
+  activeWorkId = null;
+  activeWorkPrivate = false;
+  updateWorkPrivacyButton();
   docTitleEl.value = ""; docTagEl.value = "";
   pagesStackEl.innerHTML = ""; activePageEl = createPageElement("");
   aiHistory = []; renderAiHistory();
@@ -4284,23 +4422,77 @@ function clearDocument() {
 function loadState() {
   pagesStackEl.innerHTML = "";
   let loadedPages = [];
+  let loadedLandscapes = [];
+  let loadedFootnotes = [];
 
-  try {
-    const rawDoc = localStorage.getItem(STORAGE_DOC_KEY);
-    if (rawDoc) {
-      const draft = JSON.parse(rawDoc);
-      docTitleEl.value = draft.title || "";
-      docTagEl.value = draft.tag || "";
-      if (Array.isArray(draft.pages) && draft.pages.length) loadedPages = draft.pages;
-      else if (draft.html) loadedPages = [draft.html];
-      aiHistory = Array.isArray(draft.aiHistory) ? draft.aiHistory : [];
-      if (draft.updatedAt) document.getElementById("save-state").textContent = `Загружен черновик от ${draft.updatedAt}`;
+  const params = new URLSearchParams(window.location.search);
+  const reqWorkId = params.get("work");
+  const isNewDoc = params.get("new") === "1";
+
+  if (isNewDoc) {
+    activeWorkId = null;
+    activeWorkPrivate = false;
+    docTitleEl.value = "";
+    docTagEl.value = "";
+    aiHistory = [];
+    loadedPages = [""];
+  } else if (reqWorkId) {
+    const works = loadProfileWorksList();
+    const found = works.find(w => w.id === reqWorkId);
+    if (found) {
+      activeWorkId = found.id;
+      activeWorkPrivate = Boolean(found.isPrivate);
+      docTitleEl.value = found.title || "";
+      docTagEl.value = found.tag || "";
+      loadedPages = Array.isArray(found.pages) && found.pages.length ? found.pages : [""];
+      loadedLandscapes = Array.isArray(found.landscapeFlags) ? found.landscapeFlags : [];
+      loadedFootnotes = Array.isArray(found.footnotes) ? found.footnotes : [];
+      if (found.headersFooters && typeof found.headersFooters === "object") {
+        try { localStorage.setItem("scs-headers-footers-v1", JSON.stringify(found.headersFooters)); } catch {}
+      }
+      document.getElementById("save-state").textContent = `Открыта работа из профиля`;
     }
-  } catch {}
+  }
+
+  if (!loadedPages.length && !isNewDoc) {
+    try {
+      const rawDoc = localStorage.getItem(STORAGE_DOC_KEY);
+      if (rawDoc) {
+        const draft = JSON.parse(rawDoc);
+        activeWorkId = draft.workId || null;
+        activeWorkPrivate = Boolean(draft.isPrivate);
+        docTitleEl.value = draft.title || "";
+        docTagEl.value = draft.tag || "";
+        if (Array.isArray(draft.pages) && draft.pages.length) loadedPages = draft.pages;
+        else if (draft.html) loadedPages = [draft.html];
+        aiHistory = Array.isArray(draft.aiHistory) ? draft.aiHistory : [];
+        if (draft.updatedAt) document.getElementById("save-state").textContent = `Загружен черновик от ${draft.updatedAt}`;
+      }
+    } catch {}
+  }
 
   if (!loadedPages.length) loadedPages = [""];
-  loadedPages.forEach(html => createPageElement(html));
+  loadedPages.forEach((html, i) => {
+    const sh = createPageElement(html);
+    if (loadedLandscapes[i]) sh.closest(".page-frame")?.classList.add("page-landscape");
+    if (loadedFootnotes[i]) {
+      const fnHtml = loadedFootnotes[i];
+      const paper = sh.closest(".page-paper");
+      if (paper) {
+        let box = paper.querySelector(":scope > .page-footnotes");
+        if (!box) {
+          box = document.createElement("div");
+          box.className = "page-footnotes";
+          const botHf = paper.querySelector(":scope > .scs-hf-bottom");
+          if (botHf) paper.insertBefore(box, botHf);
+          else paper.appendChild(box);
+        }
+        box.innerHTML = fnHtml;
+      }
+    }
+  });
   activePageEl = getPages()[0] || null;
+  updateWorkPrivacyButton();
 
   try { presets = JSON.parse(localStorage.getItem(STORAGE_PRESETS_KEY) || "[]") || []; mergeDuplicatePresetsByName(); } catch { presets = []; }
   try { presetFolders = JSON.parse(localStorage.getItem(STORAGE_PRESET_FOLDERS_KEY) || "[]") || []; } catch { presetFolders = []; }
