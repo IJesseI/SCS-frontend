@@ -720,7 +720,7 @@
     if (!list) return;
     const items = loadComments();
     if (!items.length) {
-      list.innerHTML = `<div class="outline-empty">Комментариев пока нет. Выделите фрагмент текста и нажмите 💬.</div>`;
+      list.innerHTML = `<div class="outline-empty">Комментариев пока нет. Выделите фрагмент текста и нажмите «Коммент.».</div>`;
       return;
     }
     list.innerHTML = "";
