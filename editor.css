@@ -2480,6 +2480,41 @@ body.format-painter-active .word-sheet {
 }
 .scs-media-toolbar button:hover { border-color: var(--accent); color: var(--accent-text); }
 
+/* Модальное окно обрезки изображения */
+.scs-crop-card { max-width: 600px !important; }
+.scs-crop-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 12px;
+  min-height: 180px;
+}
+#scs-crop-canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+}
+.scs-crop-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 16px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.scs-crop-controls label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.scs-crop-controls input[type="range"] {
+  flex: 1;
+  accent-color: var(--accent);
+}
+
 /* Постраничные сноски */
 .page-footnotes {
   flex: 0 0 auto;
