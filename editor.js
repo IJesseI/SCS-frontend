@@ -1121,6 +1121,8 @@ function createPageElement(initialHtml = "") {
   const sheet = document.createElement("div");
   sheet.className = "word-sheet";
   sheet.contentEditable = "true";
+  sheet.setAttribute("spellcheck", "true");
+  sheet.setAttribute("lang", "ru");
   sheet.dataset.placeholder = "Начни писать научный текст здесь... Нажми на любую формулу, чтобы редактировать её вживую.";
   sheet.innerHTML = initialHtml;
   // Очищаем возможные старые .scs-hf, сохранившиеся внутри листа от предыдущих версий
