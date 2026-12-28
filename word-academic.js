@@ -532,7 +532,7 @@
         <div class="bib-row-text">${escapeHtml(formatBibEntry(src, i, style))}</div>
         <div class="bib-row-btns">
           <button type="button" class="tool-btn accent-tool" onclick="insertCitationByIndex(${i})">Цитировать</button>
-          <button type="button" class="tool-btn danger-inline" onclick="deleteBibSource(${i})">✕</button>
+          <button type="button" class="tool-btn danger-inline" onclick="deleteBibSource(${i})">&times;</button>
         </div>
       `;
       list.appendChild(row);
