@@ -1,17 +1,17 @@
-/* Модуль подблока «Стили» — готовые и пользовательские стили абзацев */
+/* Модуль подблока «Стили» — сгруппированные стили абзацев, научных блоков и пользовательские шаблоны */
 window.SCSModules = window.SCSModules || {};
 
 const STORAGE_CUSTOM_STYLES_KEY = "scs-custom-text-styles-v1";
 
 const DEFAULT_STYLES = [
-  { id: "normal", name: "Обычный", tag: "P", fontSize: 16, fontWeight: "400", fontStyle: "normal", lineHeight: "1.7", indent: false },
-  { id: "h1", name: "Заголовок 1", tag: "H1", fontSize: 28, fontWeight: "700", fontStyle: "normal", lineHeight: "1.25", indent: false },
-  { id: "h2", name: "Заголовок 2", tag: "H2", fontSize: 22, fontWeight: "600", fontStyle: "normal", lineHeight: "1.3", indent: false },
-  { id: "subtitle", name: "Подзаголовок", tag: "H3", fontSize: 18, fontWeight: "500", fontStyle: "italic", color: "#94a3b8", lineHeight: "1.4", indent: false },
-  { id: "thesis", name: "Теорема", tag: "P", fontSize: 16, fontWeight: "400", fontStyle: "italic", borderLeft: "3px solid #6366f1", bg: "rgba(99,102,241,0.10)", padding: "8px 12px", lineHeight: "1.6", indent: false },
-  { id: "def", name: "Определение", tag: "P", fontSize: 16, fontWeight: "400", fontStyle: "normal", borderLeft: "3px solid #22c55e", bg: "rgba(34,197,94,0.08)", padding: "8px 12px", lineHeight: "1.6", indent: false },
-  { id: "quote", name: "Цитата", tag: "BLOCKQUOTE", fontSize: 15, fontWeight: "400", fontStyle: "italic", color: "#cbd5e1", lineHeight: "1.6", indent: false },
-  { id: "code", name: "Код", tag: "P", fontSize: 14, fontWeight: "400", fontFamily: '"JetBrains Mono", Consolas, monospace', bg: "rgba(15,23,42,0.5)", padding: "6px 10px", lineHeight: "1.5", indent: false }
+  { id: "normal", name: "Обычный", group: "base", desc: "Стандартный текст абзаца (16 px, интервал 1.7).", tag: "P", fontSize: 16, fontWeight: "400", fontStyle: "normal", lineHeight: "1.7", indent: false },
+  { id: "h1", name: "Заголовок 1", group: "base", desc: "Крупный заголовок раздела (H1) — попадает в структуру документа.", tag: "H1", fontSize: 28, fontWeight: "700", fontStyle: "normal", lineHeight: "1.25", indent: false },
+  { id: "h2", name: "Заголовок 2", group: "base", desc: "Заголовок подраздела (H2) — попадает в дерево документа и оглавление.", tag: "H2", fontSize: 22, fontWeight: "600", fontStyle: "normal", lineHeight: "1.3", indent: false },
+  { id: "subtitle", name: "Подзаголовок", group: "base", desc: "Второстепенный подзаголовок курсивом (H3).", tag: "H3", fontSize: 18, fontWeight: "500", fontStyle: "italic", color: "#94a3b8", lineHeight: "1.4", indent: false },
+  { id: "thesis", name: "Теорема", group: "science", desc: "Выделенный научный блок для теорем и лемм с фиолетовой полосой.", tag: "P", fontSize: 16, fontWeight: "400", fontStyle: "italic", borderLeft: "3px solid #6366f1", bg: "rgba(99,102,241,0.10)", padding: "8px 12px", lineHeight: "1.6", indent: false },
+  { id: "def", name: "Определение", group: "science", desc: "Акцентный блок для строгих определений с зелёной полосой слева.", tag: "P", fontSize: 16, fontWeight: "400", fontStyle: "normal", borderLeft: "3px solid #22c55e", bg: "rgba(34,197,94,0.08)", padding: "8px 12px", lineHeight: "1.6", indent: false },
+  { id: "quote", name: "Цитата", group: "science", desc: "Оформление выдержки или эпиграфа курсивом (blockquote).", tag: "BLOCKQUOTE", fontSize: 15, fontWeight: "400", fontStyle: "italic", color: "#cbd5e1", lineHeight: "1.6", indent: false },
+  { id: "code", name: "Код", group: "science", desc: "Моноширинный блок (JetBrains Mono) для фрагментов кода и алгоритмов.", tag: "P", fontSize: 14, fontWeight: "400", fontFamily: '"JetBrains Mono", Consolas, monospace', bg: "rgba(15,23,42,0.5)", padding: "6px 10px", lineHeight: "1.5", indent: false }
 ];
 
 function getCustomStyles() {
@@ -52,7 +52,6 @@ window.applyWordStyle = function (styleId) {
   const isBlockStyle = Boolean(st.borderLeft || st.bg || st.indent || ["H1", "H2", "H3", "BLOCKQUOTE"].includes(st.tag));
 
   if (!sel.isCollapsed) {
-    // 1. Есть выделение — применяем стиль ТОЛЬКО к выделенному фрагменту
     const wrapper = document.createElement(isBlockStyle ? (st.tag || "DIV") : "SPAN");
     wrapper.className = isBlockStyle ? "scs-styled-block" : "scs-styled-run";
     applyInlineProps(wrapper);
@@ -67,7 +66,6 @@ window.applyWordStyle = function (styleId) {
     sel.removeAllRanges();
     sel.addRange(after);
   } else {
-    // 2. Нет выделения — создаём контейнер для ПОСЛЕДУЮЩЕГО ввода с места курсора
     const target = document.createElement(isBlockStyle ? (st.tag || "P") : "SPAN");
     target.className = isBlockStyle ? "scs-styled-block" : "scs-styled-run";
     applyInlineProps(target);
@@ -82,6 +80,7 @@ window.applyWordStyle = function (styleId) {
     sel.addRange(inside);
   }
 
+  if (typeof window.refreshOutlinePanel === "function") window.refreshOutlinePanel();
   saveDocumentDraft(true);
   showToast(`Применён стиль «${st.name}»`);
 };
@@ -106,21 +105,62 @@ window.saveCurrentAsCustomStyle = function () {
   showToast(`Стиль «${name.trim()}» сохранён`);
 };
 
+function renderStyleCard(st) {
+  const desc = st.desc || `Пользовательский стиль (${st.fontSize || 16} px, интервал ${st.lineHeight || 1.7}). Применяется к выделенному тексту или с места курсора.`;
+  return `
+    <button type="button" class="style-preset-btn" onmousedown="event.preventDefault()" onclick="applyWordStyle('${st.id}')" data-close-group="1"
+      data-tip-title="Стиль «${escapeHtml(st.name)}»"
+      data-tip-desc="${escapeHtml(desc)}">
+      <span style="font-size:${Math.min(17, Math.max(12, Math.round((st.fontSize || 14) * 0.78)))}px; font-weight:${st.fontWeight || 400}; font-style:${st.fontStyle || "normal"};">${escapeHtml(st.name)}</span>
+    </button>
+  `;
+}
+
 window.SCSModules.styles = {
   id: "styles",
   title: "Стили",
   render() {
-    const all = [...DEFAULT_STYLES, ...getCustomStyles()];
-    const cards = all.map(st => `
-      <button type="button" class="style-preset-btn" onmousedown="event.preventDefault()" onclick="applyWordStyle('${st.id}')">
-        <span style="font-size:${Math.min(18, Math.max(12, Math.round((st.fontSize || 14) * 0.78)))}px; font-weight:${st.fontWeight || 400}; font-style:${st.fontStyle || "normal"};">${escapeHtml(st.name)}</span>
-      </button>
-    `).join("");
+    const baseStyles = DEFAULT_STYLES.filter(s => s.group === "base").map(renderStyleCard).join("");
+    const scienceStyles = DEFAULT_STYLES.filter(s => s.group === "science").map(renderStyleCard).join("");
+    const customList = getCustomStyles();
+    const customCards = customList.length
+      ? customList.map(renderStyleCard).join("")
+      : `<span class="ribbon-hint">Пользовательских стилей пока нет — нажмите «+ Сохранить текущий стиль».</span>`;
 
     return `
-      <div class="styles-ribbon-list">${cards}</div>
+      <div class="styles-ribbon-list">${baseStyles}</div>
       <span class="ribbon-sep"></span>
-      <button type="button" class="tool-btn accent-tool" onmousedown="event.preventDefault()" onclick="saveCurrentAsCustomStyle()">+ Сохранить текущий стиль</button>
+
+      <div class="ribbon-group-wrap">
+        <button type="button" class="tool-btn ribbon-group-btn" aria-expanded="false"
+          onmousedown="event.preventDefault()" onclick="toggleRibbonGroup(this, event)"
+          data-tip-title="Научные блоки"
+          data-tip-desc="Готовые оформления для теорем, определений, цитат и листингов кода.">
+          ✦ Научные блоки <span class="rg-chev">▾</span>
+        </button>
+        <div class="ribbon-subgroup-popover">
+          <div class="ribbon-sub-title">Академические блоки</div>
+          <div class="ribbon-sub-row">${scienceStyles}</div>
+        </div>
+      </div>
+
+      <div class="ribbon-group-wrap">
+        <button type="button" class="tool-btn ribbon-group-btn" aria-expanded="false"
+          onmousedown="event.preventDefault()" onclick="toggleRibbonGroup(this, event)"
+          data-tip-title="Мои сохранённые стили"
+          data-tip-desc="Пользовательские пресеты оформления и сохранение текущего шрифта/интервала в свой стиль.">
+          ★ Мои стили (${customList.length}) <span class="rg-chev">▾</span>
+        </button>
+        <div class="ribbon-subgroup-popover">
+          <div class="ribbon-sub-title">Пользовательские стили</div>
+          <div class="ribbon-sub-row">${customCards}</div>
+          <div class="ribbon-sub-row" style="margin-top:6px;">
+            <button type="button" class="tool-btn accent-tool" onmousedown="event.preventDefault()" onclick="saveCurrentAsCustomStyle()" data-close-group="1"
+              data-tip-title="Сохранить текущий стиль"
+              data-tip-desc="Запоминает текущие шрифт, размер, цвет, интервал и красную строку как новый переиспользуемый стиль.">+ Сохранить текущий стиль</button>
+          </div>
+        </div>
+      </div>
     `;
   }
 };
