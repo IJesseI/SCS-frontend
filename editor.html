@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Fira+Code:wght@400;600&family=IBM+Plex+Mono:wght@400;600&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&family=Lato:ital,wght@0,400;0,700;1,400&family=Lora:ital,wght@0,400;0,600;1,400&family=Marck+Script&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;600;700&family=Nunito:wght@400;600;700&family=Open+Sans:ital,wght@0,400;0,600;1,400&family=Oswald:wght@400;600&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Raleway:wght@400;600;700&family=Roboto:ital,wght@0,400;0,700;1,400&family=Source+Code+Pro:wght@400;600&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&family=Ubuntu:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="editor.css?v=19" />
+  <link rel="stylesheet" href="editor.css?v=20" />
 </head>
 <body>
   <header class="topbar">
@@ -24,7 +24,7 @@
     <div class="topbar-right">
       <button class="flat-btn ghost is-active" id="toggle-ai-eye-btn" onclick="togglePanelVisibility('ai')" title="Показать/скрыть AI">AI</button>
       <button class="flat-btn ghost is-active" id="toggle-presets-eye-btn" onclick="togglePanelVisibility('presets')" title="Показать/скрыть пресеты">Пресеты</button>
-      <button class="flat-btn ghost" onclick="createTabFolder()" title="Новая папка листов">📁+</button>
+      <button class="flat-btn ghost" onclick="createTabFolder()" title="Новая папка листов">+ Папка</button>
 
       <div class="save-split-wrap">
         <button class="flat-btn primary" onclick="saveAll()">Сохранить</button>
@@ -58,7 +58,7 @@
         <span class="ai-title">AI-ассистент</span>
         <div style="display:flex;align-items:center;gap:6px;">
           <span class="ai-badge">Gemini</span>
-          <button type="button" class="inline-mini-btn" onclick="togglePanelVisibility('ai')" title="Скрыть панель AI">👁</button>
+          <button type="button" class="inline-mini-btn" onclick="togglePanelVisibility('ai')" title="Скрыть панель AI">Скрыть</button>
         </div>
       </div>
       <div class="ai-messages" id="ai-messages">
@@ -192,11 +192,11 @@
       <div class="panel-layout-badge">Пресеты · <span id="badge-presets-width">360px</span></div>
       <div class="ai-header" style="padding-bottom:6px;">
         <span class="ai-title">Пресеты</span>
-        <button type="button" class="inline-mini-btn" onclick="togglePanelVisibility('presets')" title="Скрыть панель пресетов">👁</button>
+        <button type="button" class="inline-mini-btn" onclick="togglePanelVisibility('presets')" title="Скрыть панель пресетов">Скрыть</button>
       </div>
       <div class="presets-header-row">
         <button class="flat-btn subtle presets-add-btn" onclick="openAddPresetModal()">+ Пресет</button>
-        <button class="flat-btn ghost icon-square-btn" onclick="createPresetFolder()" title="Создать папку пресетов">📁+</button>
+        <button class="flat-btn ghost" onclick="createPresetFolder()" title="Создать папку пресетов">+ Папка</button>
       </div>
       <div class="presets-folders" id="presets-folders"></div>
       <div class="presets-chips" id="presets-chips"></div>
@@ -337,7 +337,7 @@
         </label>
         <div class="table-excel-actions">
           <input type="file" id="table-excel-input" accept=".xlsx,.csv,.tsv,.txt" class="hidden" onchange="handleTableExcelFileInput(event)" />
-          <button type="button" class="flat-btn" onclick="document.getElementById('table-excel-input').click()">📊 Импорт из Excel (.xlsx / .csv)</button>
+          <button type="button" class="flat-btn" onclick="document.getElementById('table-excel-input').click()">Импорт из Excel (.xlsx / .csv)</button>
         </div>
       </div>
 
@@ -384,7 +384,7 @@
           <option value="3">3 px</option>
         </select>
         <label class="color-tool-wrap" title="Цвет границ">
-          <span>▦</span>
+          <span>Цвет</span>
           <input type="color" id="table-border-color" value="#475569" />
         </label>
       </div>
@@ -509,7 +509,7 @@
       <button type="button" class="calc-btn" onclick="calcAppend('8')">8</button>
       <button type="button" class="calc-btn" onclick="calcAppend('9')">9</button>
       <button type="button" class="calc-btn" onclick="calcAppend('/')">/</button>
-      <button type="button" class="calc-btn" onclick="calcBackspace()">⌫</button>
+      <button type="button" class="calc-btn" onclick="calcBackspace()">Del</button>
 
       <button type="button" class="calc-btn" onclick="calcAppend('4')">4</button>
       <button type="button" class="calc-btn" onclick="calcAppend('5')">5</button>
@@ -689,27 +689,27 @@
   <script src="latex.js?v=10"></script>
 
   <!-- Модули подблоков -->
-  <script src="modules/lists.js?v=10"></script>
-  <script src="modules/toc.js?v=10"></script>
-  <script src="modules/text.js?v=19"></script>
-  <script src="modules/styles.js?v=19"></script>
-  <script src="modules/tables.js?v=19"></script>
-  <script src="modules/insert.js?v=19"></script>
-  <script src="modules/calc.js?v=19"></script>
-  <script src="modules/dev.js?v=19"></script>
+  <script src="modules/lists.js?v=11"></script>
+  <script src="modules/toc.js?v=11"></script>
+  <script src="modules/text.js?v=20"></script>
+  <script src="modules/styles.js?v=20"></script>
+  <script src="modules/tables.js?v=20"></script>
+  <script src="modules/insert.js?v=20"></script>
+  <script src="modules/calc.js?v=20"></script>
+  <script src="modules/dev.js?v=20"></script>
 
   <!-- Группы ленты и подробные подсказки -->
-  <script src="ribbon-ux.js?v=1"></script>
+  <script src="ribbon-ux.js?v=2"></script>
 
   <!-- Линейки как в Word -->
   <script src="rulers.js?v=6"></script>
 
   <!-- Основная логика редактора -->
-  <script src="editor.js?v=18"></script>
+  <script src="editor.js?v=20"></script>
 
   <!-- Расширенные Word-модули: ядро, академический аппарат, экспорт/импорт .docx и IndexedDB -->
-  <script src="word-core.js?v=1"></script>
-  <script src="word-academic.js?v=1"></script>
-  <script src="word-io.js?v=1"></script>
+  <script src="word-core.js?v=2"></script>
+  <script src="word-academic.js?v=2"></script>
+  <script src="word-io.js?v=2"></script>
 </body>
 </html>
