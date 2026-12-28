@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Fira+Code:wght@400;600&family=IBM+Plex+Mono:wght@400;600&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&family=Lato:ital,wght@0,400;0,700;1,400&family=Lora:ital,wght@0,400;0,600;1,400&family=Marck+Script&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;600;700&family=Nunito:wght@400;600;700&family=Open+Sans:ital,wght@0,400;0,600;1,400&family=Oswald:wght@400;600&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Raleway:wght@400;600;700&family=Roboto:ital,wght@0,400;0,700;1,400&family=Source+Code+Pro:wght@400;600&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&family=Ubuntu:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="editor.css?v=17" />
+  <link rel="stylesheet" href="editor.css?v=18" />
 </head>
 <body>
   <header class="topbar">
@@ -97,6 +97,9 @@
             <canvas class="ruler-canvas" id="ruler-h-canvas"></canvas>
             <div class="ruler-handle ruler-handle-h" id="ruler-h-left" data-edge="left" title="Левое поле — потяните для изменения"></div>
             <div class="ruler-handle ruler-handle-h" id="ruler-h-right" data-edge="right" title="Правое поле — потяните для изменения"></div>
+            <div class="ruler-indent-handle indent-first" id="ruler-indent-first" data-indent="first" title="Красная строка (отступ первой строки абзаца)"></div>
+            <div class="ruler-indent-handle indent-left" id="ruler-indent-left" data-indent="left" title="Левый отступ / выступ абзаца"></div>
+            <div class="ruler-indent-handle indent-right" id="ruler-indent-right" data-indent="right" title="Правый отступ абзаца"></div>
           </div>
           <div class="ruler-v-wrap" id="ruler-v-wrap">
             <canvas class="ruler-canvas" id="ruler-v-canvas"></canvas>
@@ -688,17 +691,22 @@
   <!-- Модули подблоков -->
   <script src="modules/lists.js?v=10"></script>
   <script src="modules/toc.js?v=10"></script>
-  <script src="modules/text.js?v=16"></script>
+  <script src="modules/text.js?v=18"></script>
   <script src="modules/styles.js?v=10"></script>
-  <script src="modules/tables.js?v=16"></script>
-  <script src="modules/insert.js?v=15"></script>
+  <script src="modules/tables.js?v=18"></script>
+  <script src="modules/insert.js?v=18"></script>
   <script src="modules/calc.js?v=10"></script>
-  <script src="modules/dev.js?v=16"></script>
+  <script src="modules/dev.js?v=18"></script>
 
   <!-- Линейки как в Word -->
-  <script src="rulers.js?v=5"></script>
+  <script src="rulers.js?v=6"></script>
 
   <!-- Основная логика редактора -->
-  <script src="editor.js?v=17"></script>
+  <script src="editor.js?v=18"></script>
+
+  <!-- Расширенные Word-модули: ядро, академический аппарат, экспорт/импорт .docx и IndexedDB -->
+  <script src="word-core.js?v=1"></script>
+  <script src="word-academic.js?v=1"></script>
+  <script src="word-io.js?v=1"></script>
 </body>
 </html>
