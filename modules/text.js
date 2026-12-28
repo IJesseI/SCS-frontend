@@ -66,9 +66,13 @@ window.SCSModules.text = {
 
       <span class="ribbon-sep"></span>
 
-      <button class="tool-btn" data-fmt="bold" onmousedown="event.preventDefault()" onclick="execFormat('bold')" title="Жирный"><b>Ж</b></button>
-      <button class="tool-btn" data-fmt="italic" onmousedown="event.preventDefault()" onclick="execFormat('italic')" title="Курсив"><i>К</i></button>
-      <button class="tool-btn" data-fmt="underline" onmousedown="event.preventDefault()" onclick="execFormat('underline')" title="Подчёркнутый"><u>Ч</u></button>
+      <button class="tool-btn" data-fmt="bold" onmousedown="event.preventDefault()" onclick="execFormat('bold')" title="Жирный (Ctrl+B)"><b>Ж</b></button>
+      <button class="tool-btn" data-fmt="italic" onmousedown="event.preventDefault()" onclick="execFormat('italic')" title="Курсив (Ctrl+I)"><i>К</i></button>
+      <button class="tool-btn" data-fmt="underline" onmousedown="event.preventDefault()" onclick="execFormat('underline')" title="Подчёркнутый (Ctrl+U)"><u>Ч</u></button>
+      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="execFormat('superscript')" title="Надстрочный индекс в тексте (м², 10⁵)">x²</button>
+      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="execFormat('subscript')" title="Подстрочный индекс в тексте (H₂O)">x₂</button>
+      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="clearSelectionFormatting()" title="Очистить форматирование">Tx</button>
+      <button class="tool-btn" id="format-painter-btn" onmousedown="event.preventDefault()" onclick="toggleFormatPainter()" title="Формат по образцу (кисточка)">🖌</button>
 
       <label class="color-tool-wrap" title="Цвет текста">
         <span>A</span>
@@ -116,6 +120,11 @@ window.SCSModules.text = {
       <button class="tool-btn" onmousedown="event.preventDefault()" onclick="insertTabIndent()" title="Вставить табуляцию (отступ)">⇥ Tab</button>
       <button class="tool-btn" onmousedown="event.preventDefault()" onclick="removeTabIndent()" title="Обратный таб — убрать отступ (или Shift+Tab)">⇤ Back-Tab</button>
       <button class="tool-btn" id="first-line-indent-btn" onmousedown="event.preventDefault()" onclick="toggleFirstLineIndent()" title="Красная строка для абзаца">¶ Красная строка</button>
+      <button class="tool-btn" id="nonprinting-btn" onmousedown="event.preventDefault()" onclick="toggleNonPrintingChars()" title="Показать непечатаемые символы (¶)">¶ Символы</button>
+      <button class="tool-btn" id="autotypo-btn" onmousedown="event.preventDefault()" onclick="toggleAutoTypography()" title="Автотипографика («ёлочки», —, неразрывные пробелы)">«» Автотипо</button>
+      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="applyNormalStyleToWholeDocument()" title="Применить текущий шрифт/интервал как стиль «Обычный» ко всему документу">↻ Весь док.</button>
+      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="addMarginComment()" title="Добавить комментарий к выделенному тексту">💬 Коммент.</button>
+      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="toggleCommentsPanel()" title="Открыть панель комментариев">💬 Панель</button>
 
       <span class="ribbon-sep"></span>
 
