@@ -775,6 +775,8 @@ body.is-resizing-panel { user-select: none; cursor: col-resize; }
 .word-sheet:empty::before { content: attr(data-placeholder); color: var(--text-muted); pointer-events: none; }
 .word-sheet h2 { font-size: 22px; margin: 16px 0 8px; }
 .word-sheet blockquote { border-left: 3px solid var(--accent); padding-left: 14px; margin: 12px 0; color: var(--text-muted); }
+.word-sheet a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
+body.light .word-sheet a { color: #1d4ed8; }
 .word-sheet ul { padding-left: 24px; margin: 10px 0; }
 .word-sheet img { max-width: 100%; height: auto; }
 
