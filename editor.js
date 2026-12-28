@@ -416,11 +416,136 @@ function getAllPagesText() { return getPages().map(p => p.innerText || "").join(
 
 let isPaginatingSheet = false;
 
+function isKeepWithNextNode(node) {
+  if (!node || node.nodeType !== 1) return false;
+  if (/^H[1-6]$/.test(node.tagName)) return true;
+  if (node.hasAttribute && node.hasAttribute("data-toc-level")) return true;
+  return Boolean(node.classList && node.classList.contains("doc-table-title"));
+}
+
+function countVisualLines(el) {
+  if (!el || el.nodeType !== 1) return 0;
+  try {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const rects = Array.from(range.getClientRects()).filter(r => r.width > 0.5 && r.height > 0.5);
+    if (rects.length) {
+      const tops = [];
+      rects.forEach(r => {
+        if (!tops.some(t => Math.abs(t - r.top) < 3)) tops.push(r.top);
+      });
+      if (tops.length) return tops.length;
+    }
+  } catch {}
+  const cs = getComputedStyle(el);
+  const lh = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) * 1.4) || 22;
+  return Math.max(1, Math.round(el.getBoundingClientRect().height / lh));
+}
+
+function getTablePartsForSplit(wrap) {
+  const table = wrap?.querySelector?.("table.doc-table");
+  if (!table) return null;
+  const tbody = table.tBodies[0] || table;
+  let headerRows = [];
+  let dataRows = [];
+  if (table.tHead && table.tHead.rows.length) {
+    headerRows = Array.from(table.tHead.rows);
+    dataRows = Array.from(tbody.rows);
+  } else {
+    const all = Array.from(tbody.rows);
+    if (all.length > 1 && Array.from(all[0].cells).every(c => c.tagName === "TH")) {
+      headerRows = [all[0]];
+      dataRows = all.slice(1);
+    } else {
+      dataRows = all;
+    }
+  }
+  return { table, tbody, headerRows, dataRows };
+}
+
+function splitOverflowTableWrap(sheet, wrap) {
+  const parts = getTablePartsForSplit(wrap);
+  if (!parts || parts.dataRows.length < 2) return null;
+  // Не разрываем таблицы с объединёнными вертикально ячейками (rowspan)
+  if (parts.table.querySelector("td[rowspan], th[rowspan]")) return null;
+
+  const popped = [];
+  while (sheet.scrollHeight > sheet.clientHeight && parts.dataRows.length - popped.length > 1) {
+    const row = parts.dataRows[parts.dataRows.length - 1 - popped.length];
+    row.remove();
+    popped.unshift(row);
+    sheet.scrollTop = 0;
+  }
+
+  // Если на текущем листе не поместились даже шапка + 1 строка — откатываем и перенесём всю таблицу целиком
+  if (sheet.scrollHeight > sheet.clientHeight || popped.length === 0) {
+    popped.forEach(r => parts.tbody.appendChild(r));
+    return null;
+  }
+
+  const contWrap = wrap.cloneNode(false);
+  contWrap.removeAttribute("id");
+  contWrap.dataset.scsTblCont = "1";
+  contWrap.classList.remove("is-active");
+
+  const tools = wrap.querySelector(":scope > .doc-table-tools");
+  if (tools) contWrap.appendChild(tools.cloneNode(true));
+
+  const contTable = document.createElement("table");
+  contTable.className = parts.table.className || "doc-table";
+  const colgroup = parts.table.querySelector("colgroup");
+  if (colgroup) contTable.appendChild(colgroup.cloneNode(true));
+
+  const contTbody = document.createElement("tbody");
+  if (parts.headerRows.length) {
+    const contThead = document.createElement("thead");
+    parts.headerRows.forEach(hr => {
+      const hrClone = hr.cloneNode(true);
+      hrClone.dataset.scsTblRepHdr = "1";
+      contThead.appendChild(hrClone);
+    });
+    contTable.appendChild(contThead);
+  }
+  popped.forEach(r => contTbody.appendChild(r));
+  contTable.appendChild(contTbody);
+  contWrap.appendChild(contTable);
+
+  if (typeof attachTableResizers === "function") attachTableResizers(contWrap);
+  return contWrap;
+}
+
+function mergeContinuationTableRows(prevWrap, contWrap, sheetForFit = null) {
+  const prevParts = getTablePartsForSplit(prevWrap);
+  const contParts = getTablePartsForSplit(contWrap);
+  if (!prevParts || !contParts) return false;
+  const srcRows = contParts.dataRows.filter(r => r.dataset.scsTblRepHdr !== "1");
+  if (!srcRows.length) {
+    contWrap.remove();
+    return true;
+  }
+  let moved = false;
+  for (const row of srcRows) {
+    prevParts.tbody.appendChild(row);
+    if (sheetForFit) {
+      sheetForFit.scrollTop = 0;
+      if (sheetForFit.scrollHeight > sheetForFit.clientHeight) {
+        contParts.tbody.insertBefore(row, contParts.tbody.firstChild);
+        break;
+      }
+    }
+    moved = true;
+  }
+  const remaining = Array.from(contParts.tbody.rows).filter(r => r.dataset.scsTblRepHdr !== "1");
+  if (!remaining.length) contWrap.remove();
+  return moved;
+}
+
 function isAtomicBlockNode(node) {
   if (!node || node.nodeType !== 1) return false;
   if (node.getAttribute && node.getAttribute("contenteditable") === "false") return true;
   if (node.classList && (
     node.classList.contains("scs-table-wrap") ||
+    node.classList.contains("doc-table-wrap") ||
     node.classList.contains("resizable-media") ||
     node.classList.contains("scs-toc-block") ||
     node.classList.contains("math-inline")
@@ -553,7 +678,19 @@ function checkPageOverflowAndCreateNext(sheet, depth = 0) {
         continue;
       }
 
-      // 2. Атомарный элемент (картинка, таблица, формула, <br>, <hr> и т.д.)
+      // 1.5. Длинная таблица (.doc-table-wrap) — переносим лишние строки на следующий лист с повтором шапки
+      if (last.nodeType === 1 && last.classList.contains("doc-table-wrap")) {
+        const contTableWrap = splitOverflowTableWrap(sheet, last);
+        if (contTableWrap) {
+          if (wasCaretInSheet && caretNode && contTableWrap.contains(caretNode)) {
+            caretMove = { node: caretNode, offset: caretOffset };
+          }
+          movedNodes.unshift(contTableWrap);
+          break;
+        }
+      }
+
+      // 2. Атомарный элемент (картинка, таблица целиком, формула, <br>, <hr> и т.д.)
       if (last.nodeType !== 1 || isAtomicBlockNode(last) || last.tagName === "BR") {
         if (sheet.childNodes.length > 1) {
           if (wasCaretInSheet && caretNode && (last === caretNode || last.contains(caretNode))) {
@@ -568,10 +705,43 @@ function checkPageOverflowAndCreateNext(sheet, depth = 0) {
       }
 
       // 3. Обычный текстовый блок (<p>, <div>, <blockquote>, <h1>..<h6>, <span>)
-      const lastText = getLastSplittableTextNode(last);
+      // Заголовок (keep-with-next) не дробим посередине — переносим целиком вместе со следующим содержимым
+      const lastText = !isKeepWithNextNode(last) ? getLastSplittableTextNode(last) : null;
       if (lastText) {
         const orig = lastText.nodeValue || "";
-        const splitAt = findTextSplitIndex(sheet, lastText);
+        const totalLinesBefore = countVisualLines(last);
+        let splitAt = findTextSplitIndex(sheet, lastText);
+
+        if (splitAt > 0 && splitAt < orig.length) {
+          lastText.nodeValue = orig.slice(0, splitAt);
+          const headLines = countVisualLines(last);
+
+          // Контроль сирот (orphan): не оставляем одинокую 1-ю строку многострочного абзаца внизу листа
+          if (headLines <= 1 && totalLinesBefore >= 2 && sheet.childNodes.length > 1) {
+            lastText.nodeValue = orig;
+            splitAt = 0;
+          } else if (headLines >= 3 && totalLinesBefore - headLines <= 1) {
+            // Контроль вдов (widow): если на следующий лист улетает всего 1 строка, сдвигаем разрыв на 1 строку вверх
+            let wLo = 1;
+            let wHi = splitAt - 1;
+            const targetHeadLines = headLines - 1;
+            while (wLo < wHi) {
+              const mid = (wLo + wHi + 1) >> 1;
+              lastText.nodeValue = orig.slice(0, mid);
+              if (countVisualLines(last) <= targetHeadLines) wLo = mid;
+              else wHi = mid - 1;
+            }
+            let adjusted = wLo;
+            const lb = Math.max(1, adjusted - 30);
+            for (let j = adjusted - 1; j >= lb; j--) {
+              if (/\s/.test(orig[j])) { adjusted = j + 1; break; }
+            }
+            if (adjusted > 0 && adjusted < splitAt) {
+              lastText.nodeValue = orig.slice(0, adjusted);
+              if (countVisualLines(last) >= 2) splitAt = adjusted;
+            }
+          }
+        }
 
         if (splitAt > 0 && splitAt < orig.length) {
           lastText.nodeValue = orig.slice(0, splitAt);
@@ -613,7 +783,7 @@ function checkPageOverflowAndCreateNext(sheet, depth = 0) {
           break;
         }
 
-        // Не поместился даже первый символ lastText — восстанавливаем
+        // Не поместился даже первый символ lastText (или сработало правило сирот) — восстанавливаем
         lastText.nodeValue = orig;
       }
 
@@ -640,16 +810,38 @@ function checkPageOverflowAndCreateNext(sheet, depth = 0) {
       }
     }
 
+    // Правило keep-with-next: не оставляем заголовок (H1–H6 / data-toc-level) одиноким в самом низу листа
+    while (movedNodes.length > 0 && sheet.lastChild && sheet.childNodes.length > 1 && isKeepWithNextNode(sheet.lastChild)) {
+      const heading = sheet.lastChild;
+      if (wasCaretInSheet && caretNode && (heading === caretNode || heading.contains(caretNode))) {
+        caretMove = { node: caretNode, offset: caretOffset };
+      }
+      movedNodes.unshift(heading);
+      heading.remove();
+    }
+
     // Вставляем перенесённые узлы в начало следующего листа
     if (movedNodes.length > 0) {
       if (nextSheet.childNodes.length === 1 && isEmptyPlaceholderBlock(nextSheet.firstChild)) {
         nextSheet.firstChild.remove();
       }
 
-      // Если перенесли продолжение того же абзаца, а на следующем листе уже есть его хвост — склеиваем без разрыва строки
+      // Если перенесли продолжение таблицы, а на следующем листе уже есть продолжение той же таблицы — объединяем их строки
       const firstMoved = movedNodes[0];
       const nextFirst = nextSheet.firstChild;
       if (
+        movedNodes.length === 1 &&
+        firstMoved.nodeType === 1 &&
+        firstMoved.classList?.contains("doc-table-wrap") &&
+        firstMoved.dataset?.scsTblCont === "1" &&
+        nextFirst &&
+        nextFirst.nodeType === 1 &&
+        nextFirst.classList?.contains("doc-table-wrap") &&
+        nextFirst.dataset?.scsTblCont === "1"
+      ) {
+        mergeContinuationTableRows(firstMoved, nextFirst, null);
+        nextSheet.insertBefore(firstMoved, nextSheet.firstChild);
+      } else if (
         movedNodes.length === 1 &&
         firstMoved.nodeType === 3 &&
         nextFirst &&
@@ -942,6 +1134,22 @@ function pullContentUpFromNextSheet(sheet, depth = 0) {
         }
       }
 
+      // 2.5. Продолжение разорванной таблицы (data-scs-tbl-cont="1") -> подтягиваем строки обратно вверх
+      if (
+        first.nodeType === 1 &&
+        first.classList?.contains("doc-table-wrap") &&
+        first.dataset?.scsTblCont === "1" &&
+        sheet.lastElementChild &&
+        sheet.lastElementChild.classList?.contains("doc-table-wrap")
+      ) {
+        const mergedSome = mergeContinuationTableRows(sheet.lastElementChild, first, sheet);
+        if (mergedSome) {
+          movedAny = true;
+          if (!document.body.contains(first)) continue;
+        }
+        break;
+      }
+
       // 3. Обычный узел/блок — пробуем перенести целиком
       sheet.appendChild(first);
       sheet.scrollTop = 0;
@@ -978,6 +1186,11 @@ function pullContentUpFromNextSheet(sheet, depth = 0) {
       // Возвращаем узел обратно в начало nextSheet
       nextSheet.insertBefore(first, nextSheet.firstChild);
       break;
+    }
+
+    // Правило keep-with-next при подтягивании: не оставляем заголовок одиноким внизу sheet
+    while (sheet.lastChild && sheet.childNodes.length > 1 && nextSheet.firstChild && isKeepWithNextNode(sheet.lastChild)) {
+      nextSheet.insertBefore(sheet.lastChild, nextSheet.firstChild);
     }
 
     // Если следующий лист полностью опустел и курсор не в нём — удаляем пустой лист
@@ -1031,9 +1244,16 @@ window.reflowAllPagesForCurrentSize = function () {
       const isAuto = cur.dataset.scsAutoPage === "1";
       const first = cur.firstChild;
       const isSplitStart = Boolean(first && first.nodeType === 1 && first.dataset?.scsSplitCont === "1");
+      const isTblContStart = Boolean(first && first.nodeType === 1 && first.dataset?.scsTblCont === "1");
 
-      if (isAuto || isSplitStart) {
-        if (first && first.nodeType === 3 && prev.lastChild && prev.lastChild.nodeType === 3) {
+      if (isAuto || isSplitStart || isTblContStart) {
+        if (
+          isTblContStart &&
+          prev.lastElementChild &&
+          prev.lastElementChild.classList?.contains("doc-table-wrap")
+        ) {
+          mergeContinuationTableRows(prev.lastElementChild, first, null);
+        } else if (first && first.nodeType === 3 && prev.lastChild && prev.lastChild.nodeType === 3) {
           prev.lastChild.nodeValue += first.nodeValue;
           first.remove();
         } else if (
@@ -2210,6 +2430,8 @@ function confirmInsertTable() {
   insertNodeAtCursor(wrap);
   ensureCursorAfterMedia(wrap);
   attachTableResizers(wrap);
+  const hostSheet = wrap.closest(".word-sheet");
+  if (hostSheet) checkPageOverflowAndCreateNext(hostSheet);
   setActiveTable(wrap);
   switchRibbonTab("tables");
   const firstCell = wrap.querySelector("tbody td, thead th");
@@ -2237,9 +2459,11 @@ function handleTableAction(wrap, act) {
   const tbody = table.querySelector("tbody");
   const theadRow = table.querySelector("thead tr");
 
+  const hostSheet = wrap.closest(".word-sheet");
   if (act === "del-tbl") {
     if (window.activeTableWrap === wrap) clearActiveTable();
     wrap.remove();
+    if (hostSheet) pullContentUpFromNextSheet(hostSheet);
   } else if (act === "toggle-title") {
     const existing = wrap.querySelector(".doc-table-title");
     if (existing) {
@@ -2284,9 +2508,11 @@ function handleTableAction(wrap, act) {
     }
     tbody.appendChild(tr);
     attachTableResizers(wrap);
+    if (hostSheet) checkPageOverflowAndCreateNext(hostSheet);
     tr.cells[0]?.focus();
   } else if (act === "del-row" && tbody && tbody.rows.length > 1) {
     tbody.deleteRow(tbody.rows.length - 1);
+    if (hostSheet) pullContentUpFromNextSheet(hostSheet);
   } else if (act === "add-col") {
     if (theadRow) {
       const th = document.createElement("th");
