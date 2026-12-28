@@ -3285,7 +3285,7 @@ function renderTabs() {
     return `
       <div class="sheet-tab ${activeTabId === preset.id ? "active" : ""}" ${style} draggable="true" ondragstart="onTabDragStart(event, '${preset.id}')" ondblclick="renamePresetById('${preset.id}')" onclick="switchTab('${preset.id}')" title="Перетащи в папку · Двойной клик — переименовать">
         <span>${escapeHtml(preset.name || "Без названия")}</span>
-        <button class="tab-mini-btn" onclick="event.stopPropagation();recolorPresetById('${preset.id}')" title="Цвет">●</button>
+        <button class="tab-mini-btn tab-color-dot" onclick="event.stopPropagation();recolorPresetById('${preset.id}')" title="Изменить цвет" aria-label="Изменить цвет"></button>
         <button class="tab-close" onclick="closePresetTab(event, '${preset.id}')" title="Закрыть вкладку">&times;</button>
       </div>
     `;
@@ -3298,7 +3298,7 @@ function renderTabs() {
     const expanded = f.open ? innerTabs.map(makeTabHtml).join("") : "";
     return `
       <div class="tabs-folder-chip" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="onTabFolderDrop(event, '${f.id}')">
-        <span onclick="toggleTabFolderOpen('${f.id}')" ondblclick="renameTabFolder('${f.id}')" title="Клик — открыть/скрыть · Двойной клик — переименовать">📁 ${escapeHtml(f.name)} (${innerTabs.length})</span>
+        <span onclick="toggleTabFolderOpen('${f.id}')" ondblclick="renameTabFolder('${f.id}')" title="Клик — открыть/скрыть · Двойной клик — переименовать">${escapeHtml(f.name)} (${innerTabs.length})</span>
         <button class="tab-close" onclick="deleteTabFolder('${f.id}')" title="Удалить папку">&times;</button>
       </div>
       ${expanded}
@@ -3576,7 +3576,7 @@ function renderPresetsSidebar() {
     return `
       <div class="preset-chip-wrap" ${borderStyle} draggable="true" ondragstart="onPresetDragStart(event, '${p.id}')">
         <button class="preset-chip" ${textStyle} onclick="switchTab('${p.id}')" ondblclick="renamePresetById('${p.id}')" title="Клик — открыть · Двойной клик — переименовать · Перетащи в папку">${escapeHtml(p.name || "Пресет")}</button>
-        <button class="tab-mini-btn" onclick="event.stopPropagation();recolorPresetById('${p.id}')" title="Изменить цвет">●</button>
+        <button class="tab-mini-btn tab-color-dot" onclick="event.stopPropagation();recolorPresetById('${p.id}')" title="Изменить цвет" aria-label="Изменить цвет"></button>
         <button class="preset-chip-del" onclick="deletePresetById('${p.id}')" title="Удалить пресет">&times;</button>
       </div>
     `;
@@ -3648,7 +3648,7 @@ function renderPresetsSidebar() {
         <div class="feed-group-block" ${borderStyle}>
           <div class="feed-group-header">
             <span ${titleStyle}>${escapeHtml(group.name)} (${group.items.length})</span>
-            <button type="button" class="inline-mini-btn" onclick="togglePresetBlockHidden('${escapeHtml(group.key)}')" title="${isHidden ? "Показать" : "Скрыть"} формулы">${isHidden ? "👁‍🗨" : "👁"}</button>
+            <button type="button" class="inline-mini-btn" onclick="togglePresetBlockHidden('${escapeHtml(group.key)}')" title="${isHidden ? "Показать" : "Скрыть"} формулы">${isHidden ? "Показать" : "Скрыть"}</button>
           </div>
           ${bodyHtml}
         </div>
