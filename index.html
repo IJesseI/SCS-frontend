@@ -4,35 +4,49 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SCS Platform — Главная</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #0f172a;
-      --surface: #1e293b;
-      --surface-hover: #273549;
-      --border: #334155;
-      --text: #f8fafc;
+      --bg: #0b0f19;
+      --surface: #111827;
+      --surface-2: #172033;
+      --surface-hover: #1e293b;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text: #f1f5f9;
       --text-muted: #94a3b8;
       --excerpt: #cbd5e1;
       --accent: #6366f1;
-      --accent-hover: #4f46e5;
-      --accent-soft: rgba(99, 102, 241, 0.16);
-      --accent-text: #c7d2fe;
+      --accent-hover: #5254e8;
+      --accent-soft: rgba(99, 102, 241, 0.14);
+      --accent-text: #a5b4fc;
       --ok: #22c55e;
-      --err: #ef4444;
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.13);
+      --err: #f87171;
+      --err-soft: rgba(239, 68, 68, 0.12);
     }
 
     body.light {
-      --bg: #eef2f6;
+      --bg: #f1f5f9;
       --surface: #ffffff;
+      --surface-2: #f8fafc;
       --surface-hover: #e2e8f0;
-      --border: #cbd5e1;
+      --border: rgba(15, 23, 42, 0.12);
+      --border-strong: rgba(15, 23, 42, 0.22);
       --text: #0f172a;
       --text-muted: #64748b;
       --excerpt: #334155;
       --accent: #4f46e5;
       --accent-hover: #4338ca;
-      --accent-soft: rgba(79, 70, 229, 0.12);
+      --accent-soft: rgba(79, 70, 229, 0.10);
       --accent-text: #4338ca;
+      --warn: #b45309;
+      --warn-soft: rgba(217, 119, 6, 0.12);
+      --err: #dc2626;
+      --err-soft: rgba(220, 38, 38, 0.10);
     }
 
     * {
@@ -43,7 +57,8 @@
     }
 
     body {
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
       background: var(--bg);
       color: var(--text);
       min-height: 100vh;
@@ -51,8 +66,10 @@
       transition: background 0.2s, color 0.2s;
     }
 
+    .hidden { display: none !important; }
+
     .sidebar {
-      width: 260px;
+      width: 268px;
       background: var(--surface);
       border-right: 1px solid var(--border);
       padding: 20px 16px;
@@ -62,47 +79,63 @@
       top: 0;
       bottom: 0;
       left: 0;
+      z-index: 15;
     }
 
     .profile-card {
       background: var(--bg);
       border: 1px solid var(--border);
-      padding: 22px 16px 18px;
+      padding: 20px 16px 16px;
       display: flex;
       flex-direction: column;
       align-items: center;
       text-align: center;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
       cursor: pointer;
+      transition: border-color 0.14s ease, background 0.14s ease;
     }
 
-    .profile-card:hover { border-color: var(--accent); }
+    .profile-card:hover,
+    .profile-card.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
 
     .avatar {
-      width: 84px;
-      height: 84px;
+      width: 68px;
+      height: 68px;
       background: var(--accent-soft);
       border: 1px solid var(--accent);
       display: flex;
       align-items: center;
       justify-content: center;
       color: var(--accent-text);
-      margin-bottom: 12px;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      margin-bottom: 10px;
     }
 
-    .avatar svg { width: 40px; height: 40px; }
     .profile-name { font-size: 15px; font-weight: 600; color: var(--text); }
     .profile-role { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .profile-mini-stat {
+      margin-top: 8px;
+      font-size: 11px;
+      color: var(--accent-text);
+      padding: 2px 8px;
+      border: 1px solid rgba(99, 102, 241, 0.35);
+      background: var(--surface);
+    }
 
     .logo {
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 700;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.08em;
       text-transform: uppercase;
       color: var(--text-muted);
       padding: 0 4px 10px;
       border-bottom: 1px solid var(--border);
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
 
     .logo span { color: var(--accent); }
@@ -110,51 +143,65 @@
     .nav {
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 6px;
       flex: 1;
     }
 
     .nav-btn {
       width: 100%;
-      background: var(--bg);
+      background: var(--surface-2);
       border: 1px solid var(--border);
       color: var(--text);
-      padding: 11px 14px;
-      font-size: 14px;
+      padding: 10px 12px;
+      font-size: 13px;
       font-weight: 500;
       text-align: left;
       cursor: pointer;
       display: flex;
       align-items: center;
+      justify-content: space-between;
       gap: 10px;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
     }
 
-    .nav-btn svg { width: 17px; height: 17px; flex-shrink: 0; stroke: currentColor; }
-    .nav-btn:hover { background: var(--surface-hover); border-color: var(--accent); }
-    .nav-btn.primary { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
-    .nav-btn.primary:hover { background: rgba(99, 102, 241, 0.25); }
+    .nav-btn-left { display: inline-flex; align-items: center; gap: 10px; }
+    .nav-btn svg { width: 16px; height: 16px; flex-shrink: 0; stroke: currentColor; }
+    .nav-btn:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+    .nav-btn.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    .nav-btn.primary:hover { background: var(--accent-hover); }
+    .nav-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+
+    .nav-count {
+      font-size: 11px;
+      color: var(--text-muted);
+      padding: 1px 6px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+    .nav-btn.active .nav-count { color: var(--accent-text); border-color: rgba(99, 102, 241, 0.4); }
 
     .status-box {
       font-size: 12px;
       color: var(--text-muted);
-      padding: 10px 12px;
+      padding: 9px 12px;
       background: var(--bg);
       border: 1px solid var(--border);
       display: flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
+      margin-top: 12px;
     }
 
     .dot { width: 8px; height: 8px; background: var(--text-muted); flex-shrink: 0; }
     .dot.ok { background: var(--ok); }
     .dot.err { background: var(--err); }
 
-    .settings-wrap { position: fixed; top: 20px; right: 20px; z-index: 20; }
+    .settings-wrap { position: fixed; top: 18px; right: 20px; z-index: 25; }
 
     .settings-btn {
-      width: 40px;
-      height: 40px;
+      width: 38px;
+      height: 38px;
       background: var(--surface);
       border: 1px solid var(--border);
       color: var(--text);
@@ -165,17 +212,17 @@
     }
 
     .settings-btn:hover { background: var(--surface-hover); border-color: var(--accent); }
-    .settings-btn svg { width: 18px; height: 18px; }
+    .settings-btn svg { width: 17px; height: 17px; }
 
     .settings-menu {
       position: absolute;
-      top: 48px;
+      top: 44px;
       right: 0;
       width: 220px;
       background: var(--surface);
-      border: 1px solid var(--border);
+      border: 1px solid var(--border-strong);
       padding: 12px;
-      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
       display: none;
     }
 
@@ -186,7 +233,7 @@
       font-weight: 600;
       color: var(--text-muted);
       text-transform: uppercase;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.06em;
       padding: 0 4px 8px;
       border-bottom: 1px solid var(--border);
       margin-bottom: 10px;
@@ -209,19 +256,20 @@
     .theme-badge { font-size: 11px; color: var(--accent-text); background: var(--accent-soft); padding: 2px 8px; border: 1px solid var(--accent); }
 
     .main {
-      margin-left: 260px;
+      margin-left: 268px;
       flex: 1;
-      padding: 36px 24px 48px;
+      padding: 36px 28px 56px;
       display: flex;
       justify-content: center;
+      min-width: 0;
     }
 
-    .feed-container { width: 100%; max-width: 740px; }
+    .content-container { width: 100%; max-width: 820px; }
 
-    .feed-header {
+    .view-header {
       display: flex;
       justify-content: space-between;
-      align-items: center;
+      align-items: flex-end;
       gap: 16px;
       margin-bottom: 20px;
       padding-bottom: 14px;
@@ -229,29 +277,222 @@
       flex-wrap: wrap;
     }
 
-    .feed-header h1 { font-size: 24px; font-weight: 700; }
+    .view-header h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+    .view-subtitle { font-size: 13px; color: var(--text-muted); margin-top: 4px; }
+    .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
-    .archive-btn {
-      background: var(--accent);
-      color: #ffffff;
-      border: 1px solid var(--accent);
-      padding: 9px 18px;
-      font-size: 13px;
+    .btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+
+    .btn:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    .btn.primary:hover { background: var(--accent-hover); }
+    .btn.subtle-accent { background: var(--accent-soft); border-color: rgba(99, 102, 241, 0.45); color: var(--accent-text); }
+    .btn.subtle-accent:hover { background: var(--accent); color: #ffffff; }
+    .btn.warn { background: var(--warn-soft); border-color: rgba(245, 158, 11, 0.45); color: var(--warn); }
+    .btn.warn:hover { border-color: var(--warn); }
+    .btn.danger { background: transparent; border-color: rgba(248, 113, 113, 0.35); color: var(--err); }
+    .btn.danger:hover { background: var(--err-soft); border-color: var(--err); }
+    .btn.sm { padding: 5px 10px; font-size: 12px; }
+
+    /* Панель фильтров и поиска */
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+
+    .filter-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+    .filter-tab {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 6px 12px;
+      font-size: 12px;
       font-weight: 500;
       cursor: pointer;
     }
+    .filter-tab:hover { background: var(--surface-hover); color: var(--text); }
+    .filter-tab.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
 
-    .archive-btn:hover { background: var(--accent-hover); }
-    .archive-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
-    .archive-btn.active:hover { border-color: var(--accent); }
+    .search-controls { display: flex; align-items: center; gap: 8px; flex: 1; justify-content: flex-end; min-width: 240px; }
+    .text-input, .select-input, .textarea-input {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 11px;
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+    }
+    .text-input:focus, .select-input:focus, .textarea-input:focus { border-color: var(--accent); }
+    .search-input { flex: 1; max-width: 280px; }
 
-    .feed { display: flex; flex-direction: column; gap: 12px; }
-    .post-card { background: var(--surface); border: 1px solid var(--border); padding: 20px 24px; }
-    .post-card:hover { border-color: var(--accent); }
-    .post-meta { font-size: 12px; color: var(--text-muted); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-    .post-tag { background: var(--accent-soft); color: var(--accent-text); border: 1px solid var(--accent); padding: 2px 8px; font-size: 11px; font-weight: 500; }
-    .post-title { font-size: 18px; font-weight: 600; margin-bottom: 8px; line-height: 1.35; }
-    .post-excerpt { font-size: 14px; color: var(--excerpt); line-height: 1.55; }
+    /* Шапка профиля */
+    .profile-hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 22px 24px;
+      margin-bottom: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .profile-hero-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .profile-identity { display: flex; align-items: center; gap: 16px; }
+    .profile-hero-avatar {
+      width: 64px;
+      height: 64px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+      color: var(--accent-text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .profile-hero-name { font-size: 20px; font-weight: 700; }
+    .profile-hero-role { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
+    .profile-hero-bio { font-size: 13px; color: var(--excerpt); margin-top: 6px; line-height: 1.45; max-width: 520px; }
+
+    .profile-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+    }
+
+    .stat-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 10px 14px;
+    }
+    .stat-val { font-size: 20px; font-weight: 700; color: var(--text); }
+    .stat-lbl { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+
+    .profile-edit-form {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+    }
+    .profile-edit-form .full { grid-column: 1 / -1; }
+    .field-group { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); }
+    .profile-edit-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
+
+    /* Карточки работ */
+    .feed { display: flex; flex-direction: column; gap: 10px; }
+
+    .post-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 18px 20px;
+      transition: border-color 0.14s ease;
+    }
+    .post-card:hover { border-color: var(--border-strong); }
+    .post-card.is-private { border-left: 3px solid var(--warn); }
+
+    .post-meta {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .meta-badges { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .post-tag {
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      border: 1px solid rgba(99, 102, 241, 0.4);
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 500;
+    }
+    .vis-badge {
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+    }
+    .vis-badge.public {
+      background: rgba(34, 197, 94, 0.10);
+      border-color: rgba(34, 197, 94, 0.4);
+      color: var(--ok);
+    }
+    .vis-badge.private {
+      background: var(--warn-soft);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: var(--warn);
+    }
+
+    .post-title {
+      font-size: 17px;
+      font-weight: 600;
+      margin-bottom: 6px;
+      line-height: 1.35;
+      cursor: pointer;
+    }
+    .post-title:hover { color: var(--accent-text); }
+
+    .post-excerpt { font-size: 13.5px; color: var(--excerpt); line-height: 1.55; }
+
+    .post-footer {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .post-visibility-note { font-size: 11.5px; color: var(--text-muted); }
+    .post-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .empty-box {
+      background: var(--surface);
+      border: 1px dashed var(--border-strong);
+      padding: 36px 24px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .empty-title { font-size: 15px; font-weight: 600; color: var(--text); }
+    .empty-desc { font-size: 13px; color: var(--text-muted); max-width: 440px; line-height: 1.5; }
 
     .toast {
       position: fixed;
@@ -262,18 +503,21 @@
       color: var(--text);
       padding: 10px 18px;
       font-size: 13px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
       opacity: 0;
       pointer-events: none;
+      z-index: 60;
+      transition: opacity 0.15s ease;
     }
-
     .toast.show { opacity: 1; }
 
-    @media (max-width: 768px) {
+    @media (max-width: 820px) {
       body { flex-direction: column; }
       .sidebar { position: static; width: 100%; border-right: none; border-bottom: 1px solid var(--border); }
       .main { margin-left: 0; padding: 24px 16px; }
       .settings-wrap { top: 14px; right: 14px; }
+      .profile-edit-form { grid-template-columns: 1fr; }
+      .profile-stats-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -295,34 +539,69 @@
   </div>
 
   <aside class="sidebar">
-    <div class="profile-card" onclick="showStub('Профиль')">
-      <div class="avatar">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-          <circle cx="12" cy="7" r="4"></circle>
-        </svg>
-      </div>
-      <div class="profile-name">Профиль</div>
-      <div class="profile-role">Открыть личный кабинет</div>
+    <div class="profile-card" id="sidebar-profile-card" onclick="switchView('profile')">
+      <div class="avatar" id="sidebar-avatar">И</div>
+      <div class="profile-name" id="sidebar-profile-name">Профиль</div>
+      <div class="profile-role" id="sidebar-profile-role">Личный кабинет</div>
+      <div class="profile-mini-stat" id="sidebar-profile-count">Работ: 0</div>
     </div>
 
     <div class="logo">SCS <span>Platform</span></div>
 
     <nav class="nav">
       <button class="nav-btn primary" onclick="window.location.href='editor.html'">
-        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 20h9"></path>
-          <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
-        </svg>
-        <span>Текстовый редактор</span>
+        <span class="nav-btn-left">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20h9"></path>
+            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
+          </svg>
+          <span>Текстовый редактор</span>
+        </span>
       </button>
+
+      <button class="nav-btn" id="nav-profile" onclick="switchView('profile')">
+        <span class="nav-btn-left">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+          <span>Мой профиль</span>
+        </span>
+        <span class="nav-count" id="nav-count-profile">0</span>
+      </button>
+
+      <button class="nav-btn" id="nav-recent" onclick="switchView('recent')">
+        <span class="nav-btn-left">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polyline points="12 6 12 12 16 14"></polyline>
+          </svg>
+          <span>Недавние работы</span>
+        </span>
+        <span class="nav-count" id="nav-count-recent">0</span>
+      </button>
+
+      <button class="nav-btn" id="nav-archive" onclick="switchView('archive')">
+        <span class="nav-btn-left">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="21 8 21 21 3 21 3 8"></polyline>
+            <rect x="1" y="3" width="22" height="5"></rect>
+            <line x1="10" y1="12" x2="14" y2="12"></line>
+          </svg>
+          <span>Архив</span>
+        </span>
+        <span class="nav-count" id="nav-count-archive">0</span>
+      </button>
+
       <button class="nav-btn" onclick="showStub('Редактор презентаций')">
-        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="2" y="3" width="20" height="14"></rect>
-          <line x1="8" y1="21" x2="16" y2="21"></line>
-          <line x1="12" y1="17" x2="12" y2="21"></line>
-        </svg>
-        <span>Редактор презентаций</span>
+        <span class="nav-btn-left">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="14"></rect>
+            <line x1="8" y1="21" x2="16" y2="21"></line>
+            <line x1="12" y1="17" x2="12" y2="21"></line>
+          </svg>
+          <span>Редактор презентаций</span>
+        </span>
       </button>
     </nav>
 
@@ -333,83 +612,491 @@
   </aside>
 
   <main class="main">
-    <div class="feed-container">
-      <div class="feed-header">
-        <h1 id="feed-title">Недавние публикации</h1>
-        <button class="archive-btn" id="archive-toggle" onclick="toggleArchive()">Архив всех статей</button>
-      </div>
-      <div class="feed" id="feed-list"></div>
-    </div>
+    <div class="content-container" id="main-content"></div>
   </main>
 
   <div class="toast" id="toast"></div>
 
+  <script src="config.js?v=1"></script>
   <script>
-    const API_URL = "http://aeagbohztksdqiqzuzrpsp3a.147.45.75.150.sslip.io";
+    const API_URL = (window.SCS_CONFIG && window.SCS_CONFIG.API_URL) || "http://aeagbohztksdqiqzuzrpsp3a.147.45.75.150.sslip.io";
+    const STORAGE_WORKS_KEY = "scs-profile-works-v1";
+    const STORAGE_LEGACY_WORK_KEY = "scs-profile-saved-work-v1";
+    const STORAGE_USER_PROFILE_KEY = "scs-user-profile-v1";
 
-    const SAMPLE_POSTS = [
-      {
-        title: "Равновесие в модели пространственной конкуренции",
-        author: "Давыд Г.",
-        date: "23 дек 2026",
-        tag: "Экономика",
-        recent: true,
-        excerpt: "Краткий разбор условий существования и устойчивости равновесия при линейных транспортных издержках."
-      },
-      {
-        title: "Топологические методы в теории общего равновесия",
-        author: "Редакция SCS",
-        date: "20 дек 2026",
-        tag: "Обзор",
-        recent: true,
-        excerpt: "Как теоремы о неподвижной точке помогают доказывать существование равновесных цен."
-      },
-      {
-        title: "Конспект семинара по анализу финансовых рядов",
-        author: "Студенческое общество",
-        date: "14 дек 2026",
-        tag: "Практика",
-        recent: false,
-        excerpt: "Обработка дневных котировок и расчёт базовых статистических показателей для портфеля."
-      },
-      {
-        title: "Сравнение моделей многозаводского производства",
-        author: "Редакция SCS",
-        date: "02 дек 2026",
-        tag: "Архив",
-        recent: false,
-        excerpt: "Агрегация функций издержек и геометрическая интерпретация границы производственных возможностей."
+    let currentView = "recent"; // "recent" | "archive" | "profile"
+    let profileFilter = "all";  // "all" | "public" | "private"
+    let searchQuery = "";
+    let archiveTagFilter = "";
+    let archiveSort = "newest";
+    let editingProfile = false;
+
+    function esc(s) {
+      return String(s || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function htmlToPlainText(html) {
+      const tmp = document.createElement("div");
+      tmp.innerHTML = String(html || "");
+      tmp.querySelectorAll(".doc-table-tools, script, style").forEach(el => el.remove());
+      return (tmp.textContent || "").replace(/\s+/g, " ").trim();
+    }
+
+    function loadUserProfile() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_USER_PROFILE_KEY) || "null");
+        if (raw && typeof raw === "object") {
+          return {
+            name: String(raw.name || "Исследователь").trim() || "Исследователь",
+            role: String(raw.role || "Личный кабинет · SCS Platform").trim(),
+            bio: String(raw.bio || "").trim()
+          };
+        }
+      } catch {}
+      return { name: "Исследователь", role: "Личный кабинет · SCS Platform", bio: "" };
+    }
+
+    function saveUserProfile(profile) {
+      try { localStorage.setItem(STORAGE_USER_PROFILE_KEY, JSON.stringify(profile)); } catch {}
+    }
+
+    function getInitials(name) {
+      const parts = String(name || "П").trim().split(/\s+/).filter(Boolean);
+      if (!parts.length) return "П";
+      if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+      return (parts[0][0] + parts[1][0]).toUpperCase();
+    }
+
+    function migrateLegacyWorkIfNeeded() {
+      try {
+        const existing = JSON.parse(localStorage.getItem(STORAGE_WORKS_KEY) || "null");
+        if (Array.isArray(existing)) return;
+        const legacyRaw = localStorage.getItem(STORAGE_LEGACY_WORK_KEY);
+        if (!legacyRaw) return;
+        const legacy = JSON.parse(legacyRaw);
+        if (!legacy || typeof legacy !== "object") return;
+        const pages = Array.isArray(legacy.pages) && legacy.pages.length ? legacy.pages : [""];
+        const excerpt = htmlToPlainText(pages[0]).slice(0, 220);
+        const now = Date.now();
+        const profile = loadUserProfile();
+        const migrated = [{
+          id: "work_" + now.toString(36),
+          title: (legacy.title || "").trim() || "Без названия",
+          tag: (legacy.tag || "").trim(),
+          author: profile.name,
+          excerpt,
+          pages,
+          isPrivate: false,
+          createdAt: now,
+          updatedAt: now
+        }];
+        localStorage.setItem(STORAGE_WORKS_KEY, JSON.stringify(migrated));
+      } catch {}
+    }
+
+    function loadWorks() {
+      migrateLegacyWorkIfNeeded();
+      try {
+        const arr = JSON.parse(localStorage.getItem(STORAGE_WORKS_KEY) || "[]");
+        if (!Array.isArray(arr)) return [];
+        return arr
+          .filter(w => w && typeof w === "object" && w.id)
+          .sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0));
+      } catch {
+        return [];
       }
-    ];
+    }
 
-    let showingArchive = false;
+    function saveWorks(arr) {
+      try { localStorage.setItem(STORAGE_WORKS_KEY, JSON.stringify(arr)); } catch {}
+    }
 
-    function renderFeed() {
-      const listEl = document.getElementById("feed-list");
-      const titleEl = document.getElementById("feed-title");
-      const btnEl = document.getElementById("archive-toggle");
-      const posts = showingArchive ? SAMPLE_POSTS : SAMPLE_POSTS.filter(p => p.recent);
+    function formatDate(ts) {
+      if (!ts) return "Недавно";
+      try {
+        return new Date(ts).toLocaleString("ru-RU", {
+          day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit"
+        });
+      } catch {
+        return "Недавно";
+      }
+    }
 
-      titleEl.textContent = showingArchive ? "Архив всех статей" : "Недавние публикации";
-      btnEl.textContent = showingArchive ? "К недавним" : "Архив всех статей";
-      btnEl.classList.toggle("active", showingArchive);
+    function updateSidebar() {
+      const profile = loadUserProfile();
+      const allWorks = loadWorks();
+      const publicWorks = allWorks.filter(w => !w.isPrivate);
 
-      listEl.innerHTML = posts.map(post => `
-        <article class="post-card">
-          <div class="post-meta">
-            <span>${post.author} · ${post.date}</span>
-            <span class="post-tag">${post.tag}</span>
+      document.getElementById("sidebar-avatar").textContent = getInitials(profile.name);
+      document.getElementById("sidebar-profile-name").textContent = profile.name;
+      document.getElementById("sidebar-profile-role").textContent = profile.role || "Личный кабинет";
+      document.getElementById("sidebar-profile-count").textContent = `Работ: ${allWorks.length}`;
+
+      document.getElementById("nav-count-profile").textContent = String(allWorks.length);
+      document.getElementById("nav-count-recent").textContent = String(Math.min(publicWorks.length, 10));
+      document.getElementById("nav-count-archive").textContent = String(publicWorks.length);
+
+      document.getElementById("sidebar-profile-card").classList.toggle("active", currentView === "profile");
+      document.getElementById("nav-profile").classList.toggle("active", currentView === "profile");
+      document.getElementById("nav-recent").classList.toggle("active", currentView === "recent");
+      document.getElementById("nav-archive").classList.toggle("active", currentView === "archive");
+    }
+
+    function openWorkInEditor(id) {
+      window.location.href = `editor.html?work=${encodeURIComponent(id)}`;
+    }
+
+    function toggleWorkPrivacy(id) {
+      const works = loadWorks();
+      const item = works.find(w => w.id === id);
+      if (!item) return;
+      item.isPrivate = !item.isPrivate;
+      item.updatedAt = Date.now();
+      saveWorks(works);
+      renderCurrentView();
+      showToast(
+        item.isPrivate
+          ? `«${item.title}» теперь приватная — скрыта из недавних и архива`
+          : `«${item.title}» теперь публичная — отображается в недавних и архиве`
+      );
+    }
+
+    function duplicateWork(id) {
+      const works = loadWorks();
+      const src = works.find(w => w.id === id);
+      if (!src) return;
+      const now = Date.now();
+      const copy = {
+        ...JSON.parse(JSON.stringify(src)),
+        id: "work_" + now.toString(36) + Math.random().toString(36).slice(2, 5),
+        title: `${src.title} (копия)`,
+        createdAt: now,
+        updatedAt: now
+      };
+      works.unshift(copy);
+      saveWorks(works);
+      renderCurrentView();
+      showToast(`Создана копия «${copy.title}»`);
+    }
+
+    function deleteWork(id) {
+      const works = loadWorks();
+      const target = works.find(w => w.id === id);
+      if (!target) return;
+      if (!confirm(`Удалить работу «${target.title}» из профиля?`)) return;
+      saveWorks(works.filter(w => w.id !== id));
+      renderCurrentView();
+      showToast(`Работа «${target.title}» удалена`);
+    }
+
+    function toggleEditProfile(force) {
+      editingProfile = typeof force === "boolean" ? force : !editingProfile;
+      renderCurrentView();
+    }
+
+    function submitProfileEdit(e) {
+      e.preventDefault();
+      const name = (document.getElementById("edit-profile-name")?.value || "").trim() || "Исследователь";
+      const role = (document.getElementById("edit-profile-role")?.value || "").trim();
+      const bio = (document.getElementById("edit-profile-bio")?.value || "").trim();
+      saveUserProfile({ name, role, bio });
+      editingProfile = false;
+      renderCurrentView();
+      showToast("Профиль обновлён");
+    }
+
+    function setProfileFilter(mode) {
+      profileFilter = mode;
+      renderCurrentView();
+    }
+
+    function onSearchInput(val) {
+      searchQuery = String(val || "");
+      renderWorksListOnly();
+    }
+
+    function onArchiveTagChange(val) {
+      archiveTagFilter = String(val || "");
+      renderWorksListOnly();
+    }
+
+    function onArchiveSortChange(val) {
+      archiveSort = String(val || "newest");
+      renderWorksListOnly();
+    }
+
+    function buildWorkCardHtml(work, inProfile) {
+      const pagesCount = Array.isArray(work.pages) ? Math.max(1, work.pages.length) : 1;
+      const excerpt = work.excerpt || htmlToPlainText((work.pages && work.pages[0]) || "").slice(0, 220) || "Пустой документ";
+      const visBadge = work.isPrivate
+        ? `<span class="vis-badge private">Приватная</span>`
+        : `<span class="vis-badge public">Публичная</span>`;
+      const tagBadge = work.tag ? `<span class="post-tag">${esc(work.tag)}</span>` : "";
+
+      const footerHtml = inProfile
+        ? `
+          <div class="post-footer">
+            <span class="post-visibility-note">
+              ${work.isPrivate ? "Видна только в профиле" : "Отображается в недавних работах и в архиве"}
+            </span>
+            <div class="post-actions">
+              <button type="button" class="btn sm primary" onclick="openWorkInEditor('${esc(work.id)}')">Открыть</button>
+              <button type="button" class="btn sm ${work.isPrivate ? "subtle-accent" : "warn"}" onclick="toggleWorkPrivacy('${esc(work.id)}')">
+                ${work.isPrivate ? "Сделать публичной" : "Сделать приватной"}
+              </button>
+              <button type="button" class="btn sm" onclick="duplicateWork('${esc(work.id)}')">Копия</button>
+              <button type="button" class="btn sm danger" onclick="deleteWork('${esc(work.id)}')">Удалить</button>
+            </div>
           </div>
-          <h2 class="post-title">${post.title}</h2>
-          <p class="post-excerpt">${post.excerpt}</p>
+        `
+        : `
+          <div class="post-footer">
+            <span class="post-visibility-note">Листов: ${pagesCount}</span>
+            <div class="post-actions">
+              <button type="button" class="btn sm subtle-accent" onclick="openWorkInEditor('${esc(work.id)}')">Открыть в редакторе</button>
+            </div>
+          </div>
+        `;
+
+      return `
+        <article class="post-card ${work.isPrivate ? "is-private" : ""}">
+          <div class="post-meta">
+            <span>${esc(work.author || "Автор")} · ${formatDate(work.updatedAt)} · Листов: ${pagesCount}</span>
+            <span class="meta-badges">
+              ${tagBadge}
+              ${inProfile ? visBadge : ""}
+            </span>
+          </div>
+          <h2 class="post-title" onclick="openWorkInEditor('${esc(work.id)}')">${esc(work.title || "Без названия")}</h2>
+          <p class="post-excerpt">${esc(excerpt)}</p>
+          ${footerHtml}
         </article>
-      `).join("");
+      `;
     }
 
-    function toggleArchive() {
-      showingArchive = !showingArchive;
-      renderFeed();
+    function getFilteredWorksForView() {
+      const all = loadWorks();
+      const q = searchQuery.trim().toLowerCase();
+      let list = currentView === "profile" ? all : all.filter(w => !w.isPrivate);
+
+      if (currentView === "profile") {
+        if (profileFilter === "public") list = list.filter(w => !w.isPrivate);
+        else if (profileFilter === "private") list = list.filter(w => w.isPrivate);
+      }
+
+      if (currentView === "archive" && archiveTagFilter) {
+        list = list.filter(w => (w.tag || "").trim() === archiveTagFilter);
+      }
+
+      if (q) {
+        list = list.filter(w =>
+          (w.title || "").toLowerCase().includes(q) ||
+          (w.tag || "").toLowerCase().includes(q) ||
+          (w.excerpt || "").toLowerCase().includes(q) ||
+          (w.author || "").toLowerCase().includes(q)
+        );
+      }
+
+      if (currentView === "archive") {
+        if (archiveSort === "oldest") list.sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0));
+        else if (archiveSort === "title") list.sort((a, b) => (a.title || "").localeCompare(b.title || "", "ru"));
+      }
+
+      if (currentView === "recent") {
+        list = list.slice(0, 10);
+      }
+
+      return list;
     }
+
+    function renderWorksListOnly() {
+      const listEl = document.getElementById("works-list");
+      if (!listEl) return;
+      const items = getFilteredWorksForView();
+      const inProfile = currentView === "profile";
+
+      if (!items.length) {
+        let title = "Публичных работ пока нет";
+        let desc = "Создайте документ в редакторе и сохраните его в профиль как публичную работу — она сразу появится в недавних и в архиве.";
+        if (searchQuery.trim() || (currentView === "archive" && archiveTagFilter)) {
+          title = "Ничего не найдено";
+          desc = "Попробуйте изменить поисковый запрос или сбросить фильтр по тегу.";
+        } else if (inProfile && profileFilter === "private") {
+          title = "Приватных работ пока нет";
+          desc = "Вы можете скрыть любую работу кнопкой «Сделать приватной» или сразу сохранить её приватно в редакторе.";
+        } else if (inProfile && profileFilter === "public") {
+          title = "Публичных работ пока нет";
+          desc = "Переключите любую работу на «Публичная», чтобы она отображалась в недавних работах и в архиве.";
+        } else if (inProfile) {
+          title = "В профиле пока нет сохранённых работ";
+          desc = "Создайте новую работу в текстовом редакторе и нажмите «Сохранить в профиль».";
+        }
+        listEl.innerHTML = `
+          <div class="empty-box">
+            <div class="empty-title">${title}</div>
+            <div class="empty-desc">${desc}</div>
+            <a class="btn primary" href="editor.html?new=1">+ Новая работа</a>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = items.map(w => buildWorkCardHtml(w, inProfile)).join("");
+    }
+
+    function renderCurrentView() {
+      updateSidebar();
+      const container = document.getElementById("main-content");
+      const all = loadWorks();
+      const publicWorks = all.filter(w => !w.isPrivate);
+      const privateWorks = all.filter(w => w.isPrivate);
+
+      if (currentView === "profile") {
+        const profile = loadUserProfile();
+        const editFormHtml = editingProfile
+          ? `
+            <form class="profile-edit-form" onsubmit="submitProfileEdit(event)">
+              <label class="field-group">
+                <span>Имя / Автор</span>
+                <input type="text" id="edit-profile-name" class="text-input" value="${esc(profile.name)}" required />
+              </label>
+              <label class="field-group">
+                <span>Статус / Группа / Кафедра</span>
+                <input type="text" id="edit-profile-role" class="text-input" value="${esc(profile.role)}" placeholder="Например: Студент · БГУИР" />
+              </label>
+              <label class="field-group full">
+                <span>О себе</span>
+                <textarea id="edit-profile-bio" class="textarea-input" rows="2" placeholder="Научные интересы, специализация...">${esc(profile.bio)}</textarea>
+              </label>
+              <div class="profile-edit-actions">
+                <button type="button" class="btn sm" onclick="toggleEditProfile(false)">Отмена</button>
+                <button type="submit" class="btn sm primary">Сохранить профиль</button>
+              </div>
+            </form>
+          `
+          : "";
+
+        container.innerHTML = `
+          <div class="view-header">
+            <div>
+              <h1>Профиль</h1>
+              <div class="view-subtitle">Управление личными и публичными работами</div>
+            </div>
+            <div class="header-actions">
+              <a class="btn primary" href="editor.html?new=1">+ Новая работа</a>
+            </div>
+          </div>
+
+          <section class="profile-hero">
+            <div class="profile-hero-top">
+              <div class="profile-identity">
+                <div class="profile-hero-avatar">${esc(getInitials(profile.name))}</div>
+                <div>
+                  <div class="profile-hero-name">${esc(profile.name)}</div>
+                  <div class="profile-hero-role">${esc(profile.role || "Личный кабинет")}</div>
+                  ${profile.bio ? `<div class="profile-hero-bio">${esc(profile.bio)}</div>` : ""}
+                </div>
+              </div>
+              <button type="button" class="btn sm" onclick="toggleEditProfile()">${editingProfile ? "Скрыть форму" : "Редактировать профиль"}</button>
+            </div>
+            <div class="profile-stats-grid">
+              <div class="stat-box"><div class="stat-val">${all.length}</div><div class="stat-lbl">Всего работ</div></div>
+              <div class="stat-box"><div class="stat-val">${publicWorks.length}</div><div class="stat-lbl">Публичных (в недавних и архиве)</div></div>
+              <div class="stat-box"><div class="stat-val">${privateWorks.length}</div><div class="stat-lbl">Приватных (только в профиле)</div></div>
+            </div>
+            ${editFormHtml}
+          </section>
+
+          <div class="filter-bar">
+            <div class="filter-tabs">
+              <button type="button" class="filter-tab ${profileFilter === "all" ? "active" : ""}" onclick="setProfileFilter('all')">Все (${all.length})</button>
+              <button type="button" class="filter-tab ${profileFilter === "public" ? "active" : ""}" onclick="setProfileFilter('public')">Публичные (${publicWorks.length})</button>
+              <button type="button" class="filter-tab ${profileFilter === "private" ? "active" : ""}" onclick="setProfileFilter('private')">Приватные (${privateWorks.length})</button>
+            </div>
+            <div class="search-controls">
+              <input type="search" class="text-input search-input" placeholder="Поиск в профиле..." value="${esc(searchQuery)}" oninput="onSearchInput(this.value)" />
+            </div>
+          </div>
+
+          <div class="feed" id="works-list"></div>
+        `;
+      } else if (currentView === "archive") {
+        const tags = Array.from(new Set(publicWorks.map(w => (w.tag || "").trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, "ru"));
+        container.innerHTML = `
+          <div class="view-header">
+            <div>
+              <h1>Архив работ</h1>
+              <div class="view-subtitle">Все публичные работы (${publicWorks.length})</div>
+            </div>
+            <div class="header-actions">
+              <button type="button" class="btn" onclick="switchView('recent')">К недавним</button>
+              <a class="btn primary" href="editor.html?new=1">+ Новая работа</a>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <div class="search-controls" style="justify-content:flex-start;max-width:none;">
+              <input type="search" class="text-input search-input" placeholder="Поиск по названию, тегу или тексту..." value="${esc(searchQuery)}" oninput="onSearchInput(this.value)" />
+              <select class="select-input" onchange="onArchiveTagChange(this.value)">
+                <option value="">Все теги</option>
+                ${tags.map(t => `<option value="${esc(t)}" ${archiveTagFilter === t ? "selected" : ""}>${esc(t)}</option>`).join("")}
+              </select>
+              <select class="select-input" onchange="onArchiveSortChange(this.value)">
+                <option value="newest" ${archiveSort === "newest" ? "selected" : ""}>Сначала новые</option>
+                <option value="oldest" ${archiveSort === "oldest" ? "selected" : ""}>Сначала старые</option>
+                <option value="title" ${archiveSort === "title" ? "selected" : ""}>По названию</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="feed" id="works-list"></div>
+        `;
+      } else {
+        container.innerHTML = `
+          <div class="view-header">
+            <div>
+              <h1>Недавние работы</h1>
+              <div class="view-subtitle">Последние публичные работы из профиля</div>
+            </div>
+            <div class="header-actions">
+              <button type="button" class="btn" onclick="switchView('archive')">Архив всех работ</button>
+              <a class="btn primary" href="editor.html?new=1">+ Новая работа</a>
+            </div>
+          </div>
+          <div class="feed" id="works-list"></div>
+        `;
+      }
+
+      renderWorksListOnly();
+    }
+
+    function switchView(view, skipHash = false) {
+      if (!["recent", "archive", "profile"].includes(view)) view = "recent";
+      currentView = view;
+      searchQuery = "";
+      if (!skipHash) {
+        try { history.replaceState(null, "", `#${view}`); } catch {}
+      }
+      renderCurrentView();
+    }
+
+    function syncViewFromHash() {
+      const h = (window.location.hash || "").replace(/^#/, "").toLowerCase();
+      if (h === "profile" || h === "archive" || h === "recent") {
+        switchView(h, true);
+      } else {
+        switchView("recent", true);
+      }
+    }
+
+    window.addEventListener("hashchange", syncViewFromHash);
+    window.addEventListener("storage", (e) => {
+      if (e.key === STORAGE_WORKS_KEY || e.key === STORAGE_USER_PROFILE_KEY) renderCurrentView();
+    });
 
     function toggleSettings(e) {
       e.stopPropagation();
@@ -434,12 +1121,16 @@
     }
 
     let toastTimer;
-    function showStub(sectionName) {
+    function showToast(msg) {
       const toast = document.getElementById("toast");
-      toast.textContent = `Раздел «${sectionName}» пока в разработке`;
+      toast.textContent = msg;
       toast.classList.add("show");
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toast.classList.remove("show"), 2500);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
+    }
+
+    function showStub(sectionName) {
+      showToast(`Раздел «${sectionName}» пока в разработке`);
     }
 
     async function checkBackend() {
@@ -462,7 +1153,7 @@
     }
 
     applyTheme(localStorage.getItem("scs-theme") === "light");
-    renderFeed();
+    syncViewFromHash();
     checkBackend();
   </script>
 </body>
