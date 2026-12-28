@@ -2281,3 +2281,411 @@ body.is-resizing-table-row * {
   outline: 1px solid var(--accent);
   transition: background 0.3s;
 }
+
+
+/* ==========================================================================
+   SCS Word-Class Suite Styles (Layer 1–8)
+   ========================================================================== */
+
+/* Типографика: переносы слов, контроль висячих строк и keep-with-next */
+.word-sheet {
+  hyphens: auto;
+  -webkit-hyphens: auto;
+}
+.word-sheet p,
+.word-sheet div {
+  orphans: 2;
+  widows: 2;
+}
+.word-sheet h1,
+.word-sheet h2,
+.word-sheet h3,
+.word-sheet h4 {
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+/* 3 маркера отступов абзаца на горизонтальной линейке */
+.ruler-indent-handle {
+  position: absolute;
+  z-index: 5;
+  display: none;
+  width: 10px;
+  height: 9px;
+  transform: translateX(-50%);
+  cursor: ew-resize;
+  touch-action: none;
+}
+.ruler-indent-handle.indent-first {
+  top: 1px;
+}
+.ruler-indent-handle.indent-first::after {
+  content: "";
+  position: absolute;
+  left: 1px;
+  top: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 6px solid #22c55e;
+}
+.ruler-indent-handle.indent-left {
+  bottom: 1px;
+}
+.ruler-indent-handle.indent-left::after {
+  content: "";
+  position: absolute;
+  left: 1px;
+  bottom: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-bottom: 6px solid #f59e0b;
+}
+.ruler-indent-handle.indent-right {
+  bottom: 1px;
+}
+.ruler-indent-handle.indent-right::after {
+  content: "";
+  position: absolute;
+  left: 1px;
+  bottom: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-bottom: 6px solid #f59e0b;
+}
+
+/* Альбомная ориентация отдельного листа (раздела) */
+.pages-stack.fixed-page-mode .page-frame.page-landscape {
+  width: var(--fixed-page-h, 297mm);
+  max-width: none;
+  flex-shrink: 0;
+}
+.pages-stack.fixed-page-mode .page-frame.page-landscape .page-paper {
+  height: var(--fixed-page-w, 210mm);
+  min-height: var(--fixed-page-w, 210mm);
+  max-height: var(--fixed-page-w, 210mm);
+}
+
+/* Режим непечатаемых символов (¶) */
+body.show-nonprinting .word-sheet p::after,
+body.show-nonprinting .word-sheet div:not(.doc-table-wrap):not(.resizable-media):not(.scs-eq-block):not(.doc-table-tools):not(.doc-table-title):not(.media-caption)::after,
+body.show-nonprinting .word-sheet h1::after,
+body.show-nonprinting .word-sheet h2::after,
+body.show-nonprinting .word-sheet h3::after,
+body.show-nonprinting .word-sheet h4::after,
+body.show-nonprinting .word-sheet li::after {
+  content: " ¶";
+  color: var(--accent);
+  opacity: 0.55;
+  font-weight: 400;
+  font-style: normal;
+  pointer-events: none;
+}
+body.format-painter-active .word-sheet {
+  cursor: crosshair;
+}
+
+/* Выделенные ячейки таблицы (Shift+Клик для Merge) */
+.doc-table td.cell-selected,
+.doc-table th.cell-selected {
+  background: rgba(99, 102, 241, 0.24) !important;
+  outline: 1px solid var(--accent);
+}
+
+/* Выключная (блочная) формула с номером (N) справа */
+.scs-eq-block {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+  padding: 6px 4px;
+}
+.scs-eq-center {
+  text-align: center;
+}
+.scs-eq-num {
+  font-size: 14px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* Обтекание и привязанные подписи рисунков */
+.resizable-media.media-align-inline { display: inline-block; vertical-align: middle; margin: 4px 6px; }
+.resizable-media.media-align-center { display: block; margin: 14px auto; }
+.resizable-media.media-align-left { float: left; margin: 6px 16px 10px 0; }
+.resizable-media.media-align-right { float: right; margin: 6px 0 10px 16px; }
+.media-caption {
+  padding: 6px 8px 2px;
+  font-size: 13px;
+  text-align: center;
+  color: var(--text-muted);
+  font-style: italic;
+}
+.media-fig-label { font-weight: 600; font-style: normal; color: var(--text); }
+.media-fig-text:empty::before { content: attr(data-placeholder); opacity: 0.55; }
+
+.scs-media-toolbar {
+  position: fixed;
+  z-index: 45;
+  display: flex;
+  gap: 4px;
+  padding: 4px 6px;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  box-shadow: var(--shadow);
+}
+.scs-media-toolbar button {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 11px;
+  padding: 3px 7px;
+  cursor: pointer;
+}
+.scs-media-toolbar button:hover { border-color: var(--accent); color: var(--accent-text); }
+
+/* Постраничные сноски */
+.page-footnotes {
+  flex: 0 0 auto;
+  margin: 4px var(--sheet-pad-right, 15mm) 4px var(--sheet-pad-left, 15mm);
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+.scs-fn-ref {
+  color: var(--accent-text);
+  font-size: 0.72em;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0 1px;
+}
+.scs-fn-item { margin-bottom: 2px; }
+.scs-fn-num { font-weight: 600; color: var(--text); margin-right: 4px; }
+
+/* Перекрёстные ссылки и цитаты */
+.scs-xref, .scs-cite {
+  color: var(--accent-text);
+  text-decoration: underline dotted;
+  cursor: pointer;
+}
+.xref-list, .bib-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.bib-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 12.5px;
+}
+.bib-row-text { flex: 1; line-height: 1.4; }
+.bib-row-btns { display: flex; gap: 4px; flex-shrink: 0; }
+.scs-bib-block { margin-top: 20px; }
+.scs-bib-item { margin: 4px 0; font-size: 14px; }
+
+/* Поиск и замена (Ctrl+F / Ctrl+H) */
+.scs-find-bar {
+  position: fixed;
+  top: 60px;
+  right: 24px;
+  z-index: 60;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  box-shadow: var(--shadow);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 380px;
+}
+.find-row { display: flex; align-items: center; gap: 6px; }
+.find-row input { flex: 1; }
+.find-count { font-size: 11px; color: var(--text-muted); min-width: 44px; text-align: center; }
+mark.scs-find-hl { background: rgba(250, 204, 21, 0.35); color: inherit; }
+mark.scs-find-hl.active { background: #f59e0b; color: #000; }
+
+/* Масштаб (Zoom) в статус-баре */
+.zoom-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.zoom-btn {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 11px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+.zoom-btn:hover { border-color: var(--accent); color: var(--text); }
+.zoom-controls input[type="range"] { width: 72px; accent-color: var(--accent); cursor: pointer; }
+.zoom-label { font-size: 11px; min-width: 36px; text-align: center; cursor: pointer; color: var(--text); }
+
+/* Дерево документа (Outline) и Панель комментариев */
+.scs-outline-panel,
+.scs-comments-panel {
+  position: fixed;
+  top: 56px;
+  bottom: 16px;
+  width: 280px;
+  z-index: 50;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+}
+.scs-outline-panel { left: 12px; }
+.scs-comments-panel { right: 12px; }
+.outline-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+  font-size: 13px;
+}
+.outline-list, .comments-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.outline-empty { font-size: 12px; color: var(--text-muted); padding: 10px; text-align: center; }
+.outline-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  background: var(--bg);
+  border: 1px solid transparent;
+  color: var(--text);
+  padding: 6px 8px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.outline-item:hover { border-color: var(--accent); background: var(--accent-soft); }
+.outline-item.lvl-2 { padding-left: 16px; }
+.outline-item.lvl-3 { padding-left: 24px; font-size: 12px; }
+.outline-item.lvl-4 { padding-left: 32px; font-size: 11.5px; }
+.outline-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.outline-pg { font-size: 11px; color: var(--text-muted); flex-shrink: 0; }
+.outline-flash { outline: 2px solid var(--accent) !important; background: var(--accent-soft) !important; }
+
+/* Комментарии */
+mark.scs-comment-ref {
+  background: rgba(245, 158, 11, 0.25);
+  border-bottom: 2px solid #f59e0b;
+  color: inherit;
+  cursor: pointer;
+}
+.comment-card {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+}
+.comment-quote { font-style: italic; color: var(--text-muted); border-left: 2px solid #f59e0b; padding-left: 6px; }
+.comment-body { color: var(--text); }
+.comment-reply { font-size: 11.5px; color: var(--text-muted); padding-left: 8px; }
+.comment-actions { display: flex; gap: 4px; margin-top: 2px; }
+
+/* Плавающая панель над выделением и Слэш-меню */
+.scs-float-toolbar {
+  position: fixed;
+  z-index: 55;
+  display: flex;
+  gap: 3px;
+  padding: 4px 6px;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  box-shadow: var(--shadow);
+}
+.scs-float-toolbar button {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 3px 7px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.scs-float-toolbar button:hover { border-color: var(--accent); background: var(--accent-soft); }
+
+.scs-slash-menu {
+  position: fixed;
+  z-index: 58;
+  width: 260px;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+}
+.slash-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.slash-item code { color: var(--accent-text); font-weight: 600; min-width: 72px; }
+.slash-item.active, .slash-item:hover { background: var(--accent-soft); }
+
+/* Печать: скрываем все вспомогательные панели и подсветки */
+@media print {
+  .scs-find-bar,
+  .scs-outline-panel,
+  .scs-comments-panel,
+  .scs-float-toolbar,
+  .scs-slash-menu,
+  .scs-media-toolbar,
+  .zoom-controls,
+  .ruler-indent-handle {
+    display: none !important;
+  }
+  .page-frame.page-landscape {
+    width: 297mm !important;
+  }
+  .page-frame.page-landscape .page-paper {
+    width: 297mm !important;
+    height: 209mm !important;
+    min-height: 209mm !important;
+    max-height: 209mm !important;
+  }
+  .page-footnotes {
+    color: #000 !important;
+    border-top-color: #000 !important;
+  }
+  mark.scs-comment-ref, mark.scs-find-hl {
+    background: transparent !important;
+    border: none !important;
+  }
+  .scs-xref, .scs-cite {
+    color: #000 !important;
+    text-decoration: none !important;
+  }
+}
