@@ -675,20 +675,116 @@ window.SCSModules.insert = {
   title: "Вставка",
   render() {
     return `
-      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openSymbolsModal()">Ω Символ / Буква</button>
-      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openConstructsModal()">{ [ ( Матрица / Система</button>
-      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="triggerImageInsert()">▣ Фото (JPG/PNG/WebP)</button>
-      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openGraphModal()">ƒ(x) График / GeoGebra</button>
-      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openAxisModal()">—●— Ось</button>
-      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openTocInsertModal()">☰ Оглавление</button>
-      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openHeadersFootersModal()">▭ Колонтитулы</button>
-      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="insertDisplayNumberedFormula()" title="Выключная формула по центру с автонумерацией (1) справа">∑ (1) Формула</button>
-      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="insertFootnote()" title="Постраничная сноска внизу текущего листа">¹ Сноска</button>
-      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openCrossRefModal()" title="Динамическая ссылка на формулу, таблицу или рисунок">🔗 Ссылка на объект</button>
-      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openBibliographyModal()" title="База источников (DOI / BibTeX), цитаты [1] и список литературы ГОСТ/APA">📚 Библиография</button>
-      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="insertForcedPageBreak()" title="Принудительный разрыв страницы (Ctrl+Enter)">✂ Разрыв стр.</button>
-      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="toggleActiveSheetLandscape()" title="Переключить текущий лист в альбомную / книжную ориентацию">▭ Альбомный лист</button>
-      <button class="tool-btn" onmousedown="event.preventDefault()" onclick="insertNewSheet()">⊞ Новый лист</button>
+      <!-- Группа 1: Математика и графики -->
+      <div class="ribbon-group-wrap">
+        <button type="button" class="tool-btn accent-tool ribbon-group-btn" aria-expanded="false"
+          onmousedown="event.preventDefault()" onclick="toggleRibbonGroup(this, event)"
+          data-tip-title="Математика, формулы и графики"
+          data-tip-desc="Символы и греческие буквы, матрицы/системы, выключные формулы с номером (N), графики функций, GeoGebra и числовые оси.">
+          ∑ Математика и графики <span class="rg-chev">▾</span>
+        </button>
+        <div class="ribbon-subgroup-popover">
+          <div class="ribbon-sub-title">Формулы и символы</div>
+          <div class="ribbon-sub-row">
+            <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openSymbolsModal()" data-close-group="1"
+              data-tip-title="Символ / Греческая буква"
+              data-tip-desc="Палитра кванторов, стрелок, множеств, операторов и греческого алфавита для быстрой вставки.">Ω Символ / Буква</button>
+            <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openConstructsModal()" data-close-group="1"
+              data-tip-title="Матрицы и системы уравнений"
+              data-tip-desc="Конструктор матриц, определителей, систем с фигурной скобкой и сложных математических блоков.">{ [ ( Матрица / Система</button>
+            <button class="tool-btn accent-tool" onmousedown="event.preventDefault()" onclick="insertDisplayNumberedFormula()" data-close-group="1"
+              data-tip-title="Выключная формула с номером" data-tip-key="/eq"
+              data-tip-desc="Вставляет крупную формулу по центру листа с автоматическим номером (1), (2)… прижатым к правому полю.">∑ (1) Формула с номером</button>
+          </div>
+          <div class="ribbon-sub-title">Визуализация</div>
+          <div class="ribbon-sub-row">
+            <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openGraphModal()" data-close-group="1"
+              data-tip-title="График функции / GeoGebra" data-tip-key="/graph"
+              data-tip-desc="Построение графиков f(x) с настройкой осей и шага или вставка интерактивного апплета GeoGebra.">ƒ(x) График / GeoGebra</button>
+            <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openAxisModal()" data-close-group="1"
+              data-tip-title="Интерактивная числовая ось" data-tip-key="/axis"
+              data-tip-desc="Конструктор координатной прямой с выколотыми/закрашенными точками и подписями интервалов.">—●— Числовая ось</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Группа 2: Медиа, таблицы и ссылки -->
+      <div class="ribbon-group-wrap">
+        <button type="button" class="tool-btn ribbon-group-btn" aria-expanded="false"
+          onmousedown="event.preventDefault()" onclick="toggleRibbonGroup(this, event)"
+          data-tip-title="Медиа, таблицы и ссылки"
+          data-tip-desc="Загрузка изображений (JPEG/PNG/WebP), создание/импорт таблиц из Excel и вставка гиперссылок.">
+          ▣ Медиа и объекты <span class="rg-chev">▾</span>
+        </button>
+        <div class="ribbon-subgroup-popover">
+          <div class="ribbon-sub-title">Объекты на лист</div>
+          <div class="ribbon-sub-row">
+            <button class="tool-btn" onmousedown="event.preventDefault()" onclick="triggerImageInsert()" data-close-group="1"
+              data-tip-title="Вставить изображение" data-tip-key="Ctrl+V"
+              data-tip-desc="Поддерживает JPEG, PNG и WebP (до 5 МБ, PNG/WebP сжимаются в JPEG). После вставки картинку можно тянуть за 8 маркеров и подписать.">▣ Фото (JPG/PNG/WebP)</button>
+            <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openTableModal()" data-close-group="1"
+              data-tip-title="Таблица / Импорт Excel" data-tip-key="/table"
+              data-tip-desc="Открывает конструктор таблицы с заполнением ячеек, настройкой границ и импортом .xlsx / .csv.">▦ Таблица / Excel</button>
+            <button class="tool-btn" onmousedown="event.preventDefault()" onclick="insertHyperlinkPrompt()" data-close-group="1"
+              data-tip-title="Вставить гиперссылку" data-tip-key="Ctrl+K"
+              data-tip-desc="Превращает выделенный текст в кликабельную ссылку или вставляет новый URL.">🔗 Гиперссылка</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Группа 3: Академический аппарат -->
+      <div class="ribbon-group-wrap">
+        <button type="button" class="tool-btn ribbon-group-btn" aria-expanded="false"
+          onmousedown="event.preventDefault()" onclick="toggleRibbonGroup(this, event)"
+          data-tip-title="Научный и академический аппарат"
+          data-tip-desc="Живое оглавление, постраничные сноски, динамические перекрёстные ссылки на формулы/таблицы/рисунки и библиография ГОСТ/APA.">
+          📚 Научный аппарат <span class="rg-chev">▾</span>
+        </button>
+        <div class="ribbon-subgroup-popover">
+          <div class="ribbon-sub-title">Ссылки, сноски и источники</div>
+          <div class="ribbon-sub-row">
+            <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openTocInsertModal()" data-close-group="1"
+              data-tip-title="Живое оглавление" data-tip-key="/toc"
+              data-tip-desc="Собирает автоматическое оглавление по заголовкам документа с номерами страниц и стилем отточий.">☰ Оглавление</button>
+            <button class="tool-btn" onmousedown="event.preventDefault()" onclick="insertFootnote()" data-close-group="1"
+              data-tip-title="Постраничная сноска" data-tip-key="/footnote"
+              data-tip-desc="Ставит надстрочный номер в тексте и выносит текст сноски с разделительной чертой внизу текущего листа.">¹ Сноска</button>
+            <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openCrossRefModal()" data-close-group="1"
+              data-tip-title="Перекрёстная ссылка" data-tip-key="/xref"
+              data-tip-desc="Вставляет динамическую ссылку на Формулу (N), Таблицу N или Рисунок N — номер обновляется сам при добавлении объектов выше.">🔗 Ссылка на объект</button>
+            <button class="tool-btn accent-tool" onmousedown="event.preventDefault()" onclick="openBibliographyModal()" data-close-group="1"
+              data-tip-title="Библиография и цитирование" data-tip-key="/cite"
+              data-tip-desc="База источников (ручной ввод, BibTeX, загрузка по DOI), вставка цитат [1] / (Автор, Год) и автосборка списка литературы по ГОСТ Р 7.0.5 и APA.">📚 Библиография</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Группа 4: Страница и колонтитулы -->
+      <div class="ribbon-group-wrap">
+        <button type="button" class="tool-btn ribbon-group-btn" aria-expanded="false"
+          onmousedown="event.preventDefault()" onclick="toggleRibbonGroup(this, event)"
+          data-tip-title="Страница, разрывы и колонтитулы"
+          data-tip-desc="Верхний и нижний колонтитулы (с опцией титульной страницы), разрыв страницы, альбомная ориентация и добавление нового листа.">
+          📄 Страница и колонтитулы <span class="rg-chev">▾</span>
+        </button>
+        <div class="ribbon-subgroup-popover">
+          <div class="ribbon-sub-title">Оформление страниц</div>
+          <div class="ribbon-sub-row">
+            <button class="tool-btn" onmousedown="event.preventDefault()" onclick="openHeadersFootersModal()" data-close-group="1"
+              data-tip-title="Верхний и нижний колонтитулы"
+              data-tip-desc="Настройка колонтитулов, стилей, линии, особого режима первой (титульной) страницы и стартового номера.">▭ Колонтитулы</button>
+            <button class="tool-btn" onmousedown="event.preventDefault()" onclick="insertForcedPageBreak()" data-close-group="1"
+              data-tip-title="Разрыв страницы" data-tip-key="Ctrl+Enter"
+              data-tip-desc="Принудительно переносит весь текст после курсора на новый следующий лист.">✂ Разрыв стр.</button>
+            <button class="tool-btn" onmousedown="event.preventDefault()" onclick="toggleActiveSheetLandscape()" data-close-group="1"
+              data-tip-title="Альбомная / книжная ориентация" data-tip-key="/landscape"
+              data-tip-desc="Поворачивает только текущий лист в альбомный формат (297×210 мм) — удобно для широких таблиц из Excel и больших матриц.">▭ Альбомный лист</button>
+            <button class="tool-btn" onmousedown="event.preventDefault()" onclick="insertNewSheet()" data-close-group="1"
+              data-tip-title="Добавить новый лист"
+              data-tip-desc="Создаёт пустой лист в конце документа с сохранением колонтитулов и нумерации.">⊞ Новый лист</button>
+          </div>
+        </div>
+      </div>
     `;
   }
 };
