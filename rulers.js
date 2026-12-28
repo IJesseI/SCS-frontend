@@ -297,6 +297,32 @@
 
     positionHandle(document.getElementById("ruler-h-left"), "h", xText0, 2, w - 2);
     positionHandle(document.getElementById("ruler-h-right"), "h", xText1, 2, w - 2);
+
+    // Позиционируем 3 маркера отступов абзаца (красная строка, левый выступ, правый отступ)
+    const activePara = getActiveParagraphForIndent();
+    let indentFirstPx = 0;
+    let indentLeftPx = 0;
+    let indentRightPx = 0;
+    if (activePara) {
+      const pcs = getComputedStyle(activePara);
+      indentFirstPx = parseFloat(pcs.textIndent) || 0;
+      indentLeftPx = parseFloat(pcs.marginLeft) || 0;
+      indentRightPx = parseFloat(pcs.marginRight) || 0;
+    }
+    positionHandle(document.getElementById("ruler-indent-first"), "h", xText0 + indentLeftPx + indentFirstPx, 2, w - 2);
+    positionHandle(document.getElementById("ruler-indent-left"), "h", xText0 + indentLeftPx, 2, w - 2);
+    positionHandle(document.getElementById("ruler-indent-right"), "h", xText1 - indentRightPx, 2, w - 2);
+  }
+
+  function getActiveParagraphForIndent() {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return null;
+    let n = sel.anchorNode;
+    if (n && n.nodeType === 3) n = n.parentElement;
+    const sheet = n?.closest?.(".word-sheet");
+    if (!sheet) return null;
+    const blk = n.closest("p, div, h1, h2, h3, h4, blockquote, li");
+    return (blk && blk !== sheet) ? blk : null;
   }
 
   function drawVerticalRuler(trackedPaper, colors, settings) {
@@ -571,6 +597,82 @@
         window.openRulerSettingsModal();
       });
     }
+
+    // 3 маркера отступов абзаца (красная строка, левый отступ, правый отступ)
+    document.querySelectorAll(".ruler-indent-handle").forEach((ih) => {
+      let indDrag = null;
+      ih.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const paper = getTrackedPaper();
+        const sheet = paper?.querySelector(".word-sheet");
+        if (!sheet) return;
+        let para = getActiveParagraphForIndent();
+        if (!para) {
+          // Если курсор в сыром тексте — берём первый абзац или оборачиваем активный текст
+          para = sheet.querySelector("p, div:not(.doc-table-wrap):not(.resizable-media)");
+        }
+        if (!para) {
+          if (typeof showToast === "function") showToast("Поставьте курсор в абзац для настройки отступа");
+          return;
+        }
+        const cs = getComputedStyle(sheet);
+        const sr = sheet.getBoundingClientRect();
+        indDrag = {
+          kind: ih.dataset.indent,
+          para,
+          pointerId: e.pointerId,
+          textX0: sr.left + (parseFloat(cs.paddingLeft) || 0),
+          textX1: sr.right - (parseFloat(cs.paddingRight) || 0),
+          settings: loadRulerSettings()
+        };
+        ih.classList.add("dragging");
+        try { ih.setPointerCapture(e.pointerId); } catch {}
+      });
+
+      ih.addEventListener("pointermove", (e) => {
+        if (!indDrag) return;
+        const { kind, para, textX0, textX1, settings } = indDrag;
+        const maxMm = Math.max(20, (textX1 - textX0) / PX_PER_MM - 30);
+        if (kind === "first") {
+          const leftMm = (parseFloat(getComputedStyle(para).marginLeft) || 0) / PX_PER_MM;
+          const rawMm = (e.clientX - textX0) / PX_PER_MM - leftMm;
+          const valMm = clampFloat(snapMm(rawMm, settings), -leftMm, maxMm, 0);
+          para.style.textIndent = `${valMm}mm`;
+          updateDragOverlay("left", Math.abs(valMm), e.clientX, e.clientY, settings);
+          const tip = document.getElementById("ruler-drag-tip");
+          if (tip) tip.textContent = `Красная строка: ${(valMm / 10).toFixed(2)} см`;
+        } else if (kind === "left") {
+          const rawMm = (e.clientX - textX0) / PX_PER_MM;
+          const valMm = clampFloat(snapMm(rawMm, settings), 0, maxMm, 0);
+          para.style.marginLeft = `${valMm}mm`;
+          updateDragOverlay("left", valMm, e.clientX, e.clientY, settings);
+          const tip = document.getElementById("ruler-drag-tip");
+          if (tip) tip.textContent = `Левый отступ абзаца: ${(valMm / 10).toFixed(2)} см`;
+        } else if (kind === "right") {
+          const rawMm = (textX1 - e.clientX) / PX_PER_MM;
+          const valMm = clampFloat(snapMm(rawMm, settings), 0, maxMm, 0);
+          para.style.marginRight = `${valMm}mm`;
+          updateDragOverlay("right", valMm, e.clientX, e.clientY, settings);
+          const tip = document.getElementById("ruler-drag-tip");
+          if (tip) tip.textContent = `Правый отступ абзаца: ${(valMm / 10).toFixed(2)} см`;
+        }
+        scheduleRulerDraw();
+      });
+
+      const endInd = () => {
+        if (!indDrag) return;
+        ih.classList.remove("dragging");
+        try { ih.releasePointerCapture(indDrag.pointerId); } catch {}
+        indDrag = null;
+        hideDragOverlay();
+        if (typeof saveDocumentDraft === "function") saveDocumentDraft(true);
+      };
+      ih.addEventListener("pointerup", endInd);
+      ih.addEventListener("pointercancel", endInd);
+    });
+
+    document.addEventListener("selectionchange", scheduleRulerDraw);
   }
 
   /* === Модалка 1: Тонкая настройка линеек === */
