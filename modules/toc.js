@@ -176,8 +176,8 @@ window.SCSModules = window.SCSModules || {};
     wrap.innerHTML = `
       <div class="toc-block-tools">
         <span class="toc-block-badge">Оглавление</span>
-        <button type="button" onclick="refreshAllTocs()">↻ Обновить</button>
-        <button type="button" onclick="openTocSettingsFor(this.closest('.doc-toc-wrap'))">⚙ Стиль</button>
+        <button type="button" onclick="refreshAllTocs()">Обновить</button>
+        <button type="button" onclick="openTocSettingsFor(this.closest('.doc-toc-wrap'))">Стиль</button>
         <button type="button" class="danger" onclick="this.closest('.doc-toc-wrap').remove();saveDocumentDraft(true);">Удалить</button>
       </div>
       <div class="toc-block-title" contenteditable="true" oninput="this.closest('.doc-toc-wrap').dataset.tocTitle=this.innerText">${escapeHtml(titleText)}</div>
