@@ -137,9 +137,9 @@ window.SCSModules.dev = {
       </label>
       ${customInputs}
 
-      <button class="tool-btn accent-tool" onclick="window.print()"
+      <button class="tool-btn accent-tool" onclick="(typeof printDocumentClean==='function'?printDocumentClean():window.print())"
         data-tip-title="Печать / Сохранить в PDF" data-tip-key="Ctrl+P"
-        data-tip-desc="Открывает чистую печать документа как в Word — только белые листы, текст, таблицы, формулы и колонтитулы без панелей интерфейса.">Печать / PDF</button>
+        data-tip-desc="Подготавливает листы (колонтитулы, сноски, альбомные разделы) и открывает чистую печать документа как в Word без панелей интерфейса.">Печать / PDF</button>
       <button class="tool-btn accent-tool" onclick="exportDocumentDocx()"
         data-tip-title="Экспорт в Word (.docx)"
         data-tip-desc="Скачивает нативный документ Microsoft Word с сохранением стилей Heading 1–4, редактируемых таблиц, полей и OMML-формул.">Экспорт .docx</button>
