@@ -16,12 +16,14 @@
   <header class="topbar">
     <div class="topbar-left">
       <a class="flat-btn ghost" href="index.html">← Главная</a>
+      <a class="flat-btn ghost" href="index.html#profile">Профиль</a>
       <span class="page-title">Редактор</span>
       <span class="topbar-divider"></span>
       <div class="tabs-bar-inline" id="tabs-bar"></div>
     </div>
 
     <div class="topbar-right">
+      <button class="flat-btn ghost" id="doc-privacy-btn" onclick="toggleCurrentWorkPrivacy()" title="Переключить видимость работы: публичная видна в недавних и архиве, приватная — только в профиле">Публичная</button>
       <button class="flat-btn ghost is-active" id="toggle-ai-eye-btn" onclick="togglePanelVisibility('ai')" title="Показать/скрыть AI">AI</button>
       <button class="flat-btn ghost is-active" id="toggle-presets-eye-btn" onclick="togglePanelVisibility('presets')" title="Показать/скрыть пресеты">Пресеты</button>
       <button class="flat-btn ghost" onclick="createTabFolder()" title="Новая папка листов">+ Папка</button>
@@ -31,7 +33,9 @@
         <button class="flat-btn primary split-arrow" onclick="toggleSaveMenu(event)" title="Ещё действия">▾</button>
         <div class="save-dropdown hidden" id="save-dropdown">
           <button type="button" onclick="saveAll(); closeSaveMenu()">Сохранить черновик</button>
-          <button type="button" onclick="saveToLocalProfile(); closeSaveMenu()">Сохранить в профиль</button>
+          <button type="button" onclick="saveToLocalProfile(false); closeSaveMenu()">В профиль (публично)</button>
+          <button type="button" onclick="saveToLocalProfile(true); closeSaveMenu()">В профиль (приватно)</button>
+          <button type="button" onclick="saveToLocalProfile(null, true); closeSaveMenu()">Сохранить как новую работу</button>
           <div class="dropdown-sep"></div>
           <button type="button" class="danger-item" onclick="clearDocument(); closeSaveMenu()">Очистить лист</button>
         </div>
@@ -705,7 +709,7 @@
   <script src="rulers.js?v=6"></script>
 
   <!-- Основная логика редактора -->
-  <script src="editor.js?v=21"></script>
+  <script src="editor.js?v=22"></script>
 
   <!-- Расширенные Word-модули: ядро, академический аппарат, экспорт/импорт .docx и IndexedDB -->
   <script src="word-core.js?v=2"></script>
