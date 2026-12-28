@@ -1498,7 +1498,17 @@
       const name = dec.decode(bytes.subarray(cd + 46, cd + 46 + nameLen));
       cd += 46 + nameLen + extraLen + commentLen;
 
-      if (name === "word/document.xml" || name === "word/_rels/document.xml.rels" || name === "word/footnotes.xml" || name.startsWith("word/media/")) {
+      const wantXml =
+        name === "word/document.xml" ||
+        name === "word/_rels/document.xml.rels" ||
+        name === "word/styles.xml" ||
+        name === "word/numbering.xml" ||
+        name === "word/footnotes.xml" ||
+        name === "word/endnotes.xml" ||
+        name === "word/comments.xml" ||
+        /^word\/(header|footer)\d*\.xml$/i.test(name);
+
+      if (wantXml || name.startsWith("word/media/")) {
         const lNameLen = view.getUint16(lhOff + 26, true);
         const lExtraLen = view.getUint16(lhOff + 28, true);
         const start = lhOff + 30 + lNameLen + lExtraLen;
@@ -1517,6 +1527,352 @@
     return entries;
   }
 
+  const WORD_HIGHLIGHT_MAP = {
+    yellow: "#fef08a", green: "#bbf7d0", cyan: "#a5f3fc", magenta: "#f5d0fe",
+    blue: "#bfdbfe", red: "#fecaca", darkBlue: "#93c5fd", darkCyan: "#67e8f9",
+    darkGreen: "#86efac", darkMagenta: "#e879f9", darkRed: "#fca5a5",
+    darkYellow: "#fde047", darkGray: "#cbd5e1", lightGray: "#e2e8f0"
+  };
+
+  function isWordFlagOn(parentEl, tagName) {
+    const el = xmlChildByName(parentEl, tagName);
+    if (!el) return false;
+    const v = xmlValAttr(el, "1").toLowerCase();
+    return v !== "0" && v !== "false" && v !== "none";
+  }
+
+  function isLightHexBg(hex) {
+    const clean = String(hex || "").replace(/^#/, "");
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) return false;
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return (0.299 * r + 0.587 * g + 0.114 * b) > 155;
+  }
+
+  function extractRunPropsFromRPr(rPr) {
+    if (!rPr) return {};
+    const out = {};
+    const rFonts = xmlChildByName(rPr, "rfonts");
+    if (rFonts) {
+      const ff = rFonts.getAttribute("w:ascii") || rFonts.getAttribute("w:hAnsi") || rFonts.getAttribute("w:cs") || rFonts.getAttribute("ascii") || "";
+      if (ff && !ff.startsWith("+")) out.fontFamily = ff;
+    }
+    const szEl = xmlChildByName(rPr, "sz");
+    if (szEl) {
+      const halfPt = parseInt(xmlValAttr(szEl, "0"), 10);
+      if (halfPt >= 10 && halfPt <= 160) out.fontSizePt = halfPt / 2;
+    }
+    if (xmlChildByName(rPr, "b")) out.bold = isWordFlagOn(rPr, "b");
+    if (xmlChildByName(rPr, "i")) out.italic = isWordFlagOn(rPr, "i");
+    if (xmlChildByName(rPr, "u")) out.underline = isWordFlagOn(rPr, "u");
+    if (xmlChildByName(rPr, "strike") || xmlChildByName(rPr, "dstrike")) {
+      out.strike = isWordFlagOn(rPr, "strike") || isWordFlagOn(rPr, "dstrike");
+    }
+    const va = xmlValAttr(xmlChildByName(rPr, "vertalign"), "").toLowerCase();
+    if (va === "superscript") out.vertAlign = "sup";
+    else if (va === "subscript") out.vertAlign = "sub";
+
+    const col = xmlValAttr(xmlChildByName(rPr, "color"), "");
+    if (col && /^[0-9a-fA-F]{6}$/.test(col) && col.toLowerCase() !== "auto") out.color = col.toUpperCase();
+
+    const hl = xmlValAttr(xmlChildByName(rPr, "highlight"), "");
+    if (hl && WORD_HIGHLIGHT_MAP[hl]) out.bg = WORD_HIGHLIGHT_MAP[hl];
+    else {
+      const shd = xmlChildByName(rPr, "shd");
+      const fill = shd ? (shd.getAttribute("w:fill") || shd.getAttribute("fill") || "") : "";
+      if (/^[0-9a-fA-F]{6}$/.test(fill) && fill.toUpperCase() !== "FFFFFF" && fill.toUpperCase() !== "000000") {
+        out.bg = `#${fill}`;
+      }
+    }
+    return out;
+  }
+
+  function extractParaPropsFromPPr(pPr) {
+    if (!pPr) return {};
+    const out = {};
+    const olEl = xmlChildByName(pPr, "outlinelvl");
+    if (olEl) {
+      const lvl = parseInt(xmlValAttr(olEl, "-1"), 10);
+      if (lvl >= 0 && lvl <= 5) out.outlineLvl = lvl;
+    }
+    const jc = xmlValAttr(xmlChildByName(pPr, "jc"), "").toLowerCase();
+    if (jc) out.jc = jc === "both" ? "justify" : (jc === "center" || jc === "right" || jc === "left" ? jc : "");
+
+    const ind = xmlChildByName(pPr, "ind");
+    if (ind) {
+      const fl = parseInt(ind.getAttribute("w:firstLine") || ind.getAttribute("firstLine") || "0", 10);
+      const hg = parseInt(ind.getAttribute("w:hanging") || ind.getAttribute("hanging") || "0", 10);
+      const lf = parseInt(ind.getAttribute("w:left") || ind.getAttribute("left") || ind.getAttribute("w:start") || "0", 10);
+      const rt = parseInt(ind.getAttribute("w:right") || ind.getAttribute("right") || ind.getAttribute("w:end") || "0", 10);
+      if (fl > 0) out.firstLineMm = Math.round((fl / 56.6929) * 10) / 10;
+      if (hg > 0) out.hangingMm = Math.round((hg / 56.6929) * 10) / 10;
+      if (lf > 0) out.leftMm = Math.round((lf / 56.6929) * 10) / 10;
+      if (rt > 0) out.rightMm = Math.round((rt / 56.6929) * 10) / 10;
+    }
+
+    const sp = xmlChildByName(pPr, "spacing");
+    if (sp) {
+      const line = parseInt(sp.getAttribute("w:line") || sp.getAttribute("line") || "0", 10);
+      const rule = (sp.getAttribute("w:lineRule") || sp.getAttribute("lineRule") || "auto").toLowerCase();
+      if (line > 0) {
+        if (rule === "auto") {
+          const ratio = Math.round((line / 240) * 100) / 100;
+          if (ratio >= 0.85 && ratio <= 3.5) out.lineHeight = String(ratio);
+        } else {
+          const pt = Math.round((line / 20) * 10) / 10;
+          if (pt >= 8 && pt <= 72) out.lineHeight = `${pt}pt`;
+        }
+      }
+      const bef = parseInt(sp.getAttribute("w:before") || sp.getAttribute("before") || "-1", 10);
+      const aft = parseInt(sp.getAttribute("w:after") || sp.getAttribute("after") || "-1", 10);
+      if (bef >= 0) out.spaceBeforePt = Math.round((bef / 20) * 10) / 10;
+      if (aft >= 0) out.spaceAfterPt = Math.round((aft / 20) * 10) / 10;
+    }
+
+    const pBdr = xmlChildByName(pPr, "pbdr");
+    if (pBdr) {
+      const leftB = xmlChildByName(pBdr, "left");
+      if (leftB && xmlValAttr(leftB, "none") !== "none" && xmlValAttr(leftB, "nil") !== "nil") {
+        out.isQuote = true;
+      }
+    }
+
+    const shd = xmlChildByName(pPr, "shd");
+    if (shd) {
+      const fill = shd.getAttribute("w:fill") || shd.getAttribute("fill") || "";
+      if (/^[0-9a-fA-F]{6}$/.test(fill) && fill.toUpperCase() !== "FFFFFF" && fill.toUpperCase() !== "000000") {
+        out.paraBg = `#${fill}`;
+      }
+    }
+
+    const numPr = xmlChildByName(pPr, "numpr");
+    if (numPr) {
+      const numId = xmlValAttr(xmlChildByName(numPr, "numid"), "");
+      const ilvl = parseInt(xmlValAttr(xmlChildByName(numPr, "ilvl"), "0"), 10) || 0;
+      if (numId && numId !== "0") out.numPr = { numId, ilvl: Math.max(0, Math.min(8, ilvl)) };
+    }
+    return out;
+  }
+
+  function parseDocxStyles(stylesXml, parser) {
+    const rawMap = new Map();
+    const defaults = { r: {}, p: {} };
+    if (!stylesXml) return { defaults, resolve: () => ({ name: "", r: {}, p: {} }) };
+
+    const doc = parser.parseFromString(stylesXml, "application/xml");
+    const docDefs = Array.from(doc.getElementsByTagName("*")).find(e => xmlLocalName(e) === "docdefaults");
+    if (docDefs) {
+      const rDef = xmlChildByName(docDefs, "rprdefault");
+      const pDef = xmlChildByName(docDefs, "pprdefault");
+      if (rDef) defaults.r = extractRunPropsFromRPr(xmlChildByName(rDef, "rpr"));
+      if (pDef) defaults.p = extractParaPropsFromPPr(xmlChildByName(pDef, "ppr"));
+    }
+
+    Array.from(doc.getElementsByTagName("*")).forEach(st => {
+      if (xmlLocalName(st) !== "style") return;
+      const id = st.getAttribute("w:styleId") || st.getAttribute("styleId") || "";
+      if (!id) return;
+      const name = xmlValAttr(xmlChildByName(st, "name"), "");
+      const basedOn = xmlValAttr(xmlChildByName(st, "basedon"), "");
+      const p = extractParaPropsFromPPr(xmlChildByName(st, "ppr"));
+      const r = extractRunPropsFromRPr(xmlChildByName(st, "rpr"));
+      rawMap.set(id, { id, name, basedOn, p, r });
+    });
+
+    const resolvedCache = new Map();
+    function resolve(styleId, depth = 0) {
+      if (!styleId || !rawMap.has(styleId) || depth > 8) return { name: "", r: {}, p: {} };
+      if (resolvedCache.has(styleId)) return resolvedCache.get(styleId);
+      const cur = rawMap.get(styleId);
+      const base = cur.basedOn ? resolve(cur.basedOn, depth + 1) : { name: "", r: {}, p: {} };
+      const merged = {
+        name: cur.name || base.name,
+        p: { ...base.p, ...cur.p },
+        r: { ...base.r, ...cur.r }
+      };
+      resolvedCache.set(styleId, merged);
+      return merged;
+    }
+
+    return { defaults, resolve };
+  }
+
+  function parseDocxNumbering(numberingXml, parser) {
+    const abstractMap = new Map(); // abstractNumId -> Map(ilvl -> { numFmt, lvlText })
+    const numToAbstract = new Map(); // numId -> { abstractId, overrides: Map }
+    if (!numberingXml) return { getListInfo: () => null };
+
+    const doc = parser.parseFromString(numberingXml, "application/xml");
+    const root = doc.documentElement;
+    if (!root) return { getListInfo: () => null };
+
+    Array.from(root.childNodes).forEach(ch => {
+      if (ch.nodeType !== 1) return;
+      const ln = xmlLocalName(ch);
+      if (ln === "abstractnum") {
+        const aid = ch.getAttribute("w:abstractNumId") || ch.getAttribute("abstractNumId") || "";
+        const lvls = new Map();
+        xmlChildrenByName(ch, "lvl").forEach(lvl => {
+          const ilvl = parseInt(lvl.getAttribute("w:ilvl") || lvl.getAttribute("ilvl") || "0", 10) || 0;
+          const numFmt = xmlValAttr(xmlChildByName(lvl, "numfmt"), "decimal");
+          const lvlText = xmlValAttr(xmlChildByName(lvl, "lvltext"), "");
+          lvls.set(ilvl, { numFmt, lvlText });
+        });
+        if (aid) abstractMap.set(aid, lvls);
+      } else if (ln === "num") {
+        const nid = ch.getAttribute("w:numId") || ch.getAttribute("numId") || "";
+        const aid = xmlValAttr(xmlChildByName(ch, "abstractnumid"), "");
+        const overrides = new Map();
+        xmlChildrenByName(ch, "lvloverride").forEach(ov => {
+          const ilvl = parseInt(ov.getAttribute("w:ilvl") || ov.getAttribute("ilvl") || "0", 10) || 0;
+          const lvl = xmlChildByName(ov, "lvl");
+          if (lvl) {
+            overrides.set(ilvl, {
+              numFmt: xmlValAttr(xmlChildByName(lvl, "numfmt"), "decimal"),
+              lvlText: xmlValAttr(xmlChildByName(lvl, "lvltext"), "")
+            });
+          }
+        });
+        if (nid && aid) numToAbstract.set(nid, { abstractId: aid, overrides });
+      }
+    });
+
+    function getListInfo(numId, ilvl = 0) {
+      const ref = numToAbstract.get(String(numId));
+      if (!ref) return { tag: "ul", cls: "scs-list-disc" };
+      const lvls = abstractMap.get(ref.abstractId);
+      const spec = ref.overrides.get(ilvl) || (lvls && (lvls.get(ilvl) || lvls.get(0))) || { numFmt: "decimal", lvlText: "" };
+      const fmt = String(spec.numFmt || "decimal").toLowerCase();
+      if (fmt === "bullet" || fmt === "none") {
+        const lt = spec.lvlText || "";
+        if (lt.includes("○") || lt.includes("◦") || lt === "o") return { tag: "ul", cls: "scs-list-circle" };
+        if (lt.includes("▪") || lt.includes("■") || lt.includes("§")) return { tag: "ul", cls: "scs-list-square" };
+        if (lt.includes("—") || lt.includes("–") || lt === "-") return { tag: "ul", cls: "scs-list-dash" };
+        return { tag: "ul", cls: "scs-list-disc" };
+      }
+      if (fmt.includes("roman")) return { tag: "ol", cls: "scs-list-roman" };
+      if (fmt.includes("russian")) return { tag: "ol", cls: "scs-list-rus" };
+      if (fmt.includes("letter")) return { tag: "ol", cls: "scs-list-alpha" };
+      if (spec.lvlText && /\)\s*$/.test(spec.lvlText)) return { tag: "ol", cls: "scs-list-paren" };
+      return { tag: "ol", cls: "scs-list-dec" };
+    }
+
+    return { getListInfo };
+  }
+
+  function extractHfTextWithTokens(el) {
+    if (!el) return "";
+    let out = "";
+    let fldMode = "none";
+    let fldInstr = "";
+    let fldAddedToken = false;
+
+    function walk(parent) {
+      for (const node of Array.from(parent.childNodes)) {
+        if (node.nodeType !== 1) continue;
+        const ln = xmlLocalName(node);
+        if (ln === "ppr" || ln === "rpr" || ln === "del") continue;
+        if (ln === "fldsimple") {
+          const instr = (node.getAttribute("w:instr") || node.getAttribute("instr") || "").toUpperCase();
+          if (/\bNUMPAGES\b/.test(instr)) out += "{total}";
+          else if (/\bPAGE\b/.test(instr)) out += "{page}";
+          else walk(node);
+          continue;
+        }
+        if (ln === "r") {
+          for (const rn of Array.from(node.childNodes)) {
+            if (rn.nodeType !== 1) continue;
+            const rln = xmlLocalName(rn);
+            if (rln === "fldchar") {
+              const t = (rn.getAttribute("w:fldCharType") || rn.getAttribute("fldCharType") || "").toLowerCase();
+              if (t === "begin") { fldMode = "instr"; fldInstr = ""; fldAddedToken = false; }
+              else if (t === "separate") {
+                if (/\bNUMPAGES\b/i.test(fldInstr)) { out += "{total}"; fldAddedToken = true; }
+                else if (/\bPAGE\b/i.test(fldInstr)) { out += "{page}"; fldAddedToken = true; }
+                fldMode = "result";
+              } else if (t === "end") {
+                if (fldMode === "instr" && !fldAddedToken) {
+                  if (/\bNUMPAGES\b/i.test(fldInstr)) out += "{total}";
+                  else if (/\bPAGE\b/i.test(fldInstr)) out += "{page}";
+                }
+                fldMode = "none"; fldInstr = ""; fldAddedToken = false;
+              }
+            } else if (rln === "instrtext") {
+              if (fldMode === "instr") fldInstr += rn.textContent || "";
+            } else if (rln === "t") {
+              if (fldMode === "instr" || fldAddedToken) continue;
+              out += rn.textContent || "";
+            } else if (rln === "tab") {
+              out += "\t";
+            }
+          }
+          continue;
+        }
+        walk(node);
+      }
+    }
+    walk(el);
+    return out;
+  }
+
+  function parseDocxHeaderFooterPart(xmlStr, kind, parser) {
+    if (!xmlStr) return null;
+    const doc = parser.parseFromString(xmlStr, "application/xml");
+    const root = doc.documentElement;
+    if (!root) return null;
+
+    let left = "", center = "", right = "";
+    let hasLine = false;
+
+    const tbl = xmlChildByName(root, "tbl");
+    if (tbl) {
+      const tblPr = xmlChildByName(tbl, "tblpr");
+      const bdrs = tblPr && xmlChildByName(tblPr, "tblborders");
+      const sideEl = bdrs && xmlChildByName(bdrs, kind === "header" ? "bottom" : "top");
+      if (sideEl && !["none", "nil", ""].includes(xmlValAttr(sideEl, "none").toLowerCase())) hasLine = true;
+
+      const firstRow = xmlChildByName(tbl, "tr");
+      if (firstRow) {
+        const cells = xmlChildrenByName(firstRow, "tc").map(tc =>
+          xmlChildrenByName(tc, "p").map(p => extractHfTextWithTokens(p).trim()).filter(Boolean).join(" ")
+        );
+        if (cells.length >= 3) {
+          left = cells[0]; center = cells[1]; right = cells[2];
+        } else if (cells.length === 2) {
+          left = cells[0]; right = cells[1];
+        } else if (cells.length === 1) {
+          center = cells[0];
+        }
+      }
+    } else {
+      const paras = xmlChildrenByName(root, "p");
+      for (const p of paras) {
+        const pPr = xmlChildByName(p, "ppr");
+        const pBdr = pPr && xmlChildByName(pPr, "pbdr");
+        const sideEl = pBdr && xmlChildByName(pBdr, kind === "header" ? "bottom" : "top");
+        if (sideEl && !["none", "nil", ""].includes(xmlValAttr(sideEl, "none").toLowerCase())) hasLine = true;
+
+        const txt = extractHfTextWithTokens(p);
+        if (!txt.trim()) continue;
+        if (txt.includes("\t")) {
+          const segs = txt.split("\t").map(s => s.trim());
+          if (segs[0]) left = left ? `${left} ${segs[0]}` : segs[0];
+          if (segs[1]) center = center ? `${center} ${segs[1]}` : segs[1];
+          if (segs[2]) right = right ? `${right} ${segs[2]}` : segs[2];
+        } else {
+          const jc = xmlValAttr(pPr && xmlChildByName(pPr, "jc"), "left").toLowerCase();
+          if (jc === "center") center = center ? `${center} ${txt.trim()}` : txt.trim();
+          else if (jc === "right") right = right ? `${right} ${txt.trim()}` : txt.trim();
+          else left = left ? `${left} ${txt.trim()}` : txt.trim();
+        }
+      }
+    }
+
+    if (!left && !center && !right) return null;
+    return { left, center, right, hasLine };
+  }
+
   global.importDocumentDocx = function () {
     const inp = document.createElement("input");
     inp.type = "file";
@@ -1531,32 +1887,63 @@
 
         const parser = new DOMParser();
         const doc = parser.parseFromString(docXml, "application/xml");
-        const body = doc.getElementsByTagName("w:body")[0];
+        const body = doc.getElementsByTagName("w:body")[0]
+          || Array.from(doc.getElementsByTagName("*")).find(el => xmlLocalName(el) === "body");
         if (!body) throw new Error("Пустой документ Word");
 
-        // Карта связей rId -> data URL / внешние ссылки
+        // 1. Разбираем связи (изображения, ссылки, колонтитулы)
         const relImageMap = new Map();
         const relLinkMap = new Map();
+        const relPartMap = new Map();
         const relsXml = entries.get("word/_rels/document.xml.rels");
         if (relsXml) {
           const relDoc = parser.parseFromString(relsXml, "application/xml");
-          Array.from(relDoc.getElementsByTagName("Relationship")).forEach(rel => {
+          Array.from(relDoc.getElementsByTagName("*")).forEach(rel => {
+            if (xmlLocalName(rel) !== "relationship") return;
             const id = rel.getAttribute("Id");
             const target = rel.getAttribute("Target") || "";
-            if (rel.getAttribute("TargetMode") === "External" && id && target) {
+            if (!id || !target) return;
+            if (rel.getAttribute("TargetMode") === "External") {
               relLinkMap.set(id, target);
               return;
             }
             const cleanTarget = target.replace(/^\/+/, "");
-            const mediaKey = cleanTarget.startsWith("word/") ? cleanTarget : `word/${cleanTarget}`;
-            const rawBytes = entries.get(mediaKey);
-            if (id && rawBytes instanceof Uint8Array) {
+            const partKey = cleanTarget.startsWith("word/") ? cleanTarget : `word/${cleanTarget}`;
+            relPartMap.set(id, partKey);
+            const rawBytes = entries.get(partKey);
+            if (rawBytes instanceof Uint8Array) {
               let bin = "";
               for (let k = 0; k < rawBytes.length; k++) bin += String.fromCharCode(rawBytes[k]);
-              const ext = mediaKey.split(".").pop()?.toLowerCase() || "png";
-              const mime = ext === "jpg" || ext === "jpeg" ? "image/jpeg" : ext === "webp" ? "image/webp" : "image/png";
+              const ext = partKey.split(".").pop()?.toLowerCase() || "png";
+              const mime = ext === "jpg" || ext === "jpeg" ? "image/jpeg"
+                : ext === "webp" ? "image/webp"
+                : ext === "gif" ? "image/gif"
+                : ext === "svg" ? "image/svg+xml"
+                : "image/png";
               relImageMap.set(id, `data:${mime};base64,${btoa(bin)}`);
             }
+          });
+        }
+
+        // 2. Разбираем styles.xml и numbering.xml
+        const stylesCtx = parseDocxStyles(entries.get("word/styles.xml"), parser);
+        const numberingCtx = parseDocxNumbering(entries.get("word/numbering.xml"), parser);
+
+        // 3. Разбираем comments.xml
+        const commentDefs = new Map();
+        const commentsXml = entries.get("word/comments.xml");
+        if (commentsXml) {
+          const cDoc = parser.parseFromString(commentsXml, "application/xml");
+          Array.from(cDoc.getElementsByTagName("*")).forEach(c => {
+            if (xmlLocalName(c) !== "comment") return;
+            const id = c.getAttribute("w:id") || c.getAttribute("id") || "";
+            if (!id) return;
+            const author = c.getAttribute("w:author") || c.getAttribute("author") || "";
+            const dateRaw = c.getAttribute("w:date") || c.getAttribute("date") || "";
+            const text = xmlChildrenByName(c, "p")
+              .map(p => Array.from(p.getElementsByTagName("*")).filter(n => xmlLocalName(n) === "t").map(t => t.textContent || "").join(""))
+              .filter(Boolean).join("\n").trim();
+            if (text) commentDefs.set(id, { id, author, dateRaw, text, quote: "" });
           });
         }
 
@@ -1567,17 +1954,53 @@
         };
 
         let importedFormulaCount = 0;
+        let importedListCount = 0;
+        let importedTableCount = 0;
+        let importedFootnoteCount = 0;
+        let importedCommentCount = 0;
 
-        function isWordFlagOn(rPr, tagName) {
-          const el = xmlChildByName(rPr, tagName);
-          if (!el) return false;
-          const v = xmlValAttr(el, "1").toLowerCase();
-          return v !== "0" && v !== "false" && v !== "none";
+        // 4. Разбираем footnotes.xml и endnotes.xml (включая формулы OMML внутри сносок)
+        const footnoteDefs = new Map();
+        const endnoteDefs = new Map();
+
+        function extractImageHtmlFromRunChild(node) {
+          let html = "";
+          // DrawingML (<w:drawing><wp:inline><wp:extent cx="..."/><a:blip r:embed="..."/></w:drawing>)
+          let widthPx = 420;
+          const extentEl = Array.from(node.getElementsByTagName("*")).find(el => xmlLocalName(el) === "extent");
+          if (extentEl) {
+            const cx = parseInt(extentEl.getAttribute("cx") || "0", 10);
+            if (cx > 0) widthPx = Math.max(48, Math.min(640, Math.round(cx / 9525)));
+          }
+          const blips = Array.from(node.getElementsByTagName("*")).filter(el => xmlLocalName(el) === "blip");
+          blips.forEach(bl => {
+            const rId = bl.getAttribute("r:embed") || bl.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "embed");
+            const dataUrl = rId ? relImageMap.get(rId) : null;
+            if (dataUrl) {
+              html += `<div class="resizable-media media-align-center" contenteditable="false" style="width:${widthPx}px;"><img src="${dataUrl}" alt="Изображение из Word" /></div>`;
+            }
+          });
+          // VML fallback (<v:imagedata r:id="..."/> — старые картинки и OLE-формулы Word 2003 / MathType)
+          if (!html) {
+            const vImgs = Array.from(node.getElementsByTagName("*")).filter(el => xmlLocalName(el) === "imagedata");
+            vImgs.forEach(vi => {
+              const rId = vi.getAttribute("r:id") || vi.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
+              const dataUrl = rId ? relImageMap.get(rId) : null;
+              if (dataUrl) {
+                html += `<span class="resizable-media media-align-inline" contenteditable="false" style="width:${Math.min(widthPx, 280)}px;"><img src="${dataUrl}" alt="Формула / рисунок Word" /></span>`;
+              }
+            });
+          }
+          return html;
         }
 
-        function serializeWordRunToHtml(rEl) {
+        function serializeWordRunToHtml(rEl, inheritedRunProps = {}, pageFnCollector = null) {
           const rPr = xmlChildByName(rEl, "rpr");
+          const ownProps = extractRunPropsFromRPr(rPr);
+          const props = { ...inheritedRunProps, ...ownProps };
+
           let out = "";
+          let hasBlockImg = false;
           for (const node of Array.from(rEl.childNodes)) {
             if (node.nodeType !== 1) continue;
             const ln = xmlLocalName(node);
@@ -1588,40 +2011,111 @@
               out += "&emsp;";
             } else if (ln === "br") {
               if ((node.getAttribute("w:type") || node.getAttribute("type")) !== "page") out += "<br>";
-            } else if (ln === "drawing" || ln === "pict") {
-              const blips = Array.from(node.getElementsByTagName("*")).filter(el => xmlLocalName(el) === "blip");
-              blips.forEach(bl => {
-                const rId = bl.getAttribute("r:embed") || bl.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "embed");
-                const dataUrl = rId ? relImageMap.get(rId) : null;
-                if (dataUrl) {
-                  out += `<div class="resizable-media media-align-center" contenteditable="false" style="width:420px;"><img src="${dataUrl}" alt="Изображение из Word" /></div>`;
-                }
-              });
+            } else if (ln === "drawing" || ln === "pict" || ln === "object") {
+              const imgHtml = extractImageHtmlFromRunChild(node);
+              if (imgHtml) {
+                if (imgHtml.includes("<div class=\"resizable-media")) hasBlockImg = true;
+                out += imgHtml;
+              }
+            } else if ((ln === "footnotereference" || ln === "endnotereference") && pageFnCollector) {
+              const refId = node.getAttribute("w:id") || node.getAttribute("id") || "";
+              const defMap = ln === "endnotereference" ? endnoteDefs : footnoteDefs;
+              const def = refId ? defMap.get(refId) : null;
+              if (def) {
+                importedFootnoteCount++;
+                const fnKey = `fn_imp_${ln === "endnotereference" ? "e" : "f"}${refId}_${importedFootnoteCount}`;
+                pageFnCollector.push({ fnId: fnKey, html: def.html, text: def.text });
+                out += `<sup class="scs-fn-ref" data-fn-id="${fnKey}" contenteditable="false" title="${escapeHtml(def.text)}">${importedFootnoteCount}</sup>`;
+              }
             }
           }
-          if (!out || out.includes("resizable-media")) return out;
-          if (rPr) {
-            if (isWordFlagOn(rPr, "b")) out = `<b>${out}</b>`;
-            if (isWordFlagOn(rPr, "i")) out = `<i>${out}</i>`;
-            if (isWordFlagOn(rPr, "u")) out = `<u>${out}</u>`;
-            if (isWordFlagOn(rPr, "strike")) out = `<s>${out}</s>`;
-            const va = xmlValAttr(xmlChildByName(rPr, "vertalign"), "").toLowerCase();
-            if (va === "superscript") out = `<sup>${out}</sup>`;
-            else if (va === "subscript") out = `<sub>${out}</sub>`;
-            const col = xmlValAttr(xmlChildByName(rPr, "color"), "");
-            if (col && /^[0-9a-fA-F]{6}$/.test(col) && col.toLowerCase() !== "000000" && col.toLowerCase() !== "auto") {
-              out = `<span style="color:#${col};">${out}</span>`;
-            }
+
+          if (!out || hasBlockImg) return out;
+
+          // Применяем inline-стили (цвет, шрифт, размер, маркер, начертание)
+          const styles = [];
+          if (props.color && props.color !== "000000") styles.push(`color:#${props.color}`);
+          if (props.bg) {
+            styles.push(`background-color:${props.bg}`);
+            styles.push("padding:0 2px");
+            if (!props.color && isLightHexBg(props.bg)) styles.push("color:#0f172a");
           }
+          if (props.fontFamily && props.fontFamily !== stylesCtx.defaults.r.fontFamily) {
+            styles.push(`font-family:'${props.fontFamily.replace(/['"]/g, "")}',serif`);
+          }
+          if (props.fontSizePt && props.fontSizePt !== stylesCtx.defaults.r.fontSizePt) {
+            styles.push(`font-size:${props.fontSizePt}pt`);
+          }
+          if (styles.length) out = `<span style="${styles.join(";")}">${out}</span>`;
+          if (props.bold) out = `<b>${out}</b>`;
+          if (props.italic) out = `<i>${out}</i>`;
+          if (props.underline) out = `<u>${out}</u>`;
+          if (props.strike) out = `<s>${out}</s>`;
+          if (props.vertAlign === "sup") out = `<sup>${out}</sup>`;
+          else if (props.vertAlign === "sub") out = `<sub>${out}</sub>`;
           return out;
         }
 
-        function serializeWordNodesInOrder(parentEl, meta = { hasDisplayMath: false, eqCount: 0, textLen: 0 }) {
+        const usedCommentIds = [];
+
+        function serializeWordNodesInOrder(parentEl, meta, inheritedRunProps = {}, pageFnCollector = null) {
           let html = "";
+          let fldMode = "none";
+          let fldInstr = "";
+          let fldLinkHref = "";
+          let fldResultHtml = "";
+          let activeCommentId = "";
+
+          function flushFieldResult() {
+            if (fldLinkHref && fldResultHtml) {
+              html += `<a href="${escapeHtml(fldLinkHref)}" target="_blank" rel="noopener noreferrer">${fldResultHtml}</a>`;
+            } else if (/^\s*EQ\s+/i.test(fldInstr) && !fldResultHtml.includes("doc-math")) {
+              const latex = eqFieldToLatex(fldInstr);
+              if (latex) {
+                importedFormulaCount++;
+                meta.eqCount++;
+                html += buildDocMathHtml(latex);
+              } else {
+                html += fldResultHtml;
+              }
+            } else {
+              html += fldResultHtml;
+            }
+            fldMode = "none";
+            fldInstr = "";
+            fldLinkHref = "";
+            fldResultHtml = "";
+          }
+
+          function appendPiece(piece, plainText = "") {
+            if (!piece) return;
+            if (activeCommentId && commentDefs.has(activeCommentId)) {
+              const def = commentDefs.get(activeCommentId);
+              if (plainText) def.quote = (def.quote + plainText).slice(0, 120);
+              const cid = `cmt_imp_${activeCommentId}`;
+              piece = `<mark class="scs-comment-ref" data-comment-id="${cid}">${piece}</mark>`;
+            }
+            if (fldMode === "result") fldResultHtml += piece;
+            else html += piece;
+          }
+
           for (const node of Array.from(parentEl.childNodes)) {
             if (node.nodeType !== 1) continue;
             const ln = xmlLocalName(node);
-            if (ln === "ppr" || ln === "rpr" || ln === "del" || ln === "bookmarkstart" || ln === "bookmarkend") continue;
+            if (ln === "ppr" || ln === "rpr" || ln === "del" || ln === "bookmarkstart" || ln === "bookmarkend" || ln === "prooferr") continue;
+
+            if (ln === "commentrangestart") {
+              const cid = node.getAttribute("w:id") || node.getAttribute("id") || "";
+              if (cid && commentDefs.has(cid)) {
+                activeCommentId = cid;
+                if (!usedCommentIds.includes(cid)) usedCommentIds.push(cid);
+              }
+              continue;
+            }
+            if (ln === "commentrangeend") {
+              activeCommentId = "";
+              continue;
+            }
 
             if (ln === "omathpara") {
               const latex = ommlNodeToLatex(node).trim();
@@ -1629,26 +2123,49 @@
                 importedFormulaCount++;
                 meta.hasDisplayMath = true;
                 meta.eqCount++;
-                html += buildDocMathHtml(latex);
+                appendPiece(buildDocMathHtml(latex));
               }
             } else if (ln === "omath") {
               const latex = ommlNodeToLatex(node).trim();
               if (latex) {
                 importedFormulaCount++;
                 meta.eqCount++;
-                html += buildDocMathHtml(latex);
+                appendPiece(buildDocMathHtml(latex));
               }
             } else if (ln === "r") {
-              const runHtml = serializeWordRunToHtml(node);
+              // Проверяем наличие сложного поля (fldChar / instrText)
+              const fldChar = xmlChildByName(node, "fldchar");
+              if (fldChar) {
+                const fType = (fldChar.getAttribute("w:fldCharType") || fldChar.getAttribute("fldCharType") || "").toLowerCase();
+                if (fType === "begin") { fldMode = "instr"; fldInstr = ""; fldLinkHref = ""; fldResultHtml = ""; continue; }
+                if (fType === "separate") {
+                  const hm = fldInstr.match(/HYPERLINK\s+"([^"]+)"/i);
+                  if (hm) fldLinkHref = hm[1];
+                  fldMode = "result";
+                  continue;
+                }
+                if (fType === "end") { flushFieldResult(); continue; }
+              }
+              const instrEl = xmlChildByName(node, "instrtext");
+              if (instrEl) {
+                if (fldMode === "instr") fldInstr += instrEl.textContent || "";
+                continue;
+              }
+              if (fldMode === "instr") continue;
+
+              const runHtml = serializeWordRunToHtml(node, inheritedRunProps, pageFnCollector);
               if (runHtml) {
-                meta.textLen += (node.textContent || "").trim().length;
-                html += runHtml;
+                const rawTxt = Array.from(node.childNodes)
+                  .filter(c => c.nodeType === 1 && xmlLocalName(c) === "t")
+                  .map(c => c.textContent || "").join("");
+                meta.textLen += rawTxt.trim().length;
+                appendPiece(runHtml, rawTxt);
               }
             } else if (ln === "hyperlink") {
               const rId = node.getAttribute("r:id") || node.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
               const href = rId ? relLinkMap.get(rId) : "";
-              const inner = serializeWordNodesInOrder(node, meta);
-              html += href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${inner}</a>` : inner;
+              const inner = serializeWordNodesInOrder(node, meta, inheritedRunProps, pageFnCollector);
+              appendPiece(href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${inner}</a>` : inner);
             } else if (ln === "fldsimple") {
               const instr = (node.getAttribute("w:instr") || node.getAttribute("instr") || "").trim();
               if (/^EQ\s+/i.test(instr)) {
@@ -1656,124 +2173,359 @@
                 if (latex) {
                   importedFormulaCount++;
                   meta.eqCount++;
-                  html += buildDocMathHtml(latex);
+                  appendPiece(buildDocMathHtml(latex));
                   continue;
                 }
               }
-              html += serializeWordNodesInOrder(node, meta);
+              const hm = instr.match(/^HYPERLINK\s+"([^"]+)"/i);
+              const inner = serializeWordNodesInOrder(node, meta, inheritedRunProps, pageFnCollector);
+              appendPiece(hm ? `<a href="${escapeHtml(hm[1])}" target="_blank" rel="noopener noreferrer">${inner}</a>` : inner);
             } else if (ln === "ins" || ln === "sdt" || ln === "sdtcontent" || ln === "smarttag" || ln === "customxml") {
-              html += serializeWordNodesInOrder(node, meta);
+              appendPiece(serializeWordNodesInOrder(node, meta, inheritedRunProps, pageFnCollector));
             }
           }
+          if (fldMode === "result") flushFieldResult();
           return html;
         }
 
+        function parseNotesXml(xmlStr, targetMap, tagName) {
+          if (!xmlStr) return;
+          const nDoc = parser.parseFromString(xmlStr, "application/xml");
+          Array.from(nDoc.getElementsByTagName("*")).forEach(el => {
+            if (xmlLocalName(el) !== tagName) return;
+            const id = el.getAttribute("w:id") || el.getAttribute("id") || "";
+            const type = (el.getAttribute("w:type") || el.getAttribute("type") || "").toLowerCase();
+            if (!id || parseInt(id, 10) <= 0 || type === "separator" || type === "continuationseparator") return;
+            const noteMeta = { hasDisplayMath: false, eqCount: 0, textLen: 0 };
+            const html = xmlChildrenByName(el, "p")
+              .map(p => serializeWordNodesInOrder(p, noteMeta, {}, null))
+              .filter(Boolean).join(" ").trim();
+            const text = (el.textContent || "").trim();
+            if (html || text) targetMap.set(id, { html: html || escapeHtml(text), text: text || "Сноска" });
+          });
+        }
+        parseNotesXml(entries.get("word/footnotes.xml"), footnoteDefs, "footnote");
+        parseNotesXml(entries.get("word/endnotes.xml"), endnoteDefs, "endnote");
+
+        function resolveHeadingTag(pStyleId, styleInfo, ownParaProps) {
+          const ol = ownParaProps.outlineLvl !== undefined ? ownParaProps.outlineLvl : styleInfo.p.outlineLvl;
+          if (ol !== undefined && ol >= 0 && ol <= 3) return `h${ol + 1}`;
+          const candidate = `${pStyleId} ${styleInfo.name || ""}`;
+          if (/\b(heading\s*1|заголовок\s*1|title)\b|^1$/i.test(candidate.trim())) return "h1";
+          if (/\b(heading\s*2|заголовок\s*2|subtitle)\b|^2$/i.test(candidate.trim())) return "h2";
+          if (/\b(heading\s*3|заголовок\s*3)\b|^3$/i.test(candidate.trim())) return "h3";
+          if (/\b(heading\s*4|заголовок\s*4)\b|^4$/i.test(candidate.trim())) return "h4";
+          return "p";
+        }
+
+        function buildParaStyleAttr(pProps, fallbackAlign = "") {
+          const css = [];
+          const align = pProps.jc || fallbackAlign;
+          if (align && align !== "left") css.push(`text-align:${align}`);
+          if (pProps.firstLineMm > 0) css.push(`text-indent:${pProps.firstLineMm}mm`);
+          if (pProps.leftMm > 0) css.push(`margin-left:${pProps.leftMm}mm`);
+          if (pProps.rightMm > 0) css.push(`margin-right:${pProps.rightMm}mm`);
+          if (pProps.lineHeight) css.push(`line-height:${pProps.lineHeight}`);
+          if (pProps.spaceBeforePt > 0) css.push(`margin-top:${pProps.spaceBeforePt}pt`);
+          if (pProps.spaceAfterPt >= 0 && pProps.spaceAfterPt !== undefined) css.push(`margin-bottom:${pProps.spaceAfterPt}pt`);
+          if (pProps.paraBg) css.push(`background-color:${pProps.paraBg};padding:4px 8px`);
+          return css.length ? ` style="${css.join(";")}"` : "";
+        }
+
+        function parseTableBordersToAttrs(tblEl) {
+          const tblPr = xmlChildByName(tblEl, "tblpr");
+          const bdrs = tblPr && xmlChildByName(tblPr, "tblborders");
+          if (!bdrs) return { scope: "all", style: "solid", width: "1px", color: "#475569" };
+
+          const sideInfo = (side) => {
+            const el = xmlChildByName(bdrs, side);
+            if (!el) return null;
+            const val = xmlValAttr(el, "single").toLowerCase();
+            if (val === "none" || val === "nil") return { visible: false };
+            const sz = parseInt(el.getAttribute("w:sz") || el.getAttribute("sz") || "6", 10) || 6;
+            const col = el.getAttribute("w:color") || el.getAttribute("color") || "";
+            const cssStyle = val.includes("dash") ? "dashed" : val.includes("dot") ? "dotted" : val === "double" ? "double" : "solid";
+            return {
+              visible: true,
+              style: cssStyle,
+              width: `${Math.max(1, Math.min(3, Math.round(sz / 6)))}px`,
+              color: /^[0-9a-fA-F]{6}$/.test(col) ? `#${col}` : "#475569"
+            };
+          };
+
+          const top = sideInfo("top"), bot = sideInfo("bottom"), left = sideInfo("left"), right = sideInfo("right");
+          const inH = sideInfo("insideh"), inV = sideInfo("insidev");
+          const vis = [top, bot, left, right, inH, inV].filter(Boolean);
+          const anyVis = vis.find(s => s.visible);
+
+          let scope = "all";
+          if (!anyVis) scope = "none";
+          else if ((inH && !inH.visible) && (inV && !inV.visible)) scope = "outer";
+          else if ((left && !left.visible) && (right && !right.visible) && (inV && !inV.visible)) scope = "horizontal";
+
+          return {
+            scope,
+            style: anyVis?.style || "solid",
+            width: anyVis?.width || "1px",
+            color: anyVis?.color || "#475569"
+          };
+        }
+
         if (typeof pushHistorySnapshot === "function") pushHistorySnapshot(true);
-        const pagesData = [{ html: "", landscape: false }];
+        const pagesData = [{ html: "", landscape: false, footnotes: [] }];
+        let firstSectPr = null;
+        let listStack = []; // [{ tag, cls, ilvl }]
+
+        function closeAllLists() {
+          while (listStack.length) {
+            const top = listStack.pop();
+            pagesData[pagesData.length - 1].html += `</${top.tag}>`;
+          }
+        }
+
+        function adjustListStackFor(listInfo, ilvl) {
+          const curPage = pagesData[pagesData.length - 1];
+          // Закрываем более глубокие уровни или списки другого типа на том же уровне
+          while (listStack.length && (listStack[listStack.length - 1].ilvl > ilvl ||
+            (listStack[listStack.length - 1].ilvl === ilvl && listStack[listStack.length - 1].tag !== listInfo.tag))) {
+            const top = listStack.pop();
+            curPage.html += `</${top.tag}>`;
+          }
+          if (!listStack.length || listStack[listStack.length - 1].ilvl < ilvl) {
+            importedListCount++;
+            curPage.html += `<${listInfo.tag} class="${listInfo.cls}">`;
+            listStack.push({ tag: listInfo.tag, cls: listInfo.cls, ilvl });
+          }
+        }
 
         for (const child of Array.from(body.childNodes)) {
           if (child.nodeType !== 1) continue;
           const cln = xmlLocalName(child);
+          const curPage = () => pagesData[pagesData.length - 1];
+
           if (cln === "p") {
             const pPr = xmlChildByName(child, "ppr");
             const hasPageBreak = Array.from(child.getElementsByTagName("*")).some(
               b => xmlLocalName(b) === "br" && (b.getAttribute("w:type") || b.getAttribute("type")) === "page"
             );
-            if (hasPageBreak) pagesData.push({ html: "", landscape: false });
+            if (hasPageBreak) {
+              closeAllLists();
+              pagesData.push({ html: "", landscape: false, footnotes: [] });
+            }
 
-            const styleEl = pPr && xmlChildByName(pPr, "pstyle");
-            const styleVal = xmlValAttr(styleEl, "");
-            const tag = /^Heading1|1$/i.test(styleVal) ? "h1"
-              : /^Heading2|2$/i.test(styleVal) ? "h2"
-              : /^Heading3|3$/i.test(styleVal) ? "h3"
-              : /^Heading4|4$/i.test(styleVal) ? "h4" : "p";
+            const pStyleId = xmlValAttr(pPr && xmlChildByName(pPr, "pstyle"), "");
+            const styleInfo = stylesCtx.resolve(pStyleId);
+            const ownParaProps = extractParaPropsFromPPr(pPr);
+            const paraProps = { ...stylesCtx.defaults.p, ...styleInfo.p, ...ownParaProps };
+            const inheritedRun = { ...stylesCtx.defaults.r, ...styleInfo.r };
 
-            const jcVal = xmlValAttr(pPr && xmlChildByName(pPr, "jc"), "").toLowerCase();
-            const alignCss = jcVal === "center" ? "center" : jcVal === "right" ? "right" : jcVal === "both" ? "justify" : "";
-
+            const tag = resolveHeadingTag(pStyleId, styleInfo, ownParaProps);
             const meta = { hasDisplayMath: false, eqCount: 0, textLen: 0 };
-            const innerHtml = serializeWordNodesInOrder(child, meta);
+            const innerHtml = serializeWordNodesInOrder(child, meta, inheritedRun, curPage().footnotes);
 
-            if (innerHtml.trim()) {
-              // Если параграф содержит только блочную картинку — вставляем напрямую
-              if (innerHtml.trim().startsWith('<div class="resizable-media') && meta.textLen === 0 && meta.eqCount === 0) {
-                pagesData[pagesData.length - 1].html += innerHtml;
-              } else {
-                const effAlign = alignCss || (meta.hasDisplayMath && meta.textLen === 0 ? "center" : "");
-                const styleAttr = effAlign ? ` style="text-align:${effAlign};"` : "";
-                // Используем <div> вместо <p> при наличии формул, чтобы HTML5 не разрывал абзац на <table> матриц и систем
-                const blockTag = (tag === "p" && meta.eqCount > 0) ? "div" : tag;
-                pagesData[pagesData.length - 1].html += `<${blockTag}${styleAttr}>${innerHtml}</${blockTag}>`;
+            const numPr = ownParaProps.numPr || styleInfo.p.numPr;
+            if (numPr && tag === "p" && innerHtml.trim()) {
+              const listInfo = numberingCtx.getListInfo(numPr.numId, numPr.ilvl);
+              adjustListStackFor(listInfo, numPr.ilvl);
+              const styleAttr = buildParaStyleAttr({ jc: paraProps.jc, lineHeight: paraProps.lineHeight });
+              curPage().html += `<li${styleAttr}>${innerHtml}</li>`;
+            } else {
+              closeAllLists();
+              if (innerHtml.trim()) {
+                if (innerHtml.trim().startsWith('<div class="resizable-media') && meta.textLen === 0 && meta.eqCount === 0) {
+                  curPage().html += innerHtml;
+                } else {
+                  const effAlign = paraProps.jc || (meta.hasDisplayMath && meta.textLen === 0 ? "center" : "");
+                  const styleAttr = buildParaStyleAttr(paraProps, effAlign);
+                  const blockTag = paraProps.isQuote && tag === "p"
+                    ? "blockquote"
+                    : (tag === "p" && meta.eqCount > 0 ? "div" : tag);
+                  curPage().html += `<${blockTag}${styleAttr}>${innerHtml}</${blockTag}>`;
+                }
               }
             }
 
-            // Проверяем разрыв раздела (например, смена ориентации книжная <-> альбомная)
             const pSectPr = pPr && xmlChildByName(pPr, "sectpr");
             if (pSectPr) {
+              closeAllLists();
+              if (!firstSectPr) firstSectPr = pSectPr;
               const pgSz = xmlChildByName(pSectPr, "pgsz");
               const orient = (pgSz?.getAttribute("w:orient") || pgSz?.getAttribute("orient") || "").toLowerCase();
-              if (orient === "landscape") pagesData[pagesData.length - 1].landscape = true;
-              pagesData.push({ html: "", landscape: false });
+              if (orient === "landscape") curPage().landscape = true;
+              pagesData.push({ html: "", landscape: false, footnotes: [] });
             }
           } else if (cln === "tbl") {
+            closeAllLists();
+            importedTableCount++;
+            const bdr = parseTableBordersToAttrs(child);
+
+            // Пропорциональные ширины столбцов из <w:tblGrid>
+            const tblGrid = xmlChildByName(child, "tblgrid");
+            let colgroupHtml = "";
+            if (tblGrid) {
+              const colWs = xmlChildrenByName(tblGrid, "gridcol")
+                .map(gc => parseInt(gc.getAttribute("w:w") || gc.getAttribute("w") || "0", 10))
+                .filter(w => w > 0);
+              const sumW = colWs.reduce((a, b) => a + b, 0);
+              if (sumW > 0) {
+                colgroupHtml = `<colgroup>${colWs.map(w => `<col style="width:${((w / sumW) * 100).toFixed(2)}%"/>`).join("")}</colgroup>`;
+              }
+            }
+
             const rows = xmlChildrenByName(child, "tr");
-            // Восстанавливаем colSpan (gridSpan), rowSpan (vMerge) И формулы OMML внутри ячеек таблицы
-            const grid = [];
+            const parsedRows = [];
             const activeVert = new Map();
+
+            // Проход 1: собираем ячейки и накапливаем rowSpan по <w:vMerge/>
             rows.forEach((tr, rIdx) => {
               const rowCells = [];
               let col = 0;
               const trPr = xmlChildByName(tr, "trpr");
-              const isHdr = rIdx === 0 || Boolean(trPr && xmlChildByName(trPr, "tblheader"));
+              const isExplicitHdr = Boolean(trPr && xmlChildByName(trPr, "tblheader"));
+              const isHdr = isExplicitHdr || (rIdx === 0 && rows.length > 1 && !rows.some(r => {
+                const pr = xmlChildByName(r, "trpr");
+                return Boolean(pr && xmlChildByName(pr, "tblheader"));
+              }));
+
               xmlChildrenByName(tr, "tc").forEach(tc => {
                 const tcPr = xmlChildByName(tc, "tcpr");
                 const gsEl = tcPr && xmlChildByName(tcPr, "gridspan");
                 const colSpan = Math.max(1, parseInt(xmlValAttr(gsEl, "1"), 10) || 1);
                 const vmEl = tcPr && xmlChildByName(tcPr, "vmerge");
-                const cellHtml = xmlChildrenByName(tc, "p")
-                  .map(p => serializeWordNodesInOrder(p, { hasDisplayMath: false, eqCount: 0, textLen: 0 }))
-                  .filter(Boolean)
-                  .join("<br>");
+
+                const shdEl = tcPr && xmlChildByName(tcPr, "shd");
+                const fillRaw = shdEl ? (shdEl.getAttribute("w:fill") || shdEl.getAttribute("fill") || "") : "";
+                const fillHex = /^[0-9a-fA-F]{6}$/.test(fillRaw) && fillRaw.toUpperCase() !== "FFFFFF" && fillRaw.toUpperCase() !== "000000" ? `#${fillRaw}` : "";
+
+                const vaRaw = xmlValAttr(tcPr && xmlChildByName(tcPr, "valign"), "").toLowerCase();
+                const vAlign = vaRaw === "center" ? "middle" : (vaRaw === "bottom" || vaRaw === "top" ? vaRaw : "");
+
+                let cellAlign = "";
+                const cellPs = xmlChildrenByName(tc, "p");
+                const cellHtml = cellPs.map(p => {
+                  const cpPr = xmlChildByName(p, "ppr");
+                  const cpStyle = stylesCtx.resolve(xmlValAttr(cpPr && xmlChildByName(cpPr, "pstyle"), ""));
+                  const jc = xmlValAttr(cpPr && xmlChildByName(cpPr, "jc"), "").toLowerCase();
+                  if (!cellAlign && jc) cellAlign = jc === "both" ? "justify" : jc;
+                  return serializeWordNodesInOrder(p, { hasDisplayMath: false, eqCount: 0, textLen: 0 }, { ...stylesCtx.defaults.r, ...cpStyle.r }, curPage().footnotes);
+                }).filter(Boolean).join("<br>");
 
                 if (vmEl && xmlValAttr(vmEl, "").toLowerCase() !== "restart") {
                   const topCell = activeVert.get(col);
                   if (topCell) topCell.rowSpan += 1;
                 } else {
-                  const cellObj = { tag: isHdr ? "th" : "td", colSpan, rowSpan: 1, html: cellHtml };
+                  const cellObj = { tag: isHdr ? "th" : "td", colSpan, rowSpan: 1, html: cellHtml, fillHex, vAlign, cellAlign };
                   rowCells.push(cellObj);
-                  if (vmEl && xmlValAttr(vmEl, "").toLowerCase() === "restart") {
-                    activeVert.set(col, cellObj);
-                  } else {
-                    activeVert.delete(col);
-                  }
+                  if (vmEl && xmlValAttr(vmEl, "").toLowerCase() === "restart") activeVert.set(col, cellObj);
+                  else activeVert.delete(col);
                 }
                 col += colSpan;
               });
-              grid.push(rowCells);
+
+              parsedRows.push({ isHdr, rowCells });
             });
 
-            const trsHtml = grid.map(rowCells => {
-              const cells = rowCells.map(c => {
-                const attrs = `${c.colSpan > 1 ? ` colspan="${c.colSpan}"` : ""}${c.rowSpan > 1 ? ` rowspan="${c.rowSpan}"` : ""}`;
-                return `<${c.tag} contenteditable="true"${attrs}>${c.html}</${c.tag}>`;
-              }).join("");
-              return `<tr>${cells}</tr>`;
-            }).join("");
-            pagesData[pagesData.length - 1].html += `<div class="doc-table-wrap" contenteditable="false" data-no-title="1"><div class="doc-table-tools"><button type="button" data-tbl-act="add-row">+ Строка</button><button type="button" data-tbl-act="del-row">− Строка</button><button type="button" data-tbl-act="add-col">+ Столбец</button><button type="button" data-tbl-act="del-col">− Столбец</button><button type="button" data-tbl-act="toggle-header">Заголовок</button><button type="button" data-tbl-act="toggle-title">Название</button><button type="button" data-tbl-act="del-tbl" class="danger">Удалить</button></div><table class="doc-table"><tbody>${trsHtml}</tbody></table></div>`;
+            // Проход 2: генерируем HTML уже с финальными значениями rowSpan и colSpan
+            const headRows = [];
+            const bodyRows = [];
+            parsedRows.forEach(({ isHdr, rowCells }) => {
+              const trHtml = `<tr>${rowCells.map(c => {
+                const stParts = [];
+                if (c.fillHex) {
+                  stParts.push(`background-color:${c.fillHex}`);
+                  if (isLightHexBg(c.fillHex)) stParts.push("color:#0f172a");
+                }
+                if (c.vAlign) stParts.push(`vertical-align:${c.vAlign}`);
+                if (c.cellAlign && c.cellAlign !== "left") stParts.push(`text-align:${c.cellAlign}`);
+                const stAttr = stParts.length ? ` style="${stParts.join(";")}"` : "";
+                const spanAttrs = `${c.colSpan > 1 ? ` colspan="${c.colSpan}"` : ""}${c.rowSpan > 1 ? ` rowspan="${c.rowSpan}"` : ""}`;
+                return `<${c.tag} contenteditable="true"${spanAttrs}${stAttr}>${c.html}</${c.tag}>`;
+              }).join("")}</tr>`;
+
+              if (isHdr && bodyRows.length === 0) headRows.push(trHtml);
+              else bodyRows.push(trHtml);
+            });
+
+            const theadHtml = headRows.length ? `<thead>${headRows.join("")}</thead>` : "";
+            const tbodyHtml = `<tbody>${bodyRows.join("")}</tbody>`;
+            curPage().html += `<div class="doc-table-wrap" contenteditable="false" data-no-title="1" data-border-scope="${bdr.scope}" style="--tbl-border-style:${bdr.style};--tbl-border-width:${bdr.width};--tbl-border-color:${bdr.color};"><div class="doc-table-tools"><button type="button" data-tbl-act="add-row">+ Строка</button><button type="button" data-tbl-act="del-row">− Строка</button><button type="button" data-tbl-act="add-col">+ Столбец</button><button type="button" data-tbl-act="del-col">− Столбец</button><button type="button" data-tbl-act="toggle-header">Заголовок</button><button type="button" data-tbl-act="toggle-title">Название</button><button type="button" data-tbl-act="del-tbl" class="danger">Удалить</button></div><table class="doc-table">${colgroupHtml}${theadHtml}${tbodyHtml}</table></div>`;
           } else if (cln === "sectpr") {
+            closeAllLists();
+            if (!firstSectPr) firstSectPr = child;
             const pgSz = xmlChildByName(child, "pgsz");
             const orient = (pgSz?.getAttribute("w:orient") || pgSz?.getAttribute("orient") || "").toLowerCase();
             if (orient === "landscape" && pagesData.length) {
-              pagesData[pagesData.length - 1].landscape = true;
+              curPage().landscape = true;
             }
           }
         }
+        closeAllLists();
 
-        // Убираем пустую хвостовую страницу после финального sectPr
-        while (pagesData.length > 1 && !pagesData[pagesData.length - 1].html.trim()) {
+        while (pagesData.length > 1 && !pagesData[pagesData.length - 1].html.trim() && !pagesData[pagesData.length - 1].footnotes.length) {
           pagesData.pop();
         }
 
+        // 5. Восстанавливаем поля страницы (<w:pgMar>) и колонтитулы (<w:headerReference>/<w:footerReference>/<w:titlePg>/<w:pgNumType>)
+        let importedHf = false;
+        const sectPr = firstSectPr || xmlChildByName(body, "sectpr");
+        if (sectPr) {
+          const pgMar = xmlChildByName(sectPr, "pgmar");
+          if (pgMar) {
+            const twToMm = (attr, fb) => {
+              const v = parseInt(pgMar.getAttribute(`w:${attr}`) || pgMar.getAttribute(attr) || "0", 10);
+              return v > 0 ? Math.max(5, Math.min(60, Math.round((v / 56.6929) * 10) / 10)) : fb;
+            };
+            const margins = {
+              left: twToMm("left", 30),
+              right: twToMm("right", 15),
+              top: twToMm("top", 20),
+              bottom: twToMm("bottom", 20)
+            };
+            try { localStorage.setItem("scs-page-margins-v1", JSON.stringify(margins)); } catch {}
+            document.documentElement.style.setProperty("--sheet-pad-left", `${margins.left}mm`);
+            document.documentElement.style.setProperty("--sheet-pad-right", `${margins.right}mm`);
+            document.documentElement.style.setProperty("--sheet-pad-top", `${margins.top}mm`);
+            document.documentElement.style.setProperty("--sheet-pad-bottom", `${margins.bottom}mm`);
+          }
+
+          const findRefPart = (tag) => {
+            const refs = xmlChildrenByName(sectPr, tag);
+            const def = refs.find(r => (r.getAttribute("w:type") || r.getAttribute("type") || "default") === "default") || refs[0];
+            if (!def) return null;
+            const rId = def.getAttribute("r:id") || def.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
+            const partKey = rId ? relPartMap.get(rId) : null;
+            return partKey ? entries.get(partKey) : null;
+          };
+
+          const hdrData = parseDocxHeaderFooterPart(findRefPart("headerreference"), "header", parser);
+          const ftrData = parseDocxHeaderFooterPart(findRefPart("footerreference"), "footer", parser);
+          if (hdrData || ftrData) {
+            importedHf = true;
+            const diffFirst = Boolean(xmlChildByName(sectPr, "titlepg"));
+            const pgNumEl = xmlChildByName(sectPr, "pgnumtype");
+            const startNum = Math.max(1, parseInt(pgNumEl?.getAttribute("w:start") || pgNumEl?.getAttribute("start") || "1", 10) || 1);
+            const hfCfg = {
+              style: "classic",
+              differentFirstPage: diffFirst,
+              startPageNumber: startNum,
+              headerEnabled: Boolean(hdrData),
+              headerLine: Boolean(hdrData?.hasLine),
+              headerLeft: hdrData?.left || "",
+              headerCenter: hdrData?.center || "",
+              headerRight: hdrData?.right || "",
+              footerEnabled: Boolean(ftrData),
+              footerLine: Boolean(ftrData?.hasLine),
+              footerLeft: ftrData?.left || "",
+              footerCenter: ftrData?.center || "",
+              footerRight: ftrData?.right || "",
+              overrides: {}
+            };
+            try { localStorage.setItem("scs-headers-footers-v1", JSON.stringify(hfCfg)); } catch {}
+            window._pendingImportedHfCfg = hfCfg;
+          }
+        }
+
+        // 6. Монтируем страницы, гидрируем .doc-math, сноски и комментарии
         const stack = document.getElementById("pages-stack");
         if (stack) {
           stack.innerHTML = "";
@@ -1785,19 +2537,65 @@
                 span.innerHTML = renderLatexToHtml(span.dataset.latex || "");
               });
             }
+            if (pg.footnotes.length && typeof window.setPageFootnotesHtml === "function") {
+              const fnHtml = pg.footnotes.map((fn, idx) =>
+                `<div class="scs-fn-item" data-fn-id="${fn.fnId}"><span class="scs-fn-num">${idx + 1}.</span> <span class="scs-fn-body" contenteditable="true">${fn.html}</span></div>`
+              ).join("");
+              window.setPageFootnotesHtml(sh, fnHtml);
+              if (typeof renderLatexToHtml === "function") {
+                sh.closest(".page-paper")?.querySelectorAll(".page-footnotes .doc-math[data-latex]").forEach(span => {
+                  span.innerHTML = renderLatexToHtml(span.dataset.latex || "");
+                });
+              }
+            }
           });
           activePageEl = getPages()[0] || null;
           if (typeof attachTableResizers === "function") {
             stack.querySelectorAll(".doc-table-wrap").forEach(attachTableResizers);
           }
         }
+
+        // Сохраняем импортированные комментарии Word в боковую панель
+        if (usedCommentIds.length) {
+          const existing = loadComments().filter(c => !String(c.id || "").startsWith("cmt_imp_"));
+          const added = usedCommentIds.map(rawId => {
+            const c = commentDefs.get(rawId);
+            const authorPrefix = c.author ? `[${c.author}] ` : "";
+            return {
+              id: `cmt_imp_${rawId}`,
+              quote: c.quote || "Фрагмент текста",
+              text: `${authorPrefix}${c.text}`,
+              time: c.dateRaw ? c.dateRaw.slice(0, 10) : "Word",
+              replies: []
+            };
+          });
+          importedCommentCount = added.length;
+          saveComments([...added, ...existing]);
+          renderCommentsList();
+        }
+
+        if (window._pendingImportedHfCfg && typeof window.applyHeadersFooters === "function") {
+          window.applyHeadersFooters(window._pendingImportedHfCfg);
+          delete window._pendingImportedHfCfg;
+        }
+
         const titleEl = document.getElementById("doc-title");
         if (titleEl && !titleEl.value) titleEl.value = file.name.replace(/\.docx$/i, "");
+        if (typeof window.renumberFootnotes === "function") window.renumberFootnotes();
         if (typeof window.reflowAllPagesForCurrentSize === "function") window.reflowAllPagesForCurrentSize();
         if (typeof window.refreshOutlinePanel === "function") window.refreshOutlinePanel();
         if (typeof window.renumberAcademicObjects === "function") window.renumberAcademicObjects();
+        if (typeof window.refreshRulers === "function") window.refreshRulers();
         if (typeof pushHistorySnapshot === "function") pushHistorySnapshot(true);
-        showToast(`Импортирован ${file.name}${importedFormulaCount ? ` (формул OMML: ${importedFormulaCount})` : ""}`);
+
+        const stats = [];
+        if (importedFormulaCount) stats.push(`формул: ${importedFormulaCount}`);
+        if (importedListCount) stats.push(`списков: ${importedListCount}`);
+        if (importedTableCount) stats.push(`таблиц: ${importedTableCount}`);
+        if (importedFootnoteCount) stats.push(`сносок: ${importedFootnoteCount}`);
+        if (importedCommentCount) stats.push(`коммент.: ${importedCommentCount}`);
+        if (importedHf) stats.push("колонтитулы");
+        showToast(`Импортирован ${file.name}${stats.length ? ` (${stats.join(", ")})` : ""}`);
       } catch (err) {
         showToast(err.message || "Не удалось импортировать .docx");
       }
