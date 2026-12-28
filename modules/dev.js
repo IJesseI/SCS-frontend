@@ -139,10 +139,10 @@ window.SCSModules.dev = {
 
       <button class="tool-btn accent-tool" onclick="window.print()"
         data-tip-title="Печать / Сохранить в PDF" data-tip-key="Ctrl+P"
-        data-tip-desc="Открывает чистую печать документа как в Word — только белые листы, текст, таблицы, формулы и колонтитулы без панелей интерфейса.">⎙ Печать / PDF</button>
+        data-tip-desc="Открывает чистую печать документа как в Word — только белые листы, текст, таблицы, формулы и колонтитулы без панелей интерфейса.">Печать / PDF</button>
       <button class="tool-btn accent-tool" onclick="exportDocumentDocx()"
         data-tip-title="Экспорт в Word (.docx)"
-        data-tip-desc="Скачивает нативный документ Microsoft Word с сохранением стилей Heading 1–4, редактируемых таблиц, полей и OMML-формул.">⬇ Экспорт .docx</button>
+        data-tip-desc="Скачивает нативный документ Microsoft Word с сохранением стилей Heading 1–4, редактируемых таблиц, полей и OMML-формул.">Экспорт .docx</button>
 
       <span class="ribbon-sep"></span>
 
@@ -152,17 +152,17 @@ window.SCSModules.dev = {
           onmousedown="event.preventDefault()" onclick="toggleRibbonGroup(this, event)"
           data-tip-title="Страница, поля и линейки"
           data-tip-desc="Визуальный макет листа для перемещения колонтитулов, тонкая настройка сотых делений линеек, пресет полей ГОСТ и шаг табуляции.">
-          📐 Лист и линейки <span class="rg-chev">▾</span>
+          Лист и линейки <span class="rg-chev">▾</span>
         </button>
         <div class="ribbon-subgroup-popover">
           <div class="ribbon-sub-title">Макет и линейки</div>
           <div class="ribbon-sub-row">
             <button class="tool-btn accent-tool" onclick="openSheetLayoutModal()" data-close-group="1"
               data-tip-title="Режим изменения листа (макет)"
-              data-tip-desc="Открывает интерактивный макет листа с вертикальной линейкой — можно мышью двигать отступ верхнего и нижнего колонтитулов до 0.01 см.">📐 Изменение листа</button>
+              data-tip-desc="Открывает интерактивный макет листа с вертикальной линейкой — можно мышью двигать отступ верхнего и нижнего колонтитулов до 0.01 см.">Изменение листа</button>
             <button class="tool-btn" onclick="openRulerSettingsModal()" data-close-group="1"
               data-tip-title="Тонкая настройка линеек"
-              data-tip-desc="Выбор единиц (см/мм), плотности делений (сотые 0.01 см), шага привязки и точный числовой ввод всех 4 полей и колонтитулов.">⚙ Настройка линеек</button>
+              data-tip-desc="Выбор единиц (см/мм), плотности делений (сотые 0.01 см), шага привязки и точный числовой ввод всех 4 полей и колонтитулов.">Настройка линеек</button>
             <button class="tool-btn" onclick="applyGostMargins()" data-close-group="1"
               data-tip-title="Поля ГОСТ (СТП БГУИР)"
               data-tip-desc="Одним кликом выставляет академические поля: левое 30 мм, правое 15 мм, верхнее и нижнее по 20 мм.">Поля ГОСТ</button>
@@ -185,29 +185,29 @@ window.SCSModules.dev = {
           onmousedown="event.preventDefault()" onclick="toggleRibbonGroup(this, event)"
           data-tip-title="Файлы, экспорт/импорт и история версий"
           data-tip-desc="Импорт файлов Microsoft Word (.docx), снимки версий в IndexedDB, резервные копии .json и экспорт структурного AST.">
-          💾 Файлы и версии <span class="rg-chev">▾</span>
+          Файлы и версии <span class="rg-chev">▾</span>
         </button>
         <div class="ribbon-subgroup-popover">
           <div class="ribbon-sub-title">Совместимость с Word</div>
           <div class="ribbon-sub-row">
             <button class="tool-btn accent-tool" onclick="exportDocumentDocx()" data-close-group="1"
               data-tip-title="Экспорт .docx"
-              data-tip-desc="Сохраняет документ в родном формате Microsoft Word с таблицами, стилями заголовков и OMML-формулами.">⬇ Экспорт .docx</button>
+              data-tip-desc="Сохраняет документ в родном формате Microsoft Word с таблицами, стилями заголовков и OMML-формулами.">Экспорт .docx</button>
             <button class="tool-btn" onclick="importDocumentDocx()" data-close-group="1"
               data-tip-title="Импорт .docx"
-              data-tip-desc="Загружает готовый файл Word (.docx) — переносит заголовки, абзацы, разрывы страниц и редактируемые таблицы.">⬆ Импорт .docx</button>
+              data-tip-desc="Загружает готовый файл Word (.docx) — переносит заголовки, абзацы, разрывы страниц и редактируемые таблицы.">Импорт .docx</button>
           </div>
           <div class="ribbon-sub-title">Версии и резервные копии</div>
           <div class="ribbon-sub-row">
             <button class="tool-btn" onclick="openVersionHistoryModal()" data-close-group="1"
               data-tip-title="История версий (IndexedDB)"
-              data-tip-desc="Автоматические и ручные снимки документа в IndexedDB — позволяет в 1 клик откатиться к состоянию часовой давности.">🕒 История версий</button>
+              data-tip-desc="Автоматические и ручные снимки документа в IndexedDB — позволяет в 1 клик откатиться к состоянию часовой давности.">История версий</button>
             <button class="tool-btn" onclick="exportDocumentBackup()" data-close-group="1"
               data-tip-title="Скачать бэкап .json"
-              data-tip-desc="Сохраняет весь проект (листы, колонтитулы, пресеты, историю AI-чата) в один файл .json на диск.">↓ Бэкап .json</button>
+              data-tip-desc="Сохраняет весь проект (листы, колонтитулы, пресеты, историю AI-чата) в один файл .json на диск.">Бэкап .json</button>
             <button class="tool-btn" onclick="importDocumentBackup()" data-close-group="1"
               data-tip-title="Восстановить из .json"
-              data-tip-desc="Открывает ранее сохранённую резервную копию .json со всеми листами и настройками.">↑ Восстановить .json</button>
+              data-tip-desc="Открывает ранее сохранённую резервную копию .json со всеми листами и настройками.">Восстановить .json</button>
             <button class="tool-btn" onclick="exportDocumentAstJson()" data-close-group="1"
               data-tip-title="Экспорт структурной модели (AST JSON)"
               data-tip-desc="Выгружает чистое дерево узлов документа (заголовки, абзацы, формулы, таблицы, рисунки) в JSON.">AST .json</button>
@@ -221,32 +221,32 @@ window.SCSModules.dev = {
           onmousedown="event.preventDefault()" onclick="toggleRibbonGroup(this, event)"
           data-tip-title="Панели, навигация и поиск"
           data-tip-desc="Дерево заголовков, поиск и замена (Ctrl+F/H), настройка ширины боковых панелей AI и пресетов.">
-          ◫ Панели и поиск <span class="rg-chev">▾</span>
+          Панели и поиск <span class="rg-chev">▾</span>
         </button>
         <div class="ribbon-subgroup-popover">
           <div class="ribbon-sub-title">Навигация по документу</div>
           <div class="ribbon-sub-row">
             <button class="tool-btn" onclick="toggleOutlinePanel()" data-close-group="1"
               data-tip-title="Дерево документа (Outline)"
-              data-tip-desc="Боковая панель со всеми заголовками H1–H4 и номерами страниц для мгновенных переходов по длинному документу.">☰ Дерево документа</button>
+              data-tip-desc="Боковая панель со всеми заголовками H1–H4 и номерами страниц для мгновенных переходов по длинному документу.">Дерево документа</button>
             <button class="tool-btn" onclick="openFindReplaceBar(true)" data-close-group="1"
               data-tip-title="Поиск и замена" data-tip-key="Ctrl+H"
-              data-tip-desc="Поиск с подсветкой всех совпадений по документу и формулам, учёт регистра, целые слова и «Заменить всё».">🔍 Поиск и замена</button>
+              data-tip-desc="Поиск с подсветкой всех совпадений по документу и формулам, учёт регистра, целые слова и «Заменить всё».">Поиск и замена</button>
             <button class="tool-btn" onclick="scsUndo()"
               data-tip-title="Отменить последнее действие" data-tip-key="Ctrl+Z"
-              data-tip-desc="Откатывает набор текста, вставку объектов, форматирование и даже очистку листа.">↶ Отменить</button>
+              data-tip-desc="Откатывает набор текста, вставку объектов, форматирование и даже очистку листа.">Отменить</button>
             <button class="tool-btn" onclick="scsRedo()"
               data-tip-title="Повторить отменённое действие" data-tip-key="Ctrl+Y"
-              data-tip-desc="Возвращает действие, отменённое через Ctrl+Z.">↷ Повторить</button>
+              data-tip-desc="Возвращает действие, отменённое через Ctrl+Z.">Повторить</button>
           </div>
           <div class="ribbon-sub-title">Макет боковых панелей</div>
           <div class="ribbon-sub-row">
             <button class="tool-btn accent-tool" id="btn-layout-mode" onclick="toggleLayoutEditMode()" data-close-group="1"
               data-tip-title="Режим макета (тянуть панели)"
-              data-tip-desc="Показывает ручки перетаскивания на границах панелей AI и пресетов для гибкой настройки ширины.">◫ Тянуть панели</button>
+              data-tip-desc="Показывает ручки перетаскивания на границах панелей AI и пресетов для гибкой настройки ширины.">Тянуть панели</button>
             <button class="tool-btn" onclick="resetWorkspaceLayout()" data-close-group="1"
               data-tip-title="Сбросить ширину панелей"
-              data-tip-desc="Возвращает стандартную ширину боковых панелей AI и пресетов.">↺ Сбросить ширину</button>
+              data-tip-desc="Возвращает стандартную ширину боковых панелей AI и пресетов.">Сбросить ширину</button>
             <button class="tool-btn" onclick="togglePanelVisibility('ai')"
               data-tip-title="Показать / скрыть панель AI"
               data-tip-desc="Сворачивает или разворачивает левую панель AI-ассистента, освобождая место под лист.">AI-панель</button>
@@ -263,14 +263,14 @@ window.SCSModules.dev = {
           onmousedown="event.preventDefault()" onclick="toggleRibbonGroup(this, event)"
           data-tip-title="Очистка документа"
           data-tip-desc="Безопасно вынесено в отдельную группу: очистка с запросом подтверждения и возможностью отмены по Ctrl+Z.">
-          ⚠ Очистка <span class="rg-chev">▾</span>
+          Очистка <span class="rg-chev">▾</span>
         </button>
         <div class="ribbon-subgroup-popover">
           <div class="ribbon-sub-title">Сброс содержимого</div>
           <div class="ribbon-sub-row">
             <button class="tool-btn danger-inline" onclick="clearDocument()" data-close-group="1"
               data-tip-title="Очистить документ" data-tip-key="Отмена: Ctrl+Z"
-              data-tip-desc="Очищает листы документа после подтверждения. Если нажали случайно — можно сразу вернуть через Ctrl+Z или «Историю версий».">⌫ Очистить документ</button>
+              data-tip-desc="Очищает листы документа после подтверждения. Если нажали случайно — можно сразу вернуть через Ctrl+Z или «Историю версий».">Очистить документ</button>
           </div>
         </div>
       </div>
