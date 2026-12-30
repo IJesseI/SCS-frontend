@@ -182,7 +182,7 @@
     }
   }
 
-  function renderCurrentSlide(animate = true, revealAll = false) {
+  function renderCurrentSlide(animate = true, revealAll = false, prevSlideObj = null) {
     clearAutoTimers();
     const { deck, theme } = Core.getState();
     if (!deck || !deck.slides.length) return;
@@ -190,7 +190,7 @@
     const slide = deck.slides[slideIdx];
     const sz = Core.getSlideSize(slide, deck);
     const tr = T?.normalizeSlideTransition ? T.normalizeSlideTransition(slide.transition) : (slide.transition || "fade");
-    const trDur = Number(slide.transitionDuration ?? 0.45);
+    const trDur = Number(slide.transitionDuration ?? (tr === "morph" ? 0.75 : 0.45));
 
     animStepGroups = buildAnimationStepGroups(slide);
 
@@ -199,18 +199,21 @@
       slot.className = "present-slide-slot";
       slot.style.setProperty("--tr-dur", `${trDur}s`);
       slot.innerHTML = "";
-      slot.appendChild(Canvas.renderSlideToDom(slide, theme, { interactive: false, size: sz, graphDpr: 2, externalEmbeds: true }));
+      const surface = Canvas.renderSlideToDom(slide, theme, { interactive: false, size: sz, graphDpr: 2, externalEmbeds: true });
+      slot.appendChild(surface);
       scaleCurrentPresentedSlide();
       applyInitialAnimationStates(revealAll);
 
-      if (animate && tr && tr !== "none") {
+      if (animate && tr === "morph" && prevSlideObj && Canvas.runMorphTransition) {
+        Canvas.runMorphTransition(surface, prevSlideObj, slide, theme, Math.max(0.55, trDur));
+      } else if (animate && tr && tr !== "none") {
         void slot.offsetWidth;
         slot.classList.add(`anim-${tr}`);
       }
 
-      // Если первая группа анимаций настроена на автозапуск (с предыдущим / после пред.), запускаем её сразу
+      // Если первая группа анимаций настроена на автозапуск (с предыдущей / после предыдущей), запускаем её сразу
       if (!revealAll && animStepGroups.length > 0 && animStepGroups[0].auto) {
-        const delayMs = animate && tr !== "none" ? Math.round(trDur * 1000 * 0.6) : 60;
+        const delayMs = animate && tr !== "none" ? Math.round(trDur * 1000 * 0.7) : 60;
         const tm = setTimeout(() => {
           if (!active) return;
           playAnimationGroup(animStepGroups[0]);
@@ -255,9 +258,10 @@
     const { deck } = Core.getState();
     if (!deck) return;
     const clamped = Math.max(0, Math.min(deck.slides.length - 1, index));
-    if (clamped === slideIdx && active) { renderCurrentSlide(false, revealAll); return; }
+    if (clamped === slideIdx && active) { renderCurrentSlide(false, revealAll, null); return; }
+    const prevSlideObj = deck.slides[slideIdx] || null;
     slideIdx = clamped;
-    renderCurrentSlide(true, revealAll);
+    renderCurrentSlide(true, revealAll, prevSlideObj);
   }
 
   function next() {
@@ -402,8 +406,8 @@
     document.getElementById("present-exit-btn")?.addEventListener("click", stop);
 
     document.getElementById("present-blackout")?.addEventListener("click", () => toggleBlackout(false));
-    document.getElementById("present-slide-slot")?.addEventListener("click", (e) => {
-      if (e.target.closest("iframe")) return;
+    document.getElementById("present-stage-wrap")?.addEventListener("click", (e) => {
+      if (e.target.closest("iframe") || e.target.closest("#present-grid-overlay") || e.target.closest("#present-blackout")) return;
       if (!gridOpen && !blackout) next();
     });
   });

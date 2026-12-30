@@ -918,6 +918,10 @@ body {
 .present-stage-wrap { flex: 1; width: 100%; min-height: 0; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; perspective: 1400px; }
 .present-slide-slot { position: relative; box-shadow: 0 24px 80px rgba(0, 0, 0, 0.7); will-change: transform, opacity, clip-path; }
 
+/* Слой уходящих элементов и кроссфейда фона для перехода «Трансформация» (Morph) */
+.morph-ghost-layer { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.morph-bg-ghost { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+
 /* 10 переходов между слайдами */
 .present-slide-slot.anim-fade, .stage-scale-box.anim-fade { animation: scsTrFade var(--tr-dur, 0.45s) ease both; }
 .present-slide-slot.anim-slide-left, .present-slide-slot.anim-slide, .stage-scale-box.anim-slide-left { animation: scsTrSlideLeft var(--tr-dur, 0.45s) cubic-bezier(0.22, 1, 0.36, 1) both; }
