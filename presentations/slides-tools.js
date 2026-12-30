@@ -385,7 +385,9 @@
     const curF = preset.formulas[activePresetFormulaIdx] || preset.formulas[0];
     if (lbl) lbl.textContent = `Формула #${activePresetFormulaIdx + 1} (LaTeX)`;
     if (latexInp && document.activeElement !== latexInp) latexInp.value = curF?.latex || "";
-    if (prev) prev.innerHTML = curF?.latex?.trim() ? renderLatexHtml(curF.latex, true) : "Пустая формула";
+    if (prev && document.activeElement !== prev) {
+      prev.innerHTML = curF?.latex?.trim() ? renderLatexHtml(curF.latex, true) : "Пустая формула";
+    }
 
     if (fList) {
       fList.innerHTML = preset.formulas.map((f, i) => `
@@ -1004,6 +1006,22 @@
       Core.closePresetTab();
       Core.addElement("text", { data: { text: `$${latex}$` } });
       toast("Формула вставлена на слайд как текст");
+    });
+    document.getElementById("sp-live-preview")?.addEventListener("input", (e) => {
+      const txt = (e.currentTarget.textContent || "").trim();
+      const inp = document.getElementById("sp-latex-input");
+      if (inp) inp.value = txt;
+      const list = Core.loadSharedPresets();
+      const target = list.find(p => p.id === activePresetSheetId);
+      if (!target) return;
+      target.formulas = target.formulas || [{ id: Core.makeId("f"), latex: "" }];
+      if (!target.formulas[activePresetFormulaIdx]) {
+        target.formulas[activePresetFormulaIdx] = { id: Core.makeId("f"), latex: "" };
+      }
+      target.formulas[activePresetFormulaIdx].latex = txt;
+      Core.saveSharedPresets(list);
+      const row = document.querySelector(`[data-sp-fidx="${activePresetFormulaIdx}"] .sp-formula-math`);
+      if (row) row.innerHTML = txt ? renderLatexHtml(txt, false) : `<span style="font-size:12px;color:var(--text-muted);">Пусто</span>`;
     });
     document.getElementById("sp-latex-input")?.addEventListener("input", (e) => {
       const list = Core.loadSharedPresets();
