@@ -14,6 +14,7 @@
   - `symbols.js` — единая палитра символов LaTeX (`window.SCSSymbols`).
   - `graph.js` — общий рендерер графиков `y = f(x)` на Canvas и конвертер `latexToJsExpr` (`window.SCSGraph`).
   - `ai-chat.js` — единый клиент AI-чата `/ai/chat` (`window.SCSAiChat`).
+  - `image.js` — общее сжатие и валидация загружаемых изображений (`window.SCSImage`).
 - `modules/` — модули вкладок ленты (`text`, `styles`, `tables`, `lists`, `toc`, `insert`, `calc`, `dev`).
 - `presentations/` — модуль редактора презентаций (подключает `../config.js`, `../math-eval.js`, `../latex.js` относительными путями):
   - `slides.html` — точка входа редактора презентаций.

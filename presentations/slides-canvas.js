@@ -2,7 +2,6 @@
 (function (global) {
   const T = global.SCSSlidesThemes;
   const Core = global.SCSSlidesCore;
-  const API_URL = (global.SCS_CONFIG && global.SCS_CONFIG.API_URL) || "http://aeagbohztksdqiqzuzrpsp3a.147.45.75.150.sslip.io";
 
   let inspectorTab = "props"; // props | layouts | themes | layers
   let zoomMode = "fit";       // "fit" | number (0.35..2.0)
@@ -16,6 +15,7 @@
   let dragSlideIndex = null;
   let aiHistory = [];
   let toastTimer = null;
+  let activeThumbTimer = null;
 
   function esc(s) {
     return String(s ?? "")
@@ -337,7 +337,8 @@
               cellEl.contentEditable = "true";
               cellEl.addEventListener("pointerdown", e => e.stopPropagation());
               cellEl.addEventListener("input", () => {
-                const nextCells = cells.map(r => [...r]);
+                const nextCells = (el.data.cells || []).map(r => [...r]);
+                if (!nextCells[rIdx]) return;
                 nextCells[rIdx][cIdx] = cellEl.textContent || "";
                 el.data.cells = nextCells;
                 Core.updateElement(el.id, { data: { cells: nextCells } }, { coalesceKey: `tbl-${el.id}`, silent: true });
@@ -1618,33 +1619,48 @@
       showToast("Поддерживаются только изображения (PNG, JPEG, WebP, GIF)");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || "");
-      const img = new Image();
-      img.onload = () => {
-        const maxW = 540;
-        const maxH = 380;
-        const ratio = Math.min(1, maxW / Math.max(1, img.width), maxH / Math.max(1, img.height));
-        const w = Math.max(120, Math.round(img.width * ratio));
-        const h = Math.max(80, Math.round(img.height * ratio));
-        if (pendingImageTargetId) {
-          Core.updateElement(pendingImageTargetId, { data: { src: dataUrl, alt: file.name || "Изображение" } });
-          pendingImageTargetId = null;
-          showToast("Изображение заменено");
-        } else {
-          Core.addElement("image", {
-            x: Math.round((T.SLIDE_WIDTH - w) / 2),
-            y: Math.round((T.SLIDE_HEIGHT - h) / 2),
-            w, h,
-            data: { src: dataUrl, alt: file.name || "Изображение", caption: "" }
-          });
-          showToast("Изображение добавлено на слайд");
-        }
-      };
-      img.src = dataUrl;
-    };
-    reader.readAsDataURL(file);
+    const compressFn =
+      (global.SCSImage && global.SCSImage.convertImageFileToJpegDataUrl) ||
+      global.convertImageFileToJpegDataUrl;
+
+    const loadDataUrl = compressFn
+      ? compressFn(file, 0.86, 1600)
+      : new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error("Не удалось прочитать файл изображения"));
+          reader.onload = () => resolve(String(reader.result || ""));
+          reader.readAsDataURL(file);
+        });
+
+    loadDataUrl
+      .then((dataUrl) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 540;
+          const maxH = 380;
+          const ratio = Math.min(1, maxW / Math.max(1, img.width), maxH / Math.max(1, img.height));
+          const w = Math.max(120, Math.round(img.width * ratio));
+          const h = Math.max(80, Math.round(img.height * ratio));
+          if (pendingImageTargetId) {
+            Core.updateElement(pendingImageTargetId, { data: { src: dataUrl, alt: file.name || "Изображение" } });
+            pendingImageTargetId = null;
+            showToast("Изображение заменено");
+          } else {
+            Core.addElement("image", {
+              x: Math.round((T.SLIDE_WIDTH - w) / 2),
+              y: Math.round((T.SLIDE_HEIGHT - h) / 2),
+              w, h,
+              data: { src: dataUrl, alt: file.name || "Изображение", caption: "" }
+            });
+            showToast("Изображение сжато и добавлено на слайд");
+          }
+        };
+        img.src = dataUrl;
+      })
+      .catch((err) => {
+        pendingImageTargetId = null;
+        showToast(err?.message || "Ошибка загрузки изображения");
+      });
   }
 
   function closeModal(id) {
@@ -2035,6 +2051,22 @@
     // AI форма
     document.getElementById("ai-form")?.addEventListener("submit", handleAiSubmit);
 
+    function scheduleActiveThumbRefresh() {
+      clearTimeout(activeThumbTimer);
+      activeThumbTimer = setTimeout(() => {
+        const { activeSlide, theme } = Core.getState();
+        if (!activeSlide) return;
+        const card = document.querySelector(`.slide-thumb-card[data-slide-id="${activeSlide.id}"]`);
+        const scaler = card?.querySelector(".slide-thumb-scaler");
+        if (!scaler) {
+          renderFilmstrip();
+          return;
+        }
+        scaler.innerHTML = "";
+        scaler.appendChild(renderSlideToDom(activeSlide, theme, { interactive: false, graphDpr: 1 }));
+      }, 250);
+    }
+
     // Подписки на Core
     Core.on("change", (payload) => {
       if (payload?.slideOnly) {
@@ -2043,9 +2075,23 @@
       }
       renderHeaderMeta();
       renderStage();
-      renderFilmstrip();
+
+      const fastThumbReasons = ["el-move", "el-resize", "el-rotate", "el-update"];
+      if (fastThumbReasons.includes(payload?.reason)) {
+        scheduleActiveThumbRefresh();
+      } else {
+        clearTimeout(activeThumbTimer);
+        renderFilmstrip();
+      }
+
       renderNotesBar();
-      renderInspector();
+
+      const focusInInspector = Boolean(
+        document.getElementById("inspector-body")?.contains(document.activeElement)
+      );
+      if (!(payload?.reason === "el-update" && focusInInspector)) {
+        renderInspector();
+      }
     });
     Core.on("selection", () => {
       renderStage();

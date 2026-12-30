@@ -29,7 +29,7 @@ window.SCSModules = window.SCSModules || {};
     const result = [];
     const pages = typeof getPages === "function" ? getPages() : [];
     pages.forEach((page, pIdx) => {
-      page.querySelectorAll("[data-toc-level]").forEach(el => {
+      page.querySelectorAll("h1, h2, h3, h4, [data-toc-level]").forEach(el => {
         // Игнорируем сам блок оглавления и всё внутри него
         if (el.classList.contains("doc-toc-wrap") || el.closest(".doc-toc-wrap")) {
           el.removeAttribute("data-toc-level");
@@ -39,7 +39,8 @@ window.SCSModules = window.SCSModules || {};
         const text = (el.innerText || "").trim();
         if (!text) return;
         if (!el.id) el.id = makeHeadingId();
-        const level = Math.max(1, Math.min(12, parseInt(el.dataset.tocLevel, 10) || 1));
+        const tagLvl = /^H([1-6])$/i.test(el.tagName) ? parseInt(el.tagName.slice(1), 10) : 1;
+        const level = Math.max(1, Math.min(12, parseInt(el.dataset.tocLevel, 10) || tagLvl));
         result.push({
           id: el.id,
           level,
@@ -142,6 +143,7 @@ window.SCSModules = window.SCSModules || {};
   };
 
   window.openTocInsertModal = function () {
+    editingTocWrap = null;
     saveSelection();
     const modal = document.getElementById("toc-insert-modal");
     if (modal) modal.classList.remove("hidden");

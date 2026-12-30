@@ -191,6 +191,14 @@
     return fullCanvas.toDataURL("image/png");
   }
 
+  function escXml(s) {
+    return String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
   async function renderFormulaElementToPng(el, theme) {
     const st = el.style || {};
     const bg = T.resolveThemeColor(st.bgColor, theme, theme.surface);
@@ -198,9 +206,9 @@
     const col = T.resolveThemeColor(st.color, theme, theme.text);
     const latexHtml = global.SCSLatex
       ? global.SCSLatex.renderToString(el.data?.latex || "", true, false)
-      : String(el.data?.latex || "");
+      : escXml(el.data?.latex || "");
     const capHtml = el.data?.caption
-      ? `<div style="font-size:13px;opacity:0.75;margin-top:6px;text-align:center;">${el.data.caption.replace(/</g, "&lt;")}</div>`
+      ? `<div style="font-size:13px;opacity:0.75;margin-top:6px;text-align:center;">${escXml(el.data.caption)}</div>`
       : "";
     const html = `<div style="box-sizing:border-box;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:${bg};color:${col};border:${st.borderWidth ? `${st.borderWidth}px solid ${bd}` : "none"};padding:${Number(st.padding ?? 14)}px;font-size:${Number(st.fontSize || 30)}px;">
       ${latexHtml}
@@ -290,18 +298,36 @@
     return pptxLoaderPromise;
   }
 
-  function hexClean(colorStr, fallback = "0F172A") {
+  function parsePptxColor(colorStr, fallback = "0F172A") {
     const s = String(colorStr || "").trim();
-    const hexMatch = s.match(/^#([0-9a-fA-F]{6})$/);
-    if (hexMatch) return hexMatch[1].toUpperCase();
-    const rgbMatch = s.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
-    if (rgbMatch) {
-      return [rgbMatch[1], rgbMatch[2], rgbMatch[3]]
+    const hex6 = s.match(/^#([0-9a-fA-F]{6})$/);
+    if (hex6) return { color: hex6[1].toUpperCase(), transparency: 0 };
+    const hex8 = s.match(/^#([0-9a-fA-F]{6})([0-9a-fA-F]{2})$/);
+    if (hex8) {
+      const alpha = parseInt(hex8[2], 16) / 255;
+      return { color: hex8[1].toUpperCase(), transparency: Math.max(0, Math.min(100, Math.round((1 - alpha) * 100))) };
+    }
+    const rgbaMatch = s.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([0-9.]+))?\s*\)/i);
+    if (rgbaMatch) {
+      const hex = [rgbaMatch[1], rgbaMatch[2], rgbaMatch[3]]
         .map(v => Math.max(0, Math.min(255, Number(v))).toString(16).padStart(2, "0"))
         .join("")
         .toUpperCase();
+      const alpha = rgbaMatch[4] !== undefined ? Math.max(0, Math.min(1, parseFloat(rgbaMatch[4]))) : 1;
+      return { color: hex, transparency: Math.max(0, Math.min(100, Math.round((1 - alpha) * 100))) };
     }
-    return fallback;
+    return { color: fallback, transparency: 0 };
+  }
+
+  function toPptxFill(colorStr, fallback = "172033") {
+    const parsed = parsePptxColor(colorStr, fallback);
+    return parsed.transparency > 0
+      ? { color: parsed.color, transparency: parsed.transparency }
+      : { color: parsed.color };
+  }
+
+  function hexClean(colorStr, fallback = "0F172A") {
+    return parsePptxColor(colorStr, fallback).color;
   }
 
   function cleanFontFace(fontFamily) {
@@ -381,7 +407,7 @@
               margin: Number(st.padding ?? 6) * 0.75
             };
             if (bgToken && bgToken !== "transparent") {
-              opts.fill = { color: hexClean(bgToken, "172033") };
+              opts.fill = toPptxFill(bgToken, "172033");
             }
             if (st.borderWidth) {
               opts.line = { color: hexClean(T.resolveThemeColor(st.borderColor, theme, theme.border), "64748B"), pt: Number(st.borderWidth) };
@@ -401,7 +427,7 @@
             const strokeTok = T.resolveThemeColor(st.strokeColor, theme, theme.accent);
             const shapeOpts = {
               x, y, w, h, rotate,
-              fill: fillTok !== "transparent" ? { color: hexClean(fillTok, "6366F1") } : undefined,
+              fill: fillTok !== "transparent" ? toPptxFill(fillTok, "6366F1") : undefined,
               line: Number(st.strokeWidth ?? 2) > 0 && strokeTok !== "transparent"
                 ? { color: hexClean(strokeTok, "6366F1"), pt: Number(st.strokeWidth ?? 2) }
                 : undefined
@@ -422,7 +448,7 @@
           } else if (el.type === "table") {
             const cells = Array.isArray(el.data?.cells) ? el.data.cells : [[""]];
             const hasHeader = el.data?.headerRow !== false;
-            const headFill = hexClean(T.resolveThemeColor(st.headerBg, theme, theme.accent), "312E81");
+            const headFillObj = toPptxFill(T.resolveThemeColor(st.headerBg, theme, theme.accentSoft), "312E81");
             const borderHex = hexClean(T.resolveThemeColor(st.borderColor, theme, theme.border), "64748B");
             const textHex = hexClean(T.resolveThemeColor(st.color, theme, theme.text), "F1F5F9");
 
@@ -431,7 +457,7 @@
                 text: String(val ?? ""),
                 options: {
                   bold: hasHeader && rIdx === 0,
-                  fill: hasHeader && rIdx === 0 ? { color: headFill } : undefined,
+                  fill: hasHeader && rIdx === 0 ? headFillObj : undefined,
                   color: textHex,
                   fontSize: Math.max(9, Math.round(Number(st.fontSize || 15) * 0.75))
                 }
@@ -456,7 +482,7 @@
                 fontFace: "Cambria Math",
                 fontSize: Math.max(12, Math.round(Number(st.fontSize || 28) * 0.75)),
                 color: hexClean(T.resolveThemeColor(st.color, theme, theme.text), "F1F5F9"),
-                fill: { color: hexClean(T.resolveThemeColor(st.bgColor, theme, theme.surface), "172033") },
+                fill: toPptxFill(T.resolveThemeColor(st.bgColor, theme, theme.surface), "172033"),
                 align: "center",
                 valign: "middle"
               });
@@ -473,7 +499,7 @@
               fontFace: "Consolas",
               fontSize: Math.max(9, Math.round(Number(st.fontSize || 14) * 0.75)),
               color: hexClean(st.color || "#e2e8f0", "E2E8F0"),
-              fill: { color: hexClean(T.resolveThemeColor(st.bgColor, theme, theme.codeBg), "090E1A") },
+              fill: toPptxFill(T.resolveThemeColor(st.bgColor, theme, theme.codeBg), "090E1A"),
               line: { color: hexClean(T.resolveThemeColor(st.borderColor, theme, theme.border), "475569"), pt: 1 },
               valign: "top",
               margin: 10

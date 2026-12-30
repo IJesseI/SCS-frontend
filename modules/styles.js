@@ -49,11 +49,66 @@ window.applyWordStyle = function (styleId) {
     el.style.textIndent = st.indent ? "1.25cm" : "";
   };
 
-  const isBlockStyle = Boolean(st.borderLeft || st.bg || st.indent || ["H1", "H2", "H3", "BLOCKQUOTE"].includes(st.tag));
+  const isBlockStyle = Boolean(st.borderLeft || st.bg || st.indent || ["H1", "H2", "H3", "BLOCKQUOTE"].includes(st.tag) || st.id === "normal");
 
-  if (!sel.isCollapsed) {
-    const wrapper = document.createElement(isBlockStyle ? (st.tag || "DIV") : "SPAN");
-    wrapper.className = isBlockStyle ? "scs-styled-block" : "scs-styled-run";
+  if (isBlockStyle) {
+    let anchorEl = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
+    const blockEl = anchorEl?.closest?.("p, div, h1, h2, h3, h4, h5, h6, blockquote");
+    const canReplaceBlock =
+      blockEl &&
+      blockEl !== page &&
+      page.contains(blockEl) &&
+      !blockEl.closest(".doc-table-wrap, .doc-toc-wrap, .resizable-media, .doc-math");
+
+    if (canReplaceBlock) {
+      const nextTag = (st.tag || "P").toLowerCase();
+      const replacement = document.createElement(nextTag);
+      replacement.className = "scs-styled-block";
+      if (blockEl.id) replacement.id = blockEl.id;
+      if (blockEl.dataset.tocLevel) {
+        replacement.dataset.tocLevel = blockEl.dataset.tocLevel;
+        replacement.classList.add("toc-heading-target");
+      }
+      applyInlineProps(replacement);
+      while (blockEl.firstChild) replacement.appendChild(blockEl.firstChild);
+      if (!replacement.childNodes.length) replacement.appendChild(document.createTextNode("\u200B"));
+      blockEl.replaceWith(replacement);
+
+      const newRange = document.createRange();
+      newRange.selectNodeContents(replacement);
+      newRange.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(newRange);
+    } else if (!sel.isCollapsed) {
+      const wrapper = document.createElement((st.tag || "P").toLowerCase());
+      wrapper.className = "scs-styled-block";
+      applyInlineProps(wrapper);
+      const frag = range.extractContents();
+      wrapper.appendChild(frag);
+      range.insertNode(wrapper);
+
+      const after = document.createRange();
+      after.setStartAfter(wrapper);
+      after.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(after);
+    } else {
+      const target = document.createElement((st.tag || "P").toLowerCase());
+      target.className = "scs-styled-block";
+      applyInlineProps(target);
+      const zwsp = document.createTextNode("\u200B");
+      target.appendChild(zwsp);
+      range.insertNode(target);
+
+      const inside = document.createRange();
+      inside.setStart(zwsp, 1);
+      inside.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(inside);
+    }
+  } else if (!sel.isCollapsed) {
+    const wrapper = document.createElement("SPAN");
+    wrapper.className = "scs-styled-run";
     applyInlineProps(wrapper);
 
     const frag = range.extractContents();
@@ -66,8 +121,8 @@ window.applyWordStyle = function (styleId) {
     sel.removeAllRanges();
     sel.addRange(after);
   } else {
-    const target = document.createElement(isBlockStyle ? (st.tag || "P") : "SPAN");
-    target.className = isBlockStyle ? "scs-styled-block" : "scs-styled-run";
+    const target = document.createElement("SPAN");
+    target.className = "scs-styled-run";
     applyInlineProps(target);
     const zwsp = document.createTextNode("\u200B");
     target.appendChild(zwsp);

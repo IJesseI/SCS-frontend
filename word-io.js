@@ -1247,8 +1247,8 @@
     if (typeof window.closeAllRibbonGroups === "function") window.closeAllRibbonGroups();
     document.querySelectorAll(".doc-table-wrap.is-active").forEach(el => el.classList.remove("is-active"));
     if (typeof window.syncHeadersFooters === "function") window.syncHeadersFooters();
-    if (typeof window.refreshAutoNumbering === "function") window.refreshAutoNumbering();
-    if (typeof window.renderFootnotesForAllPages === "function") window.renderFootnotesForAllPages();
+    if (typeof window.renumberAcademicObjects === "function") window.renumberAcademicObjects();
+    if (typeof window.renumberFootnotes === "function") window.renumberFootnotes();
     setTimeout(() => window.print(), 40);
   };
 

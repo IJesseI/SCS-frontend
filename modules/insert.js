@@ -103,8 +103,9 @@ window.SCSModules = window.SCSModules || {};
 
     let ticksSvg = "";
     if (axisState.useBounds && axisState.showTicks) {
-      const start = Math.ceil(xmin / step) * step;
-      for (let v = start; v <= xmax + 1e-9; v += step) {
+      const effStep = (xmax - xmin) / step > 120 ? (xmax - xmin) / 20 : step;
+      const start = Math.ceil(xmin / effStep) * effStep;
+      for (let v = start; v <= xmax + 1e-9; v += effStep) {
         const px = toSvgX(v);
         ticksSvg += `<line x1="${px}" y1="${AXIS_Y - 6}" x2="${px}" y2="${AXIS_Y + 6}" stroke="#64748b" stroke-width="1.4"/>`;
         ticksSvg += `<text x="${px}" y="${AXIS_Y + 20}" fill="#64748b" font-size="10" font-family="system-ui, sans-serif" text-anchor="middle">${fmtNum(v)}</text>`;

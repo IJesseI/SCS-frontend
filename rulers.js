@@ -15,6 +15,15 @@
 
   const PX_PER_MM = 96 / 25.4;
 
+  function getZoomFactor() {
+    const z = parseFloat(document.getElementById("pages-stack")?.style.zoom);
+    return Number.isFinite(z) && z > 0 ? z / 100 : 1;
+  }
+
+  function getZoomedPxPerMm() {
+    return PX_PER_MM * getZoomFactor();
+  }
+
   let rafId = null;
   let dragState = null;
 
@@ -218,11 +227,13 @@
 
     if (!paper || !sheet) return;
 
+    const zoom = getZoomFactor();
+    const pxPerMm = PX_PER_MM * zoom;
     const paperRect = paper.getBoundingClientRect();
     const sheetRect = sheet.getBoundingClientRect();
     const sheetStyle = getComputedStyle(sheet);
-    const padL = parseFloat(sheetStyle.paddingLeft) || 0;
-    const padR = parseFloat(sheetStyle.paddingRight) || 0;
+    const padL = (parseFloat(sheetStyle.paddingLeft) || 0) * zoom;
+    const padR = (parseFloat(sheetStyle.paddingRight) || 0) * zoom;
 
     const xPaper0 = paperRect.left - wrapRect.left;
     const xPaper1 = paperRect.right - wrapRect.left;
@@ -246,7 +257,7 @@
     ctx.stroke();
 
     const subdiv = getRenderSubdivisions(settings);
-    const stepPx = (PX_PER_MM * 10) / subdiv;
+    const stepPx = (pxPerMm * 10) / subdiv;
     const minStep = Math.ceil((xPaper0 - xText0) / stepPx);
     const maxStep = Math.floor((xPaper1 - xText0) / stepPx);
 
@@ -305,9 +316,9 @@
     let indentRightPx = 0;
     if (activePara) {
       const pcs = getComputedStyle(activePara);
-      indentFirstPx = parseFloat(pcs.textIndent) || 0;
-      indentLeftPx = parseFloat(pcs.marginLeft) || 0;
-      indentRightPx = parseFloat(pcs.marginRight) || 0;
+      indentFirstPx = (parseFloat(pcs.textIndent) || 0) * zoom;
+      indentLeftPx = (parseFloat(pcs.marginLeft) || 0) * zoom;
+      indentRightPx = (parseFloat(pcs.marginRight) || 0) * zoom;
     }
     positionHandle(document.getElementById("ruler-indent-first"), "h", xText0 + indentLeftPx + indentFirstPx, 2, w - 2);
     positionHandle(document.getElementById("ruler-indent-left"), "h", xText0 + indentLeftPx, 2, w - 2);
@@ -340,8 +351,10 @@
     const papers = getAllPapers();
     if (!papers.length) return;
 
+    const zoom = getZoomFactor();
+    const pxPerMm = PX_PER_MM * zoom;
     const subdiv = getRenderSubdivisions(settings);
-    const stepPx = (PX_PER_MM * 10) / subdiv;
+    const stepPx = (pxPerMm * 10) / subdiv;
 
     let handleTopY = NaN;
     let handleBottomY = NaN;
@@ -357,8 +370,8 @@
 
       const sheetRect = sheet.getBoundingClientRect();
       const sheetStyle = getComputedStyle(sheet);
-      const padT = parseFloat(sheetStyle.paddingTop) || 0;
-      const padB = parseFloat(sheetStyle.paddingBottom) || 0;
+      const padT = (parseFloat(sheetStyle.paddingTop) || 0) * zoom;
+      const padB = (parseFloat(sheetStyle.paddingBottom) || 0) * zoom;
 
       const yText0 = sheetRect.top + padT - wrapRect.top;
       const yText1 = sheetRect.bottom - padB - wrapRect.top;
@@ -534,14 +547,16 @@
         const sheetRect = sheet.getBoundingClientRect();
         const margins = loadPageMargins();
         const settings = loadRulerSettings();
+        const pxPerMm = getZoomedPxPerMm();
 
         dragState = {
           handle,
           pointerId: e.pointerId,
           edge,
           sheetRect,
-          sheetWidthMm: sheetRect.width / PX_PER_MM,
-          sheetHeightMm: sheetRect.height / PX_PER_MM,
+          pxPerMm,
+          sheetWidthMm: sheetRect.width / pxPerMm,
+          sheetHeightMm: sheetRect.height / pxPerMm,
           margins,
           settings
         };
@@ -552,21 +567,21 @@
 
       handle.addEventListener("pointermove", (e) => {
         if (!dragState || dragState.handle !== handle) return;
-        const { edge, sheetRect, sheetWidthMm, sheetHeightMm, margins, settings } = dragState;
+        const { edge, sheetRect, pxPerMm, sheetWidthMm, sheetHeightMm, margins, settings } = dragState;
         let nextMm;
 
         if (edge === "left") {
           const maxMm = Math.max(10, sheetWidthMm - margins.right - 50);
-          nextMm = clampFloat(snapMm((e.clientX - sheetRect.left) / PX_PER_MM, settings), 5, maxMm, margins.left);
+          nextMm = clampFloat(snapMm((e.clientX - sheetRect.left) / pxPerMm, settings), 5, maxMm, margins.left);
         } else if (edge === "right") {
           const maxMm = Math.max(10, sheetWidthMm - margins.left - 50);
-          nextMm = clampFloat(snapMm((sheetRect.right - e.clientX) / PX_PER_MM, settings), 5, maxMm, margins.right);
+          nextMm = clampFloat(snapMm((sheetRect.right - e.clientX) / pxPerMm, settings), 5, maxMm, margins.right);
         } else if (edge === "top") {
           const maxMm = Math.max(10, sheetHeightMm - margins.bottom - 60);
-          nextMm = clampFloat(snapMm((e.clientY - sheetRect.top) / PX_PER_MM, settings), 3, maxMm, margins.top);
+          nextMm = clampFloat(snapMm((e.clientY - sheetRect.top) / pxPerMm, settings), 3, maxMm, margins.top);
         } else {
           const maxMm = Math.max(10, sheetHeightMm - margins.top - 60);
-          nextMm = clampFloat(snapMm((sheetRect.bottom - e.clientY) / PX_PER_MM, settings), 3, maxMm, margins.bottom);
+          nextMm = clampFloat(snapMm((sheetRect.bottom - e.clientY) / pxPerMm, settings), 3, maxMm, margins.bottom);
         }
 
         margins[edge] = nextMm;
@@ -618,12 +633,15 @@
         }
         const cs = getComputedStyle(sheet);
         const sr = sheet.getBoundingClientRect();
+        const zoom = getZoomFactor();
+        const pxPerMm = PX_PER_MM * zoom;
         indDrag = {
           kind: ih.dataset.indent,
           para,
           pointerId: e.pointerId,
-          textX0: sr.left + (parseFloat(cs.paddingLeft) || 0),
-          textX1: sr.right - (parseFloat(cs.paddingRight) || 0),
+          pxPerMm,
+          textX0: sr.left + (parseFloat(cs.paddingLeft) || 0) * zoom,
+          textX1: sr.right - (parseFloat(cs.paddingRight) || 0) * zoom,
           settings: loadRulerSettings()
         };
         ih.classList.add("dragging");
@@ -632,25 +650,25 @@
 
       ih.addEventListener("pointermove", (e) => {
         if (!indDrag) return;
-        const { kind, para, textX0, textX1, settings } = indDrag;
-        const maxMm = Math.max(20, (textX1 - textX0) / PX_PER_MM - 30);
+        const { kind, para, pxPerMm, textX0, textX1, settings } = indDrag;
+        const maxMm = Math.max(20, (textX1 - textX0) / pxPerMm - 30);
         if (kind === "first") {
           const leftMm = (parseFloat(getComputedStyle(para).marginLeft) || 0) / PX_PER_MM;
-          const rawMm = (e.clientX - textX0) / PX_PER_MM - leftMm;
+          const rawMm = (e.clientX - textX0) / pxPerMm - leftMm;
           const valMm = clampFloat(snapMm(rawMm, settings), -leftMm, maxMm, 0);
           para.style.textIndent = `${valMm}mm`;
           updateDragOverlay("left", Math.abs(valMm), e.clientX, e.clientY, settings);
           const tip = document.getElementById("ruler-drag-tip");
           if (tip) tip.textContent = `Красная строка: ${(valMm / 10).toFixed(2)} см`;
         } else if (kind === "left") {
-          const rawMm = (e.clientX - textX0) / PX_PER_MM;
+          const rawMm = (e.clientX - textX0) / pxPerMm;
           const valMm = clampFloat(snapMm(rawMm, settings), 0, maxMm, 0);
           para.style.marginLeft = `${valMm}mm`;
           updateDragOverlay("left", valMm, e.clientX, e.clientY, settings);
           const tip = document.getElementById("ruler-drag-tip");
           if (tip) tip.textContent = `Левый отступ абзаца: ${(valMm / 10).toFixed(2)} см`;
         } else if (kind === "right") {
-          const rawMm = (textX1 - e.clientX) / PX_PER_MM;
+          const rawMm = (textX1 - e.clientX) / pxPerMm;
           const valMm = clampFloat(snapMm(rawMm, settings), 0, maxMm, 0);
           para.style.marginRight = `${valMm}mm`;
           updateDragOverlay("right", valMm, e.clientX, e.clientY, settings);
@@ -1053,8 +1071,9 @@
     if (!sheet) return;
     const r = sheet.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) return;
-    const wMm = r.width / PX_PER_MM;
-    const hMm = r.height / PX_PER_MM;
+    const pxPerMm = getZoomedPxPerMm();
+    const wMm = r.width / pxPerMm;
+    const hMm = r.height / pxPerMm;
     const m = loadPageMargins();
     let changed = false;
     if (m.left + m.right > wMm - 40) {

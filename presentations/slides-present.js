@@ -13,6 +13,7 @@
   let startTime = 0;
   let timerInterval = null;
   let presenterWin = null;
+  let enteredFullscreen = false;
 
   function pad2(n) {
     return String(Math.floor(n)).padStart(2, "0");
@@ -247,11 +248,20 @@
     dot.style.top = `${e.clientY}px`;
   }
 
+  function onFullscreenChange() {
+    if (document.fullscreenElement) {
+      enteredFullscreen = true;
+    } else if (enteredFullscreen && active) {
+      stop();
+    }
+  }
+
   function start(fromIndex = 0) {
     const { deck } = Core.getState();
     if (!deck || !deck.slides.length) return;
 
     active = true;
+    enteredFullscreen = false;
     slideIdx = Math.max(0, Math.min(deck.slides.length - 1, fromIndex));
     blackout = false;
     gridOpen = false;
@@ -272,6 +282,7 @@
     window.addEventListener("keydown", onPresentKeyDown);
     window.addEventListener("resize", scaleCurrentPresentedSlide);
     window.addEventListener("pointermove", onLaserMove);
+    document.addEventListener("fullscreenchange", onFullscreenChange);
 
     try {
       if (overlay && overlay.requestFullscreen) {
@@ -284,11 +295,13 @@
   function stop() {
     if (!active) return;
     active = false;
+    enteredFullscreen = false;
     clearInterval(timerInterval);
     timerInterval = null;
     window.removeEventListener("keydown", onPresentKeyDown);
     window.removeEventListener("resize", scaleCurrentPresentedSlide);
     window.removeEventListener("pointermove", onLaserMove);
+    document.removeEventListener("fullscreenchange", onFullscreenChange);
 
     document.getElementById("present-overlay")?.classList.add("hidden");
     document.getElementById("present-laser-dot")?.classList.add("hidden");
