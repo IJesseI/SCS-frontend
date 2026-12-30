@@ -2582,7 +2582,18 @@
         const titleEl = document.getElementById("doc-title");
         if (titleEl && !titleEl.value) titleEl.value = file.name.replace(/\.docx$/i, "");
         if (typeof window.renumberFootnotes === "function") window.renumberFootnotes();
-        if (typeof window.reflowAllPagesForCurrentSize === "function") window.reflowAllPagesForCurrentSize();
+        if (typeof window.reflowAllPagesForCurrentSize === "function") {
+          window.reflowAllPagesForCurrentSize();
+          const rerunReflow = () => {
+            if (typeof window.reflowAllPagesForCurrentSize === "function") window.reflowAllPagesForCurrentSize();
+            if (typeof refreshPageNumbers === "function") refreshPageNumbers();
+            if (typeof window.refreshRulers === "function") window.refreshRulers();
+          };
+          requestAnimationFrame(() => setTimeout(rerunReflow, 120));
+          if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(() => setTimeout(rerunReflow, 60));
+          }
+        }
         if (typeof window.refreshOutlinePanel === "function") window.refreshOutlinePanel();
         if (typeof window.renumberAcademicObjects === "function") window.renumberAcademicObjects();
         if (typeof window.refreshRulers === "function") window.refreshRulers();
