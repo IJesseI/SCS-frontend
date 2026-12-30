@@ -690,6 +690,45 @@
         };
         break;
 
+      case "chart":
+        base = {
+          id,
+          type: "chart",
+          x: 240,
+          y: 130,
+          w: 800,
+          h: 470,
+          zIndex: 10,
+          rotation: 0,
+          opacity: 1,
+          locked: false,
+          style: {
+            borderColor: "border",
+            borderWidth: 1,
+            bgColor: "graphBg",
+            padding: 0
+          },
+          data: {
+            chartType: "bar",
+            title: "Диаграмма",
+            showLegend: true,
+            showValues: true,
+            showGrid: true,
+            columns: [
+              { id: "c0", name: "Категория", role: "category", color: "#94a3b8" },
+              { id: "c1", name: "Показатель 1", role: "series", color: "#6366f1" },
+              { id: "c2", name: "Показатель 2", role: "series", color: "#22c55e" }
+            ],
+            rows: [
+              { id: "r0", role: "data", values: ["Пункт 1", "42", "28"] },
+              { id: "r1", role: "data", values: ["Пункт 2", "58", "39"] },
+              { id: "r2", role: "data", values: ["Пункт 3", "49", "61"] },
+              { id: "r3", role: "data", values: ["Пункт 4", "74", "55"] }
+            ]
+          }
+        };
+        break;
+
       case "embed":
         base = {
           id,

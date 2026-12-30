@@ -210,6 +210,21 @@
         renderGraphToCanvas(canvas, el.data, theme, opts.graphDpr || 2);
         box.appendChild(canvas);
         node.appendChild(box);
+      } else if (el.type === "chart") {
+        const bg = T.resolveThemeColor(st.bgColor, theme, theme.graphBg);
+        const bd = T.resolveThemeColor(st.borderColor, theme, theme.border);
+        node.style.background = bg;
+        node.style.border = st.borderWidth ? `${st.borderWidth}px solid ${bd}` : "none";
+
+        const box = document.createElement("div");
+        box.className = "el-graph-box";
+        const canvas = document.createElement("canvas");
+        canvas.className = "el-graph-canvas";
+        canvas.setAttribute("width", String(Math.max(180, Math.round(el.w))));
+        canvas.setAttribute("height", String(Math.max(140, Math.round(el.h))));
+        global.SCSSlidesCharts?.renderChartToCanvas?.(canvas, el.data, theme, opts.graphDpr || 2);
+        box.appendChild(canvas);
+        node.appendChild(box);
       } else if (el.type === "embed") {
         const bd = T.resolveThemeColor(st.borderColor, theme, theme.accent);
         node.style.background = T.resolveThemeColor(st.bgColor, theme, theme.surface);
@@ -355,7 +370,26 @@
         });
         box.appendChild(table);
         node.appendChild(box);
-      } else if (el.type === "code") {
+      } else if (el.type === "chart") {
+      const types = global.SCSSlidesCharts?.CHART_TYPES || [];
+      specificHtml = `
+        <div class="insp-section">
+          <div class="insp-sec-title">Диаграмма</div>
+          <button type="button" class="flat-btn sm primary" id="insp-open-chart">Открыть таблицу диаграммы</button>
+          <label class="insp-field">
+            <span>Тип диаграммы</span>
+            <select class="insp-select" id="insp-chart-type">
+              ${types.map(t => `<option value="${esc(t.id)}" ${el.data?.chartType === t.id ? "selected" : ""}>${esc(t.label)}</option>`).join("")}
+            </select>
+          </label>
+          <label class="insp-field"><span>Заголовок</span><input type="text" class="insp-input" id="insp-chart-title" value="${esc(el.data?.title || "")}" /></label>
+          <div class="insp-grid-2">
+            <label style="display:flex;align-items:center;gap:5px;font-size:11.5px;cursor:pointer;"><input type="checkbox" id="insp-chart-legend" ${el.data?.showLegend !== false ? "checked" : ""} /> Легенда</label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:11.5px;cursor:pointer;"><input type="checkbox" id="insp-chart-values" ${el.data?.showValues !== false ? "checked" : ""} /> Подписи</label>
+          </div>
+        </div>
+      `;
+    } else if (el.type === "code") {
         const bg = T.resolveThemeColor(st.bgColor, theme, theme.codeBg);
         const bd = T.resolveThemeColor(st.borderColor, theme, theme.border);
         node.style.background = bg;
@@ -718,6 +752,7 @@
         <button type="button" class="tool-btn" id="rib-tbl-del-col" ${isTbl ? "" : "disabled"}>− Столбец</button>
         <span class="toolbar-sep"></span>
         <button type="button" class="tool-btn" id="rib-tbl-edit" ${isTbl ? "" : "disabled"}>Редактировать ячейки</button>
+        <button type="button" class="tool-btn accent-tool" id="rib-tbl-to-chart" ${isTbl ? "" : "disabled"}>📊 Диаграмма по таблице</button>
       `;
       content.querySelector("#rib-tbl-new")?.addEventListener("click", () => openTableModal(null));
       content.querySelector("#rib-tbl-add-row")?.addEventListener("click", () => isTbl && mutateTableSize(sel, 1, 0));
@@ -725,10 +760,12 @@
       content.querySelector("#rib-tbl-add-col")?.addEventListener("click", () => isTbl && mutateTableSize(sel, 0, 1));
       content.querySelector("#rib-tbl-del-col")?.addEventListener("click", () => isTbl && mutateTableSize(sel, 0, -1));
       content.querySelector("#rib-tbl-edit")?.addEventListener("click", () => isTbl && openTableModal(sel.id));
+      content.querySelector("#rib-tbl-to-chart")?.addEventListener("click", () => isTbl && global.SCSSlidesCharts?.openChartSourceModal?.());
       return;
     }
 
     if (activeRibbonTab === "insert") {
+      const hfActive = Boolean(deck?.showSlideNumbers || deck?.hfConfig?.headerEnabled || deck?.hfConfig?.footerEnabled);
       content.innerHTML = `
         <button type="button" class="tool-btn" data-ins="text">T Текст</button>
         <button type="button" class="tool-btn accent-tool" data-ins="shapes">◇ Фигуры (40+)</button>
@@ -737,6 +774,7 @@
         <button type="button" class="tool-btn" data-ins="symbol">Ω Символ</button>
         <button type="button" class="tool-btn" data-ins="constructs">{ [ Матрица / Система</button>
         <span class="toolbar-sep"></span>
+        <button type="button" class="tool-btn accent-tool" data-ins="chart">📊 Диаграмма</button>
         <button type="button" class="tool-btn accent-tool" data-ins="graph">📈 График / GeoGebra</button>
         <button type="button" class="tool-btn" data-ins="ggb-classic">GeoGebra</button>
         <button type="button" class="tool-btn" data-ins="ggb-3d">GeoGebra 3D</button>
@@ -747,8 +785,7 @@
         <button type="button" class="tool-btn" data-ins="code">&lt;/&gt; Код</button>
         <button type="button" class="tool-btn" data-ins="link">🔗 Ссылка</button>
         <span class="toolbar-sep"></span>
-        <button type="button" class="tool-btn" data-ins="hf" title="Добавить или изменить верхний/нижний колонтитул">Колонтитул</button>
-        <button type="button" class="tool-btn ${deck?.showSlideNumbers ? "active" : ""}" data-ins="numbering" title="Включить или выключить нумерацию слайдов">Нумерация</button>
+        <button type="button" class="tool-btn ${hfActive ? "active" : ""}" data-ins="hf" title="Настройка верхнего/нижнего колонтитула и нумерации слайдов">Колонтитул и нумерация</button>
       `;
       content.querySelectorAll("[data-ins]").forEach(btn => {
         btn.addEventListener("click", () => handleInsertAction(btn.dataset.ins));
@@ -1010,7 +1047,7 @@
 
   function elementTypeLabel(type) {
     return {
-      text: "Текст", formula: "Формула", graph: "График", embed: "GeoGebra",
+      text: "Текст", formula: "Формула", graph: "График", chart: "Диаграмма", embed: "GeoGebra",
       axis: "Числовая ось", image: "Изображение", shape: "Фигура", table: "Таблица", code: "Код"
     }[type] || type;
   }
@@ -1019,6 +1056,7 @@
     if (el.type === "text") return (el.data?.text || "Текст").replace(/\s+/g, " ").slice(0, 32);
     if (el.type === "formula") return (el.data?.latex || "Формула").slice(0, 32);
     if (el.type === "graph") return (el.data?.title || el.data?.expr || "График").slice(0, 32);
+    if (el.type === "chart") return (el.data?.title || "Диаграмма").slice(0, 32);
     if (el.type === "embed") return el.data?.title || "GeoGebra";
     if (el.type === "axis") return `Ось ${el.data?.label || "x"}`;
     if (el.type === "shape") return el.data?.label || T.getShapeLabel(el.data?.shapeKind);
@@ -1396,6 +1434,25 @@
           <label class="insp-field"><span>Подпись</span><input type="text" class="insp-input" id="insp-img-caption" value="${esc(el.data?.caption || "")}" placeholder="Подпись..." /></label>
         </div>
       `;
+    } else if (el.type === "chart") {
+      const types = global.SCSSlidesCharts?.CHART_TYPES || [];
+      specificHtml = `
+        <div class="insp-section">
+          <div class="insp-sec-title">Диаграмма</div>
+          <button type="button" class="flat-btn sm primary" id="insp-open-chart">Открыть таблицу диаграммы</button>
+          <label class="insp-field">
+            <span>Тип диаграммы</span>
+            <select class="insp-select" id="insp-chart-type">
+              ${types.map(t => `<option value="${esc(t.id)}" ${el.data?.chartType === t.id ? "selected" : ""}>${esc(t.label)}</option>`).join("")}
+            </select>
+          </label>
+          <label class="insp-field"><span>Заголовок</span><input type="text" class="insp-input" id="insp-chart-title" value="${esc(el.data?.title || "")}" /></label>
+          <div class="insp-grid-2">
+            <label style="display:flex;align-items:center;gap:5px;font-size:11.5px;cursor:pointer;"><input type="checkbox" id="insp-chart-legend" ${el.data?.showLegend !== false ? "checked" : ""} /> Легенда</label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:11.5px;cursor:pointer;"><input type="checkbox" id="insp-chart-values" ${el.data?.showValues !== false ? "checked" : ""} /> Подписи</label>
+          </div>
+        </div>
+      `;
     } else if (el.type === "code") {
       specificHtml = `
         <div class="insp-section">
@@ -1487,6 +1544,11 @@
     body.querySelector("#insp-formula-latex")?.addEventListener("input", e => Core.updateElement(el.id, { data: { latex: e.target.value } }, { coalesceKey: `fml-${el.id}` }));
 
     body.querySelector("#insp-open-graph")?.addEventListener("click", () => openGraphModal(el.id));
+    body.querySelector("#insp-open-chart")?.addEventListener("click", () => global.SCSSlidesCharts?.openChartForElement?.(el.id));
+    body.querySelector("#insp-chart-type")?.addEventListener("change", e => Core.updateElement(el.id, { data: { chartType: e.target.value } }));
+    body.querySelector("#insp-chart-title")?.addEventListener("input", e => Core.updateElement(el.id, { data: { title: e.target.value } }, { coalesceKey: `ch-t-${el.id}` }));
+    body.querySelector("#insp-chart-legend")?.addEventListener("change", e => Core.updateElement(el.id, { data: { showLegend: Boolean(e.target.checked) } }));
+    body.querySelector("#insp-chart-values")?.addEventListener("change", e => Core.updateElement(el.id, { data: { showValues: Boolean(e.target.checked) } }));
     body.querySelector("#insp-graph-expr")?.addEventListener("change", e => Core.updateElement(el.id, { data: { expr: e.target.value } }));
     body.querySelector("#insp-graph-xmin")?.addEventListener("change", e => Core.updateElement(el.id, { data: { xmin: Number(e.target.value) } }));
     body.querySelector("#insp-graph-xmax")?.addEventListener("change", e => Core.updateElement(el.id, { data: { xmax: Number(e.target.value) } }));
@@ -1649,6 +1711,7 @@
 
       if (el.type === "formula") openFormulaModal(el.id);
       else if (el.type === "graph") openGraphModal(el.id);
+      else if (el.type === "chart") global.SCSSlidesCharts?.openChartForElement?.(el.id);
       else if (el.type === "axis") global.SCSSlidesTools?.openAxisModal(el.id);
       else if (el.type === "image") triggerImageUpload(el.id);
       else if (["text", "shape", "table", "code", "embed"].includes(el.type)) {
@@ -2138,6 +2201,7 @@
 
   function handleInsertAction(type) {
     if (type === "formula") openFormulaModal(null);
+    else if (type === "chart") global.SCSSlidesCharts?.openChartSourceModal?.();
     else if (type === "graph") openGraphModal(null);
     else if (type === "ggb-classic") global.SCSSlidesTools?.insertGeoGebraEmbed("https://www.geogebra.org/classic", "GeoGebra Classic", "geogebra-classic");
     else if (type === "ggb-3d") global.SCSSlidesTools?.insertGeoGebraEmbed("https://www.geogebra.org/3d", "GeoGebra 3D", "geogebra-3d");
