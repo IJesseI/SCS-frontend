@@ -1,7 +1,17 @@
-/* SCS Presentations — Темы оформления, макеты слайдов и фабрики элементов */
+/* SCS Presentations — Темы, 31 шрифт, нейтральные макеты с SVG-превью, 40 фигур и размеры слайдов */
 (function (global) {
   const SLIDE_WIDTH = 1280;
   const SLIDE_HEIGHT = 720;
+
+  const SLIDE_SIZE_PRESETS = [
+    { id: "wide-16-9", label: "PowerPoint 16:9 (1280 × 720)", width: 1280, height: 720 },
+    { id: "std-4-3", label: "Стандарт 4:3 (960 × 720)", width: 960, height: 720 },
+    { id: "fhd-16-9", label: "Full HD 16:9 (1920 × 1080)", width: 1920, height: 1080 },
+    { id: "vert-9-16", label: "Вертикальный 9:16 (720 × 1280)", width: 720, height: 1280 },
+    { id: "a4-land", label: "A4 альбомный (1123 × 794)", width: 1123, height: 794 },
+    { id: "a4-port", label: "A4 книжный (794 × 1123)", width: 794, height: 1123 },
+    { id: "square", label: "Квадрат 1:1 (900 × 900)", width: 900, height: 900 }
+  ];
 
   const THEMES = [
     {
@@ -28,8 +38,8 @@
       bodyFont: '"Inter", system-ui, sans-serif'
     },
     {
-      id: "academic-light",
-      name: "Академическая",
+      id: "classic-light",
+      name: "Светлая классика",
       badge: "Светлая",
       bg: "#ffffff",
       bgGradient: "linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)",
@@ -52,7 +62,7 @@
     },
     {
       id: "midnight-indigo",
-      name: "Индиго Наука",
+      name: "Глубокий индиго",
       badge: "Контрастная",
       bg: "#111328",
       bgGradient: "radial-gradient(circle at 85% 15%, #23275a 0%, #111328 62%)",
@@ -74,9 +84,9 @@
       bodyFont: '"Inter", system-ui, sans-serif'
     },
     {
-      id: "emerald-lab",
-      name: "Лаборатория",
-      badge: "STEM",
+      id: "emerald-studio",
+      name: "Изумруд",
+      badge: "Тёмная",
       bg: "#071815",
       bgGradient: "linear-gradient(135deg, #061412 0%, #0d2621 100%)",
       surface: "#0f2d27",
@@ -98,8 +108,8 @@
     },
     {
       id: "warm-paper",
-      name: "Классическая бумага",
-      badge: "Доклад",
+      name: "Тёплая бумага",
+      badge: "Светлая",
       bg: "#faf7f2",
       bgGradient: "linear-gradient(180deg, #fcfaf6 0%, #f3ede2 100%)",
       surface: "#f0e9dc",
@@ -144,69 +154,462 @@
     }
   ];
 
+  // Полный набор из 31 шрифта (идентичен текстовому редактору editor.html)
   const FONT_FAMILIES = [
+    { label: "Sans (Системный)", value: 'system-ui, -apple-system, "Segoe UI", sans-serif' },
     { label: "Inter", value: '"Inter", system-ui, sans-serif' },
-    { label: "Montserrat", value: '"Montserrat", sans-serif' },
     { label: "Roboto", value: '"Roboto", sans-serif' },
+    { label: "Open Sans", value: '"Open Sans", sans-serif' },
+    { label: "Montserrat", value: '"Montserrat", sans-serif' },
+    { label: "Lato", value: '"Lato", sans-serif' },
+    { label: "Nunito", value: '"Nunito", sans-serif' },
+    { label: "Source Sans 3", value: '"Source Sans 3", sans-serif' },
+    { label: "Raleway", value: '"Raleway", sans-serif' },
+    { label: "Ubuntu", value: '"Ubuntu", sans-serif' },
+    { label: "Arial / Helvetica", value: "Arial, Helvetica, sans-serif" },
+    { label: "Verdana", value: "Verdana, Geneva, sans-serif" },
+    { label: "Cambria", value: '"Cambria Math", "Cambria", "Times New Roman", serif' },
+    { label: "STIX Two Text", value: '"STIX Two Text", "Times New Roman", serif' },
     { label: "PT Serif", value: '"PT Serif", Georgia, serif' },
     { label: "Merriweather", value: '"Merriweather", Georgia, serif' },
-    { label: "Playfair Display", value: '"Playfair Display", Georgia, serif' },
     { label: "Lora", value: '"Lora", Georgia, serif' },
-    { label: "STIX Two Text", value: '"STIX Two Text", Georgia, serif' },
-    { label: "JetBrains Mono", value: '"JetBrains Mono", monospace' },
-    { label: "Fira Code", value: '"Fira Code", monospace' }
+    { label: "EB Garamond", value: '"EB Garamond", Georgia, serif' },
+    { label: "Crimson Pro", value: '"Crimson Pro", Georgia, serif' },
+    { label: "Playfair Display", value: '"Playfair Display", Georgia, serif' },
+    { label: "Georgia", value: "Georgia, serif" },
+    { label: "Times New Roman", value: '"Times New Roman", Times, serif' },
+    { label: "Palatino", value: '"Palatino Linotype", "Book Antiqua", Palatino, serif' },
+    { label: "JetBrains Mono", value: '"JetBrains Mono", Consolas, monospace' },
+    { label: "Fira Code", value: '"Fira Code", Consolas, monospace' },
+    { label: "Source Code Pro", value: '"Source Code Pro", Consolas, monospace' },
+    { label: "IBM Plex Mono", value: '"IBM Plex Mono", Consolas, monospace' },
+    { label: "Consolas / Mono", value: 'ui-monospace, Consolas, "Courier New", monospace' },
+    { label: "Caveat", value: '"Caveat", cursive' },
+    { label: "Marck Script", value: '"Marck Script", cursive' },
+    { label: "Oswald", value: '"Oswald", sans-serif' }
+  ];
+
+  // Пресеты стилей текста (аналог вкладки «Стили» в editor.html)
+  const TEXT_STYLE_PRESETS = [
+    { id: "normal", name: "Обычный", style: { fontSize: 26, fontWeight: 400, fontStyle: "normal", lineHeight: 1.40, bgColor: "transparent", borderWidth: 0, padding: 10 } },
+    { id: "h1", name: "Заголовок 1", style: { fontSize: 54, fontWeight: 700, fontStyle: "normal", lineHeight: 1.15, bgColor: "transparent", borderWidth: 0, padding: 6 } },
+    { id: "h2", name: "Заголовок 2", style: { fontSize: 38, fontWeight: 700, fontStyle: "normal", lineHeight: 1.22, bgColor: "transparent", borderWidth: 0, padding: 6 } },
+    { id: "subtitle", name: "Подзаголовок", style: { fontSize: 28, fontWeight: 400, fontStyle: "italic", color: "muted", lineHeight: 1.35, bgColor: "transparent", borderWidth: 0, padding: 6 } },
+    { id: "accent-box", name: "Акцентный блок", style: { fontSize: 24, fontWeight: 500, fontStyle: "normal", lineHeight: 1.45, bgColor: "accentSoft", borderColor: "accent", borderWidth: 2, padding: 18 } },
+    { id: "card", name: "Карточка", style: { fontSize: 24, fontWeight: 400, fontStyle: "normal", lineHeight: 1.45, bgColor: "surface", borderColor: "border", borderWidth: 1, padding: 18 } },
+    { id: "quote", name: "Цитата", style: { fontSize: 26, fontWeight: 400, fontStyle: "italic", color: "muted", lineHeight: 1.50, bgColor: "surface", borderColor: "accent", borderWidth: 2, padding: 20 } },
+    { id: "mono", name: "Моноширинный", style: { fontFamily: '"JetBrains Mono", Consolas, monospace', fontSize: 20, fontWeight: 400, fontStyle: "normal", lineHeight: 1.45, bgColor: "codeBg", borderColor: "border", borderWidth: 1, padding: 16 } }
   ];
 
   const LAYOUTS = [
-    { id: "title", name: "Титульный", desc: "Заголовок, подзаголовок и акцентная линия" },
-    { id: "title-body", name: "Заголовок и текст", desc: "Классический слайд с тезисами" },
-    { id: "two-columns", name: "2 колонки", desc: "Сравнение или текст + тезисы" },
-    { id: "formula-focus", name: "Формула + вывод", desc: "Ключевая формула LaTeX и пояснения" },
-    { id: "graph-split", name: "График + анализ", desc: "График функции y = f(x) и выводы" },
-    { id: "section-header", name: "Раздел", desc: "Акцентный разделитель главы" },
-    { id: "blank", name: "Пустой", desc: "Чистый холст 16:9" }
+    { id: "title", name: "Титульный", desc: "Заголовок и подзаголовок" },
+    { id: "title-body", name: "Заголовок и текст", desc: "Заголовок и список пунктов" },
+    { id: "two-columns", name: "2 колонки", desc: "Две равнозначные колонки" },
+    { id: "title-media", name: "Текст и объект", desc: "Описание слева и блок справа" },
+    { id: "formula-focus", name: "Формула и текст", desc: "Крупная формула и пояснение" },
+    { id: "graph-split", name: "График и текст", desc: "Описание и график функции" },
+    { id: "section-header", name: "Раздел", desc: "Заголовок нового раздела" },
+    { id: "blank", name: "Пустой", desc: "Чистый холст" }
   ];
 
-  const SYMBOL_CATEGORIES = [
+  // Визуальные мини-превью (SVG 96×54) для меню «+ Слайд» и вкладки «Макет»
+  function getLayoutPreviewSvg(layoutId) {
+    const bg = "#0f172a";
+    const card = "#1e293b";
+    const fg = "#e2e8f0";
+    const muted = "#64748b";
+    const acc = "#6366f1";
+    let body = "";
+
+    switch (layoutId) {
+      case "title":
+        body = `
+          <rect x="12" y="16" width="14" height="2.5" fill="${acc}"/>
+          <rect x="12" y="22" width="66" height="6" fill="${fg}" opacity="0.92"/>
+          <rect x="12" y="32" width="46" height="3.5" fill="${muted}"/>
+          <rect x="12" y="43" width="26" height="2.5" fill="${muted}" opacity="0.65"/>
+        `;
+        break;
+      case "title-body":
+        body = `
+          <rect x="8" y="7" width="54" height="5" fill="${fg}" opacity="0.9"/>
+          <line x1="8" y1="15" x2="88" y2="15" stroke="${muted}" stroke-width="0.8" opacity="0.6"/>
+          <circle cx="11" cy="23" r="1.4" fill="${acc}"/><rect x="15" y="21.6" width="62" height="2.8" fill="${muted}"/>
+          <circle cx="11" cy="31" r="1.4" fill="${acc}"/><rect x="15" y="29.6" width="52" height="2.8" fill="${muted}"/>
+          <circle cx="11" cy="39" r="1.4" fill="${acc}"/><rect x="15" y="37.6" width="58" height="2.8" fill="${muted}"/>
+        `;
+        break;
+      case "two-columns":
+        body = `
+          <rect x="8" y="7" width="48" height="5" fill="${fg}" opacity="0.9"/>
+          <rect x="8" y="16" width="38" height="31" fill="${card}" stroke="${muted}" stroke-width="0.8"/>
+          <rect x="12" y="21" width="22" height="3" fill="${fg}" opacity="0.85"/>
+          <rect x="12" y="27" width="28" height="2.2" fill="${muted}"/>
+          <rect x="12" y="32" width="24" height="2.2" fill="${muted}"/>
+          <rect x="50" y="16" width="38" height="31" fill="${card}" stroke="${acc}" stroke-width="0.9"/>
+          <rect x="54" y="21" width="22" height="3" fill="${fg}" opacity="0.85"/>
+          <rect x="54" y="27" width="28" height="2.2" fill="${muted}"/>
+          <rect x="54" y="32" width="24" height="2.2" fill="${muted}"/>
+        `;
+        break;
+      case "title-media":
+        body = `
+          <rect x="8" y="7" width="48" height="5" fill="${fg}" opacity="0.9"/>
+          <rect x="8" y="17" width="34" height="3" fill="${muted}"/>
+          <rect x="8" y="23" width="30" height="2.5" fill="${muted}" opacity="0.8"/>
+          <rect x="8" y="29" width="32" height="2.5" fill="${muted}" opacity="0.8"/>
+          <rect x="48" y="16" width="40" height="31" fill="${card}" stroke="${acc}" stroke-width="0.9" stroke-dasharray="2.5 1.5"/>
+          <circle cx="60" cy="26" r="3" fill="${acc}" opacity="0.8"/>
+          <path d="M52,43 L62,33 L70,39 L76,34 L84,43 Z" fill="${muted}" opacity="0.7"/>
+        `;
+        break;
+      case "formula-focus":
+        body = `
+          <rect x="8" y="7" width="48" height="5" fill="${fg}" opacity="0.9"/>
+          <rect x="14" y="16" width="68" height="16" fill="${card}" stroke="${acc}" stroke-width="1"/>
+          <text x="48" y="27" fill="${fg}" font-size="9" font-family="Georgia,serif" font-style="italic" text-anchor="middle">a² + b² = c²</text>
+          <rect x="16" y="37" width="54" height="2.6" fill="${muted}"/>
+          <rect x="16" y="42.5" width="42" height="2.6" fill="${muted}"/>
+        `;
+        break;
+      case "graph-split":
+        body = `
+          <rect x="8" y="7" width="48" height="5" fill="${fg}" opacity="0.9"/>
+          <rect x="8" y="16" width="34" height="31" fill="${card}" stroke="${muted}" stroke-width="0.8"/>
+          <rect x="12" y="21" width="20" height="3" fill="${fg}" opacity="0.85"/>
+          <rect x="12" y="27" width="25" height="2.2" fill="${muted}"/>
+          <rect x="12" y="32" width="22" height="2.2" fill="${muted}"/>
+          <rect x="46" y="16" width="42" height="31" fill="#090e1a" stroke="${muted}" stroke-width="0.8"/>
+          <line x1="48" y1="32" x2="86" y2="32" stroke="${muted}" stroke-width="0.7"/>
+          <line x1="67" y1="18" x2="67" y2="45" stroke="${muted}" stroke-width="0.7"/>
+          <path d="M50,39 Q58,19 67,32 T84,23" fill="none" stroke="${acc}" stroke-width="1.6"/>
+        `;
+        break;
+      case "section-header":
+        body = `
+          <rect x="0" y="0" width="5" height="54" fill="${acc}"/>
+          <rect x="14" y="17" width="18" height="2.5" fill="${acc}"/>
+          <rect x="14" y="23" width="58" height="6" fill="${fg}" opacity="0.92"/>
+          <rect x="14" y="33" width="40" height="3" fill="${muted}"/>
+        `;
+        break;
+      case "blank":
+      default:
+        body = `
+          <rect x="8" y="8" width="80" height="38" fill="none" stroke="${muted}" stroke-width="0.8" stroke-dasharray="3 2" opacity="0.6"/>
+        `;
+        break;
+    }
+
+    return `<svg class="layout-preview-svg" viewBox="0 0 96 54" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <rect width="96" height="54" fill="${bg}"/>
+      ${body}
+    </svg>`;
+  }
+
+  // === 40 векторных фигур по 4 категориям ===
+  const SHAPE_CATEGORIES = [
     {
-      name: "Операторы",
+      name: "Базовые",
       items: [
-        ["a/b", "\\frac{a}{b}"], ["√", "\\sqrt{x}"], ["xⁿ", "x^{n}"], ["xₙ", "x_{n}"],
-        ["∑", "\\sum_{i=1}^{n}"], ["∏", "\\prod_{i=1}^{n}"], ["∫", "\\int_{a}^{b}"],
-        ["lim", "\\lim_{x \\to \\infty}"], ["∂", "\\partial "], ["∇", "\\nabla "],
-        ["∞", "\\infty "], ["±", "\\pm "], ["·", "\\cdot "], ["×", "\\times "]
+        { kind: "rect", label: "Прямоугольник" },
+        { kind: "rounded", label: "Скруглённый" },
+        { kind: "pill", label: "Капсула" },
+        { kind: "ellipse", label: "Круг / Эллипс" },
+        { kind: "triangle", label: "Треугольник" },
+        { kind: "right-triangle", label: "Прямоуг. треуг." },
+        { kind: "diamond", label: "Ромб" },
+        { kind: "parallelogram", label: "Параллелограмм" },
+        { kind: "trapezoid", label: "Трапеция" },
+        { kind: "pentagon", label: "Пятиугольник" },
+        { kind: "hexagon", label: "Шестиугольник" },
+        { kind: "octagon", label: "Восьмиугольник" },
+        { kind: "cross", label: "Крест / Плюс" },
+        { kind: "semicircle", label: "Полукруг" },
+        { kind: "frame", label: "Рамка" },
+        { kind: "ring", label: "Кольцо" }
       ]
     },
     {
-      name: "Греческие",
+      name: "Линии и стрелки",
       items: [
-        ["α", "\\alpha "], ["β", "\\beta "], ["γ", "\\gamma "], ["δ", "\\delta "],
-        ["ε", "\\varepsilon "], ["θ", "\\theta "], ["λ", "\\lambda "], ["μ", "\\mu "],
-        ["π", "\\pi "], ["ρ", "\\rho "], ["σ", "\\sigma "], ["φ", "\\varphi "],
-        ["ω", "\\omega "], ["Δ", "\\Delta "], ["Σ", "\\Sigma "], ["Ω", "\\Omega "]
+        { kind: "line", label: "Линия" },
+        { kind: "dashed-line", label: "Пунктир" },
+        { kind: "arrow", label: "Стрелка вправо" },
+        { kind: "arrow-left", label: "Стрелка влево" },
+        { kind: "arrow-up", label: "Стрелка вверх" },
+        { kind: "arrow-down", label: "Стрелка вниз" },
+        { kind: "double-arrow", label: "Двойная стрелка" },
+        { kind: "block-arrow", label: "Блочная стрелка" },
+        { kind: "chevron", label: "Шеврон" },
+        { kind: "elbow-arrow", label: "Угловая стрелка" }
       ]
     },
     {
-      name: "Отношения",
+      name: "Блок-схемы",
       items: [
-        ["=", "="], ["≠", "\\neq "], ["≈", "\\approx "], ["≡", "\\equiv "],
-        ["≤", "\\le "], ["≥", "\\ge "], ["→", "\\to "], ["⇒", "\\Rightarrow "],
-        ["⇔", "\\Leftrightarrow "], ["∈", "\\in "], ["⊂", "\\subseteq "],
-        ["∀", "\\forall "], ["∃", "\\exists "], ["ℝ", "\\mathbb{R}"]
+        { kind: "flow-process", label: "Процесс" },
+        { kind: "flow-decision", label: "Условие" },
+        { kind: "flow-data", label: "Данные" },
+        { kind: "cylinder", label: "База данных" },
+        { kind: "document", label: "Документ" },
+        { kind: "cloud", label: "Облако" }
       ]
     },
     {
-      name: "Блоки",
+      name: "Звёзды и выноски",
       items: [
-        ["{⋮", "\\begin{cases} a_1 x + b_1 y = c_1 \\\\ a_2 x + b_2 y = c_2 \\end{cases}"],
-        ["(∶)", "\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}"],
-        ["[∶]", "\\begin{bmatrix} 1 & 0 \\\\ 0 & 1 \\end{bmatrix}"],
-        ["|x|", "\\left| x \\right|"],
-        ["‖x‖", "\\left\\| x \\right\\|"],
-        ["→v", "\\vec{v}"]
+        { kind: "star-4", label: "Звезда 4" },
+        { kind: "star-5", label: "Звезда 5" },
+        { kind: "star-6", label: "Звезда 6" },
+        { kind: "star-8", label: "Звезда 8" },
+        { kind: "callout", label: "Выноска" },
+        { kind: "callout-round", label: "Выноска мягкая" },
+        { kind: "callout-cloud", label: "Мысль" },
+        { kind: "ribbon", label: "Лента / Баннер" },
+        { kind: "heart", label: "Сердце" },
+        { kind: "shield", label: "Щит" }
       ]
     }
   ];
+
+  const ALL_SHAPES_FLAT = SHAPE_CATEGORIES.flatMap(c => c.items);
+
+  function getShapeLabel(kind) {
+    return ALL_SHAPES_FLAT.find(s => s.kind === kind)?.label || "Фигура";
+  }
+
+  function escAttr(s) {
+    return String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function regularPolygonPoints(n, w, h, pad, startDeg = -90) {
+    const cx = w / 2;
+    const cy = h / 2;
+    const rx = Math.max(2, w / 2 - pad);
+    const ry = Math.max(2, h / 2 - pad);
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = ((startDeg + (360 / n) * i) * Math.PI) / 180;
+      pts.push(`${(cx + rx * Math.cos(a)).toFixed(1)},${(cy + ry * Math.sin(a)).toFixed(1)}`);
+    }
+    return pts.join(" ");
+  }
+
+  function starPolygonPoints(spikes, w, h, pad, innerRatio = 0.44) {
+    const cx = w / 2;
+    const cy = h / 2;
+    const rx = Math.max(2, w / 2 - pad);
+    const ry = Math.max(2, h / 2 - pad);
+    const pts = [];
+    for (let i = 0; i < spikes * 2; i++) {
+      const rScale = i % 2 === 0 ? 1 : innerRatio;
+      const a = ((-90 + (180 / spikes) * i) * Math.PI) / 180;
+      pts.push(`${(cx + rx * rScale * Math.cos(a)).toFixed(1)},${(cy + ry * rScale * Math.sin(a)).toFixed(1)}`);
+    }
+    return pts.join(" ");
+  }
+
+  function buildShapeSvg(kind, wIn, hIn, fill, stroke, strokeWidth) {
+    const w = Math.max(6, Number(wIn) || 120);
+    const h = Math.max(4, Number(hIn) || 80);
+    const sw = Math.max(0, Number(strokeWidth ?? 2));
+    const p = Math.max(1, sw / 2 + 0.5);
+    const f = escAttr(fill || "transparent");
+    const st = escAttr(stroke || "transparent");
+    const common = `fill="${f}" stroke="${st}" stroke-width="${sw}" stroke-linejoin="round"`;
+    let inner = "";
+
+    switch (kind) {
+      case "rounded": {
+        const r = Math.min(20, w * 0.2, h * 0.2);
+        inner = `<rect x="${p}" y="${p}" width="${Math.max(1, w - 2 * p)}" height="${Math.max(1, h - 2 * p)}" rx="${r}" ry="${r}" ${common}/>`;
+        break;
+      }
+      case "pill": {
+        const r = Math.min(w, h) / 2;
+        inner = `<rect x="${p}" y="${p}" width="${Math.max(1, w - 2 * p)}" height="${Math.max(1, h - 2 * p)}" rx="${r}" ry="${r}" ${common}/>`;
+        break;
+      }
+      case "ellipse":
+        inner = `<ellipse cx="${w / 2}" cy="${h / 2}" rx="${Math.max(1, w / 2 - p)}" ry="${Math.max(1, h / 2 - p)}" ${common}/>`;
+        break;
+      case "triangle":
+        inner = `<polygon points="${w / 2},${p} ${w - p},${h - p} ${p},${h - p}" ${common}/>`;
+        break;
+      case "right-triangle":
+        inner = `<polygon points="${p},${p} ${w - p},${h - p} ${p},${h - p}" ${common}/>`;
+        break;
+      case "diamond":
+      case "flow-decision":
+        inner = `<polygon points="${w / 2},${p} ${w - p},${h / 2} ${w / 2},${h - p} ${p},${h / 2}" ${common}/>`;
+        break;
+      case "parallelogram":
+      case "flow-data": {
+        const skew = Math.min(w * 0.22, h * 0.5);
+        inner = `<polygon points="${skew},${p} ${w - p},${p} ${w - skew},${h - p} ${p},${h - p}" ${common}/>`;
+        break;
+      }
+      case "trapezoid": {
+        const inset = Math.min(w * 0.2, h * 0.45);
+        inner = `<polygon points="${inset},${p} ${w - inset},${p} ${w - p},${h - p} ${p},${h - p}" ${common}/>`;
+        break;
+      }
+      case "pentagon":
+        inner = `<polygon points="${regularPolygonPoints(5, w, h, p, -90)}" ${common}/>`;
+        break;
+      case "hexagon":
+        inner = `<polygon points="${regularPolygonPoints(6, w, h, p, 0)}" ${common}/>`;
+        break;
+      case "octagon":
+        inner = `<polygon points="${regularPolygonPoints(8, w, h, p, 22.5)}" ${common}/>`;
+        break;
+      case "cross": {
+        const x1 = w * 0.33, x2 = w * 0.67, y1 = h * 0.33, y2 = h * 0.67;
+        inner = `<polygon points="${x1},${p} ${x2},${p} ${x2},${y1} ${w - p},${y1} ${w - p},${y2} ${x2},${y2} ${x2},${h - p} ${x1},${h - p} ${x1},${y2} ${p},${y2} ${p},${y1} ${x1},${y1}" ${common}/>`;
+        break;
+      }
+      case "semicircle":
+        inner = `<path d="M ${p},${h - p} A ${Math.max(1, w / 2 - p)},${Math.max(1, h - 2 * p)} 0 0 1 ${w - p},${h - p} Z" ${common}/>`;
+        break;
+      case "frame": {
+        const t = Math.max(6, Math.min(w, h) * 0.16);
+        inner = `<path fill-rule="evenodd" d="M ${p},${p} H ${w - p} V ${h - p} H ${p} Z M ${t},${t} V ${h - t} H ${w - t} V ${t} Z" ${common}/>`;
+        break;
+      }
+      case "ring": {
+        const rx = Math.max(2, w / 2 - p), ry = Math.max(2, h / 2 - p);
+        const irx = rx * 0.58, iry = ry * 0.58;
+        const cx = w / 2, cy = h / 2;
+        inner = `<path fill-rule="evenodd" d="M ${cx - rx},${cy} a ${rx},${ry} 0 1,0 ${2 * rx},0 a ${rx},${ry} 0 1,0 ${-2 * rx},0 Z M ${cx - irx},${cy} a ${irx},${iry} 0 1,0 ${2 * irx},0 a ${irx},${iry} 0 1,0 ${-2 * irx},0 Z" ${common}/>`;
+        break;
+      }
+      case "line":
+        inner = `<line x1="${p}" y1="${h / 2}" x2="${w - p}" y2="${h / 2}" stroke="${st}" stroke-width="${Math.max(2, sw)}" stroke-linecap="round"/>`;
+        break;
+      case "dashed-line":
+        inner = `<line x1="${p}" y1="${h / 2}" x2="${w - p}" y2="${h / 2}" stroke="${st}" stroke-width="${Math.max(2, sw)}" stroke-dasharray="10 6" stroke-linecap="round"/>`;
+        break;
+      case "arrow": {
+        const cy = h / 2;
+        const head = Math.min(26, w * 0.3, Math.max(10, h * 0.48));
+        inner = `<line x1="${p}" y1="${cy}" x2="${Math.max(p + 2, w - head)}" y2="${cy}" stroke="${st}" stroke-width="${Math.max(2, sw)}"/>
+          <polygon points="${w - p},${cy} ${Math.max(p + 2, w - head)},${cy - head * 0.52} ${Math.max(p + 2, w - head)},${cy + head * 0.52}" fill="${st}"/>`;
+        break;
+      }
+      case "arrow-left": {
+        const cy = h / 2;
+        const head = Math.min(26, w * 0.3, Math.max(10, h * 0.48));
+        inner = `<line x1="${Math.min(w - p, head)}" y1="${cy}" x2="${w - p}" y2="${cy}" stroke="${st}" stroke-width="${Math.max(2, sw)}"/>
+          <polygon points="${p},${cy} ${Math.min(w - p, head)},${cy - head * 0.52} ${Math.min(w - p, head)},${cy + head * 0.52}" fill="${st}"/>`;
+        break;
+      }
+      case "arrow-up": {
+        const cx = w / 2;
+        const head = Math.min(26, h * 0.3, Math.max(10, w * 0.48));
+        inner = `<line x1="${cx}" y1="${Math.min(h - p, head)}" x2="${cx}" y2="${h - p}" stroke="${st}" stroke-width="${Math.max(2, sw)}"/>
+          <polygon points="${cx},${p} ${cx - head * 0.52},${Math.min(h - p, head)} ${cx + head * 0.52},${Math.min(h - p, head)}" fill="${st}"/>`;
+        break;
+      }
+      case "arrow-down": {
+        const cx = w / 2;
+        const head = Math.min(26, h * 0.3, Math.max(10, w * 0.48));
+        inner = `<line x1="${cx}" y1="${p}" x2="${cx}" y2="${Math.max(p + 2, h - head)}" stroke="${st}" stroke-width="${Math.max(2, sw)}"/>
+          <polygon points="${cx},${h - p} ${cx - head * 0.52},${Math.max(p + 2, h - head)} ${cx + head * 0.52},${Math.max(p + 2, h - head)}" fill="${st}"/>`;
+        break;
+      }
+      case "double-arrow": {
+        const cy = h / 2;
+        const head = Math.min(22, w * 0.24, Math.max(9, h * 0.45));
+        inner = `<line x1="${head}" y1="${cy}" x2="${Math.max(head, w - head)}" y2="${cy}" stroke="${st}" stroke-width="${Math.max(2, sw)}"/>
+          <polygon points="${p},${cy} ${head},${cy - head * 0.5} ${head},${cy + head * 0.5}" fill="${st}"/>
+          <polygon points="${w - p},${cy} ${w - head},${cy - head * 0.5} ${w - head},${cy + head * 0.5}" fill="${st}"/>`;
+        break;
+      }
+      case "block-arrow": {
+        const shaftT = h * 0.28, shaftB = h * 0.72, headX = w * 0.66;
+        inner = `<polygon points="${p},${shaftT} ${headX},${shaftT} ${headX},${p} ${w - p},${h / 2} ${headX},${h - p} ${headX},${shaftB} ${p},${shaftB}" ${common}/>`;
+        break;
+      }
+      case "chevron": {
+        const tip = Math.min(w * 0.28, h * 0.55);
+        inner = `<polygon points="${p},${p} ${w - tip},${p} ${w - p},${h / 2} ${w - tip},${h - p} ${p},${h - p} ${tip},${h / 2}" ${common}/>`;
+        break;
+      }
+      case "elbow-arrow": {
+        const head = Math.min(20, w * 0.22, h * 0.35);
+        inner = `<polyline points="${p},${p + 4} ${w * 0.5},${p + 4} ${w * 0.5},${h - p - head * 0.5} ${w - head},${h - p - head * 0.5}" fill="none" stroke="${st}" stroke-width="${Math.max(2, sw)}"/>
+          <polygon points="${w - p},${h - p - head * 0.5} ${w - head},${h - p - head} ${w - head},${h - p}" fill="${st}"/>`;
+        break;
+      }
+      case "cylinder": {
+        const ry = Math.min(18, h * 0.16);
+        inner = `<path d="M ${p},${p + ry} A ${w / 2 - p},${ry} 0 0 1 ${w - p},${p + ry} V ${h - p - ry} A ${w / 2 - p},${ry} 0 0 1 ${p},${h - p - ry} Z" ${common}/>
+          <ellipse cx="${w / 2}" cy="${p + ry}" rx="${Math.max(1, w / 2 - p)}" ry="${ry}" fill="none" stroke="${st}" stroke-width="${sw}"/>`;
+        break;
+      }
+      case "document": {
+        const wave = Math.min(22, h * 0.18);
+        inner = `<path d="M ${p},${p} H ${w - p} V ${h - wave} Q ${w * 0.75},${h - wave * 2} ${w * 0.5},${h - wave} T ${p},${h - wave} Z" ${common}/>`;
+        break;
+      }
+      case "cloud":
+        inner = `<path d="M ${w * 0.24},${h * 0.78} H ${w * 0.76} C ${w * 0.90},${h * 0.78} ${w * 0.95},${h * 0.62} ${w * 0.87},${h * 0.50} C ${w * 0.92},${h * 0.34} ${w * 0.76},${h * 0.20} ${w * 0.62},${h * 0.26} C ${w * 0.54},${h * 0.10} ${w * 0.30},${h * 0.14} ${w * 0.27},${h * 0.33} C ${w * 0.12},${h * 0.34} ${w * 0.06},${h * 0.50} ${w * 0.13},${h * 0.64} C ${w * 0.11},${h * 0.73} ${w * 0.16},${h * 0.78} ${w * 0.24},${h * 0.78} Z" ${common}/>`;
+        break;
+      case "star-4":
+        inner = `<polygon points="${starPolygonPoints(4, w, h, p, 0.36)}" ${common}/>`;
+        break;
+      case "star-5":
+        inner = `<polygon points="${starPolygonPoints(5, w, h, p, 0.42)}" ${common}/>`;
+        break;
+      case "star-6":
+        inner = `<polygon points="${starPolygonPoints(6, w, h, p, 0.50)}" ${common}/>`;
+        break;
+      case "star-8":
+        inner = `<polygon points="${starPolygonPoints(8, w, h, p, 0.52)}" ${common}/>`;
+        break;
+      case "callout": {
+        const tail = Math.min(22, h * 0.24);
+        const bh = Math.max(12, h - tail);
+        inner = `<path d="M ${p},${p} H ${w - p} V ${bh} H ${Math.min(w - 22, 56)} L 26,${h - p} L 34,${bh} H ${p} Z" ${common}/>`;
+        break;
+      }
+      case "callout-round": {
+        const tail = Math.min(22, h * 0.24);
+        const bh = Math.max(18, h - tail);
+        const r = Math.min(16, w * 0.15, bh * 0.3);
+        inner = `<path d="M ${p + r},${p} H ${w - p - r} Q ${w - p},${p} ${w - p},${p + r} V ${bh - r} Q ${w - p},${bh} ${w - p - r},${bh} H ${Math.min(w - 28, 60)} L 28,${h - p} L 36,${bh} H ${p + r} Q ${p},${bh} ${p},${bh - r} V ${p + r} Q ${p},${p} ${p + r},${p} Z" ${common}/>`;
+        break;
+      }
+      case "callout-cloud":
+        inner = `<path d="M ${w * 0.24},${h * 0.70} H ${w * 0.76} C ${w * 0.90},${h * 0.70} ${w * 0.94},${h * 0.55} ${w * 0.86},${h * 0.44} C ${w * 0.90},${h * 0.28} ${w * 0.75},${h * 0.15} ${w * 0.60},${h * 0.22} C ${w * 0.52},${h * 0.08} ${w * 0.28},${h * 0.12} ${w * 0.26},${h * 0.30} C ${w * 0.10},${h * 0.32} ${w * 0.07},${h * 0.52} ${w * 0.16},${h * 0.64} Z" ${common}/>
+          <circle cx="${w * 0.26}" cy="${h * 0.82}" r="${Math.max(3, Math.min(w, h) * 0.055)}" ${common}/>
+          <circle cx="${w * 0.18}" cy="${h * 0.91}" r="${Math.max(2, Math.min(w, h) * 0.035)}" ${common}/>`;
+        break;
+      case "ribbon": {
+        const notch = Math.min(26, w * 0.14);
+        inner = `<polygon points="${p},${p} ${w - p},${p} ${w - notch},${h / 2} ${w - p},${h - p} ${p},${h - p} ${notch},${h / 2}" ${common}/>`;
+        break;
+      }
+      case "heart":
+        inner = `<path d="M ${w / 2},${h * 0.88} C ${w * 0.12},${h * 0.62} ${w * 0.06},${h * 0.28} ${w * 0.28},${h * 0.16} C ${w * 0.40},${h * 0.10} ${w * 0.48},${h * 0.22} ${w / 2},${h * 0.30} C ${w * 0.52},${h * 0.22} ${w * 0.60},${h * 0.10} ${w * 0.72},${h * 0.16} C ${w * 0.94},${h * 0.28} ${w * 0.88},${h * 0.62} ${w / 2},${h * 0.88} Z" ${common}/>`;
+        break;
+      case "shield":
+        inner = `<path d="M ${w / 2},${p} L ${w - p},${h * 0.22} V ${h * 0.54} C ${w - p},${h * 0.76} ${w * 0.70},${h * 0.90} ${w / 2},${h - p} C ${w * 0.30},${h * 0.90} ${p},${h * 0.76} ${p},${h * 0.54} V ${h * 0.22} Z" ${common}/>`;
+        break;
+      case "flow-process":
+      case "rect":
+      default:
+        inner = `<rect x="${p}" y="${p}" width="${Math.max(1, w - 2 * p)}" height="${Math.max(1, h - 2 * p)}" ${common}/>`;
+        break;
+    }
+
+    return `<svg class="el-shape-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+  }
 
   function getTheme(id) {
     return THEMES.find(t => t.id === id) || THEMES[0];
@@ -230,25 +633,25 @@
         base = {
           id,
           type: "formula",
-          x: 200,
-          y: 190,
-          w: 560,
-          h: 130,
+          x: 280,
+          y: 250,
+          w: 720,
+          h: 160,
           zIndex: 10,
           rotation: 0,
           opacity: 1,
           locked: false,
           style: {
-            fontSize: 30,
+            fontSize: 38,
             color: null,
             bgColor: "surface",
             borderColor: "accent",
             borderWidth: 1,
-            padding: 16,
+            padding: 20,
             textAlign: "center"
           },
           data: {
-            latex: "\\int_{0}^{\\infty} e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}",
+            latex: "a^2 + b^2 = c^2",
             caption: ""
           }
         };
@@ -258,10 +661,10 @@
         base = {
           id,
           type: "graph",
-          x: 470,
-          y: 120,
-          w: 430,
-          h: 320,
+          x: 620,
+          y: 160,
+          w: 580,
+          h: 440,
           zIndex: 10,
           rotation: 0,
           opacity: 1,
@@ -273,8 +676,8 @@
             padding: 0
           },
           data: {
-            expr: "\\sin(x) + 0.3*x",
-            title: "y = sin(x) + 0.3x",
+            expr: "\\sin(x)",
+            title: "y = sin(x)",
             xmin: -8,
             xmax: 8,
             stepX: 2,
@@ -287,14 +690,73 @@
         };
         break;
 
+      case "embed":
+        base = {
+          id,
+          type: "embed",
+          x: 220,
+          y: 110,
+          w: 840,
+          h: 520,
+          zIndex: 10,
+          rotation: 0,
+          opacity: 1,
+          locked: false,
+          style: {
+            borderColor: "accent",
+            borderWidth: 1,
+            bgColor: "surface"
+          },
+          data: {
+            url: "https://www.geogebra.org/classic",
+            title: "GeoGebra",
+            kind: "geogebra-classic"
+          }
+        };
+        break;
+
+      case "axis":
+        base = {
+          id,
+          type: "axis",
+          x: 240,
+          y: 240,
+          w: 800,
+          h: 220,
+          zIndex: 10,
+          rotation: 0,
+          opacity: 1,
+          locked: false,
+          style: {
+            borderColor: "border",
+            borderWidth: 1,
+            bgColor: "graphBg"
+          },
+          data: {
+            label: "x",
+            useBounds: true,
+            min: -5,
+            max: 5,
+            showTicks: true,
+            step: 1,
+            points: [
+              { id: "p1", x: -2, type: "open", top: "", bottom: "-2", left: "", right: "" },
+              { id: "p2", x: 1, type: "filled", top: "A", bottom: "1", left: "", right: "" },
+              { id: "p3", x: 3, type: "tick", top: "", bottom: "3", left: "", right: "" }
+            ],
+            intervals: {}
+          }
+        };
+        break;
+
       case "image":
         base = {
           id,
           type: "image",
-          x: 260,
-          y: 120,
-          w: 440,
-          h: 280,
+          x: 340,
+          y: 160,
+          w: 600,
+          h: 380,
           zIndex: 10,
           rotation: 0,
           opacity: 1,
@@ -317,10 +779,10 @@
         base = {
           id,
           type: "shape",
-          x: 340,
-          y: 190,
-          w: 240,
-          h: 110,
+          x: 470,
+          y: 260,
+          w: 320,
+          h: 150,
           zIndex: 5,
           rotation: 0,
           opacity: 1,
@@ -330,12 +792,12 @@
             strokeColor: "accent",
             strokeWidth: 2,
             color: null,
-            fontSize: 18,
+            fontSize: 22,
             fontWeight: 600,
             textAlign: "center"
           },
           data: {
-            shapeKind: "rect", // rect | rounded | ellipse | line | arrow | callout
+            shapeKind: "rect",
             label: ""
           }
         };
@@ -345,16 +807,16 @@
         base = {
           id,
           type: "table",
-          x: 100,
-          y: 150,
-          w: 760,
-          h: 230,
+          x: 140,
+          y: 190,
+          w: 1000,
+          h: 310,
           zIndex: 10,
           rotation: 0,
           opacity: 1,
           locked: false,
           style: {
-            fontSize: 15,
+            fontSize: 20,
             color: null,
             borderColor: "border",
             headerBg: "accentSoft"
@@ -362,10 +824,9 @@
           data: {
             headerRow: true,
             cells: [
-              ["Параметр", "Значение", "Единицы", "Примечание"],
-              ["Скорость v", "12.4", "м/с", "Измерено"],
-              ["Ускорение a", "2.1", "м/с²", "Среднее"],
-              ["Погрешность δ", "±0.05", "%", "95% ДИ"]
+              ["Заголовок 1", "Заголовок 2", "Заголовок 3"],
+              ["Ячейка 1", "Ячейка 2", "Ячейка 3"],
+              ["Ячейка 4", "Ячейка 5", "Ячейка 6"]
             ]
           }
         };
@@ -375,25 +836,25 @@
         base = {
           id,
           type: "code",
-          x: 120,
-          y: 150,
-          w: 720,
-          h: 240,
+          x: 160,
+          y: 180,
+          w: 960,
+          h: 340,
           zIndex: 10,
           rotation: 0,
           opacity: 1,
           locked: false,
           style: {
-            fontSize: 15,
+            fontSize: 20,
             bgColor: "codeBg",
             borderColor: "border",
             borderWidth: 1,
             color: "#e2e8f0",
-            padding: 16
+            padding: 20
           },
           data: {
-            language: "python",
-            code: "import numpy as np\n\nx = np.linspace(-8, 8, 400)\ny = np.sin(x) + 0.3 * x\nprint(f'max(y) = {y.max():.3f}')"
+            language: "text",
+            code: "// Введите код"
           }
         };
         break;
@@ -403,30 +864,30 @@
         base = {
           id,
           type: "text",
-          x: 120,
-          y: 160,
-          w: 440,
-          h: 120,
+          x: 180,
+          y: 220,
+          w: 580,
+          h: 140,
           zIndex: 10,
           rotation: 0,
           opacity: 1,
           locked: false,
           style: {
             fontFamily: theme.bodyFont,
-            fontSize: 22,
+            fontSize: 28,
             fontWeight: 400,
             fontStyle: "normal",
             textDecoration: "none",
             textAlign: "left",
-            lineHeight: 1.4,
+            lineHeight: 1.35,
             color: null,
             bgColor: "transparent",
             borderColor: "transparent",
             borderWidth: 0,
-            padding: 10
+            padding: 12
           },
           data: {
-            text: "Новый текстовый блок.\nПоддерживаются формулы вроде $E = mc^2$.",
+            text: "Текст слайда",
             role: "body"
           }
         };
@@ -441,135 +902,141 @@
     };
   }
 
-  function createElementsForLayout(layoutId, themeInput, makeId) {
+  // Максимально общие, нейтральные макеты, масштабируемые под любой размер слайда (W × H)
+  function createElementsForLayout(layoutId, themeInput, makeId, size) {
     const theme = typeof themeInput === "string" ? getTheme(themeInput) : (themeInput || THEMES[0]);
-    const mk = (type, ov) => createDefaultElement(type, theme, makeId, ov);
+    const W = Math.max(320, Number(size?.width) || SLIDE_WIDTH);
+    const H = Math.max(240, Number(size?.height) || SLIDE_HEIGHT);
+    const sx = W / SLIDE_WIDTH;
+    const sy = H / SLIDE_HEIGHT;
+    const sf = Math.min(sx, sy);
+
+    const mk = (type, ov) => {
+      const scaled = { ...ov };
+      if (scaled.x !== undefined) scaled.x = Math.round(scaled.x * sx);
+      if (scaled.y !== undefined) scaled.y = Math.round(scaled.y * sy);
+      if (scaled.w !== undefined) scaled.w = Math.max(24, Math.round(scaled.w * sx));
+      if (scaled.h !== undefined) scaled.h = Math.max(4, Math.round(scaled.h * sy));
+      if (scaled.style && scaled.style.fontSize) {
+        scaled.style = { ...scaled.style, fontSize: Math.max(12, Math.round(scaled.style.fontSize * sf)) };
+      }
+      return createDefaultElement(type, theme, makeId, scaled);
+    };
 
     switch (layoutId) {
       case "title":
         return [
           mk("shape", {
-            x: 72, y: 128, w: 84, h: 6, zIndex: 1,
+            x: 96, y: 190, w: 112, h: 8, zIndex: 1,
             style: { fillColor: "accent", strokeColor: "transparent", strokeWidth: 0 },
             data: { shapeKind: "rect", label: "" }
           }),
           mk("text", {
-            x: 72, y: 152, w: 816, h: 124, zIndex: 2,
-            style: { fontFamily: theme.headingFont, fontSize: 44, fontWeight: 700, lineHeight: 1.15, padding: 4 },
-            data: { text: "Заголовок научной презентации", role: "title" }
+            x: 96, y: 220, w: 1088, h: 150, zIndex: 2,
+            style: { fontFamily: theme.headingFont, fontSize: 58, fontWeight: 700, lineHeight: 1.15, padding: 6 },
+            data: { text: "Заголовок слайда", role: "title" }
           }),
           mk("text", {
-            x: 72, y: 286, w: 760, h: 78, zIndex: 3,
-            style: { fontFamily: theme.bodyFont, fontSize: 22, fontWeight: 400, color: "muted", lineHeight: 1.4, padding: 4 },
-            data: { text: "Подзаголовок, цель исследования или ключевой тезис выступления", role: "subtitle" }
-          }),
-          mk("text", {
-            x: 72, y: 442, w: 500, h: 46, zIndex: 4,
-            style: { fontFamily: theme.bodyFont, fontSize: 15, fontWeight: 500, color: "muted", padding: 4 },
-            data: { text: "SCS Platform · Автор · 2026", role: "meta" }
+            x: 96, y: 386, w: 980, h: 96, zIndex: 3,
+            style: { fontFamily: theme.bodyFont, fontSize: 30, fontWeight: 400, color: "muted", lineHeight: 1.35, padding: 6 },
+            data: { text: "Подзаголовок", role: "subtitle" }
           })
         ];
 
       case "title-body":
         return [
           mk("text", {
-            x: 60, y: 40, w: 840, h: 62, zIndex: 1,
-            style: { fontFamily: theme.headingFont, fontSize: 32, fontWeight: 700, lineHeight: 1.2, padding: 4 },
-            data: { text: "Основные положения исследования", role: "title" }
+            x: 80, y: 54, w: 1120, h: 80, zIndex: 1,
+            style: { fontFamily: theme.headingFont, fontSize: 42, fontWeight: 700, lineHeight: 1.2, padding: 6 },
+            data: { text: "Заголовок слайда", role: "title" }
           }),
           mk("shape", {
-            x: 60, y: 108, w: 840, h: 2, zIndex: 2,
+            x: 80, y: 142, w: 1120, h: 2, zIndex: 2,
             style: { fillColor: "border", strokeColor: "transparent", strokeWidth: 0 },
             data: { shapeKind: "rect", label: "" }
           }),
           mk("text", {
-            x: 60, y: 132, w: 840, h: 348, zIndex: 3,
-            style: { fontFamily: theme.bodyFont, fontSize: 21, lineHeight: 1.55, padding: 8 },
-            data: {
-              text: "- Первый ключевой тезис с пояснением задачи\n- Математическая зависимость прямо в тексте: $f(x) = \\alpha x^2 + \\beta$\n- Сравнение экспериментальных и теоретических результатов\n- Практические выводы и дальнейшие шаги",
-              role: "body"
-            }
+            x: 80, y: 174, w: 1120, h: 468, zIndex: 3,
+            style: { fontFamily: theme.bodyFont, fontSize: 28, lineHeight: 1.50, padding: 10 },
+            data: { text: "- Первый пункт\n- Второй пункт\n- Третий пункт", role: "body" }
           })
         ];
 
       case "two-columns":
         return [
           mk("text", {
-            x: 60, y: 38, w: 840, h: 60, zIndex: 1,
-            style: { fontFamily: theme.headingFont, fontSize: 30, fontWeight: 700, padding: 4 },
-            data: { text: "Сравнение подходов", role: "title" }
+            x: 80, y: 50, w: 1120, h: 78, zIndex: 1,
+            style: { fontFamily: theme.headingFont, fontSize: 40, fontWeight: 700, padding: 6 },
+            data: { text: "Заголовок слайда", role: "title" }
           }),
           mk("text", {
-            x: 60, y: 118, w: 404, h: 368, zIndex: 2,
-            style: { fontFamily: theme.bodyFont, fontSize: 19, lineHeight: 1.5, bgColor: "surface", borderColor: "border", borderWidth: 1, padding: 20 },
-            data: {
-              text: "**Классический метод**\n\n- Простая аналитическая модель\n- Низкие вычислительные затраты\n- Ограниченная точность при нелинейности",
-              role: "body"
-            }
+            x: 80, y: 156, w: 538, h: 492, zIndex: 2,
+            style: { fontFamily: theme.bodyFont, fontSize: 26, lineHeight: 1.48, bgColor: "surface", borderColor: "border", borderWidth: 1, padding: 26 },
+            data: { text: "**Колонка 1**\n\n- Пункт 1\n- Пункт 2\n- Пункт 3", role: "body" }
           }),
           mk("text", {
-            x: 496, y: 118, w: 404, h: 368, zIndex: 3,
-            style: { fontFamily: theme.bodyFont, fontSize: 19, lineHeight: 1.5, bgColor: "surface", borderColor: "accent", borderWidth: 1, padding: 20 },
-            data: {
-              text: "**Предложенный метод**\n\n- Устойчивость на зашумлённых данных\n- Высокая точность аппроксимации\n- Масштабируется на многомерные задачи",
-              role: "body"
-            }
+            x: 662, y: 156, w: 538, h: 492, zIndex: 3,
+            style: { fontFamily: theme.bodyFont, fontSize: 26, lineHeight: 1.48, bgColor: "surface", borderColor: "accent", borderWidth: 1, padding: 26 },
+            data: { text: "**Колонка 2**\n\n- Пункт 1\n- Пункт 2\n- Пункт 3", role: "body" }
+          })
+        ];
+
+      case "title-media":
+        return [
+          mk("text", {
+            x: 80, y: 50, w: 1120, h: 78, zIndex: 1,
+            style: { fontFamily: theme.headingFont, fontSize: 40, fontWeight: 700, padding: 6 },
+            data: { text: "Заголовок слайда", role: "title" }
+          }),
+          mk("text", {
+            x: 80, y: 156, w: 520, h: 492, zIndex: 2,
+            style: { fontFamily: theme.bodyFont, fontSize: 26, lineHeight: 1.50, padding: 12 },
+            data: { text: "Основной текст слайда.\n\n- Пункт 1\n- Пункт 2", role: "body" }
+          }),
+          mk("image", {
+            x: 636, y: 156, w: 564, h: 492, zIndex: 3,
+            data: { src: "", alt: "Изображение", caption: "" }
           })
         ];
 
       case "formula-focus":
         return [
           mk("text", {
-            x: 60, y: 38, w: 840, h: 60, zIndex: 1,
-            style: { fontFamily: theme.headingFont, fontSize: 30, fontWeight: 700, padding: 4 },
-            data: { text: "Ключевая математическая модель", role: "title" }
+            x: 80, y: 50, w: 1120, h: 78, zIndex: 1,
+            style: { fontFamily: theme.headingFont, fontSize: 40, fontWeight: 700, padding: 6 },
+            data: { text: "Заголовок слайда", role: "title" }
           }),
           mk("formula", {
-            x: 110, y: 132, w: 740, h: 156, zIndex: 2,
-            style: { fontSize: 32, bgColor: "surface", borderColor: "accent", borderWidth: 2, padding: 20 },
-            data: {
-              latex: "\\mathcal{L}(\\theta) = \\frac{1}{N} \\sum_{i=1}^{N} \\left( y_i - \\hat{y}_i(\\theta) \\right)^2 + \\lambda \\|\\theta\\|_2^2",
-              caption: "Функция потерь с L2-регуляризацией"
-            }
+            x: 150, y: 176, w: 980, h: 204, zIndex: 2,
+            style: { fontSize: 44, bgColor: "surface", borderColor: "accent", borderWidth: 2, padding: 24 },
+            data: { latex: "a^2 + b^2 = c^2", caption: "Подпись" }
           }),
           mk("text", {
-            x: 110, y: 318, w: 740, h: 165, zIndex: 3,
-            style: { fontFamily: theme.bodyFont, fontSize: 19, lineHeight: 1.5, color: "muted", padding: 8 },
-            data: {
-              text: "- $N$ — объём обучающей выборки\n- $\\lambda > 0$ — коэффициент регуляризации Тихонова\n- Квадратичный штраф предотвращает переобучение модели",
-              role: "body"
-            }
+            x: 150, y: 422, w: 980, h: 214, zIndex: 3,
+            style: { fontFamily: theme.bodyFont, fontSize: 26, lineHeight: 1.48, color: "muted", padding: 10 },
+            data: { text: "- Пояснение 1\n- Пояснение 2", role: "body" }
           })
         ];
 
       case "graph-split":
         return [
           mk("text", {
-            x: 56, y: 34, w: 848, h: 58, zIndex: 1,
-            style: { fontFamily: theme.headingFont, fontSize: 30, fontWeight: 700, padding: 4 },
-            data: { text: "Динамика функции и анализ графика", role: "title" }
+            x: 76, y: 46, w: 1128, h: 76, zIndex: 1,
+            style: { fontFamily: theme.headingFont, fontSize: 40, fontWeight: 700, padding: 6 },
+            data: { text: "Заголовок слайда", role: "title" }
           }),
           mk("text", {
-            x: 56, y: 116, w: 376, h: 368, zIndex: 2,
-            style: { fontFamily: theme.bodyFont, fontSize: 18, lineHeight: 1.55, bgColor: "surface", borderColor: "border", borderWidth: 1, padding: 18 },
-            data: {
-              text: "**Наблюдения**\n\n- Периодические колебания накладываются на линейный тренд\n- Формула кривой: $y = \\sin(x) + 0.3x$\n- Двойной клик по графику справа открывает редактор функции и диапазона осей",
-              role: "body"
-            }
+            x: 76, y: 154, w: 500, h: 492, zIndex: 2,
+            style: { fontFamily: theme.bodyFont, fontSize: 25, lineHeight: 1.50, bgColor: "surface", borderColor: "border", borderWidth: 1, padding: 24 },
+            data: { text: "**Описание**\n\n- Пункт 1\n- Пункт 2", role: "body" }
           }),
           mk("graph", {
-            x: 454, y: 116, w: 450, h: 368, zIndex: 3,
+            x: 604, y: 154, w: 600, h: 492, zIndex: 3,
             data: {
-              expr: "\\sin(x) + 0.3*x",
-              title: "y = sin(x) + 0.3x",
-              xmin: -8,
-              xmax: 8,
-              stepX: 2,
-              stepY: 1,
-              xLabel: "x",
-              yLabel: "y",
-              showTicks: true,
-              lineColor: ""
+              expr: "\\sin(x)",
+              title: "y = sin(x)",
+              xmin: -8, xmax: 8, stepX: 2, stepY: 1,
+              xLabel: "x", yLabel: "y", showTicks: true, lineColor: ""
             }
           })
         ];
@@ -577,24 +1044,24 @@
       case "section-header":
         return [
           mk("shape", {
-            x: 0, y: 0, w: 18, h: 540, zIndex: 1,
+            x: 0, y: 0, w: 24, h: 720, zIndex: 1,
             style: { fillColor: "accent", strokeColor: "transparent", strokeWidth: 0 },
             data: { shapeKind: "rect", label: "" }
           }),
           mk("text", {
-            x: 84, y: 170, w: 220, h: 40, zIndex: 2,
-            style: { fontFamily: theme.bodyFont, fontSize: 14, fontWeight: 700, color: "accentText", padding: 4 },
-            data: { text: "РАЗДЕЛ 01", role: "meta" }
+            x: 112, y: 220, w: 300, h: 52, zIndex: 2,
+            style: { fontFamily: theme.bodyFont, fontSize: 20, fontWeight: 700, color: "accentText", padding: 6 },
+            data: { text: "РАЗДЕЛ", role: "meta" }
           }),
           mk("text", {
-            x: 84, y: 214, w: 780, h: 116, zIndex: 3,
-            style: { fontFamily: theme.headingFont, fontSize: 44, fontWeight: 700, lineHeight: 1.15, padding: 4 },
-            data: { text: "Название нового раздела", role: "title" }
+            x: 112, y: 280, w: 1040, h: 152, zIndex: 3,
+            style: { fontFamily: theme.headingFont, fontSize: 58, fontWeight: 700, lineHeight: 1.15, padding: 6 },
+            data: { text: "Заголовок раздела", role: "title" }
           }),
           mk("text", {
-            x: 84, y: 342, w: 680, h: 66, zIndex: 4,
-            style: { fontFamily: theme.bodyFont, fontSize: 20, color: "muted", padding: 4 },
-            data: { text: "Краткое описание вопросов, рассматриваемых в этой части", role: "subtitle" }
+            x: 112, y: 452, w: 900, h: 86, zIndex: 4,
+            style: { fontFamily: theme.bodyFont, fontSize: 28, color: "muted", padding: 6 },
+            data: { text: "Подзаголовок", role: "subtitle" }
           })
         ];
 
@@ -614,11 +1081,18 @@
   global.SCSSlidesThemes = {
     SLIDE_WIDTH,
     SLIDE_HEIGHT,
+    SLIDE_SIZE_PRESETS,
     THEMES,
     FONT_FAMILIES,
+    TEXT_STYLE_PRESETS,
     LAYOUTS,
-    SYMBOL_CATEGORIES: (global.SCSSymbols && global.SCSSymbols.categories) || SYMBOL_CATEGORIES,
+    SHAPE_CATEGORIES,
+    ALL_SHAPES_FLAT,
+    SYMBOL_CATEGORIES: (global.SCSSymbols && global.SCSSymbols.categories) || [],
     getTheme,
+    getLayoutPreviewSvg,
+    getShapeLabel,
+    buildShapeSvg,
     resolveThemeColor,
     latexToJsExpr,
     createDefaultElement,
