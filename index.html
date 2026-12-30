@@ -593,7 +593,7 @@
         <span class="nav-count" id="nav-count-archive">0</span>
       </button>
 
-      <button class="nav-btn" onclick="showStub('Редактор презентаций')">
+      <button class="nav-btn" onclick="window.location.href='presentations/slides.html'">
         <span class="nav-btn-left">
           <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2" y="3" width="20" height="14"></rect>
@@ -746,8 +746,17 @@
       document.getElementById("nav-archive").classList.toggle("active", currentView === "archive");
     }
 
+    function isPresentationWork(work) {
+      return Boolean(work && (work.type === "presentation" || work.deck));
+    }
+
     function openWorkInEditor(id) {
-      window.location.href = `editor.html?work=${encodeURIComponent(id)}`;
+      const work = loadWorks().find(w => w.id === id);
+      if (isPresentationWork(work)) {
+        window.location.href = `presentations/slides.html?work=${encodeURIComponent(id)}`;
+      } else {
+        window.location.href = `editor.html?work=${encodeURIComponent(id)}`;
+      }
     }
 
     function toggleWorkPrivacy(id) {
@@ -830,8 +839,12 @@
     }
 
     function buildWorkCardHtml(work, inProfile) {
-      const pagesCount = Array.isArray(work.pages) ? Math.max(1, work.pages.length) : 1;
-      const excerpt = work.excerpt || htmlToPlainText((work.pages && work.pages[0]) || "").slice(0, 220) || "Пустой документ";
+      const isPres = isPresentationWork(work);
+      const countLabel = isPres
+        ? `Слайдов: ${Math.max(1, Number(work.slidesCount) || (Array.isArray(work.deck?.slides) ? work.deck.slides.length : 1))}`
+        : `Листов: ${Array.isArray(work.pages) ? Math.max(1, work.pages.length) : 1}`;
+      const excerpt = work.excerpt || (isPres ? "Презентация SCS" : htmlToPlainText((work.pages && work.pages[0]) || "").slice(0, 220) || "Пустой документ");
+      const typeBadge = isPres ? `<span class="post-tag">Презентация</span>` : "";
       const visBadge = work.isPrivate
         ? `<span class="vis-badge private">Приватная</span>`
         : `<span class="vis-badge public">Публичная</span>`;
@@ -855,9 +868,9 @@
         `
         : `
           <div class="post-footer">
-            <span class="post-visibility-note">Листов: ${pagesCount}</span>
+            <span class="post-visibility-note">${countLabel}</span>
             <div class="post-actions">
-              <button type="button" class="btn sm subtle-accent" onclick="openWorkInEditor('${esc(work.id)}')">Открыть в редакторе</button>
+              <button type="button" class="btn sm subtle-accent" onclick="openWorkInEditor('${esc(work.id)}')">${isPres ? "Открыть слайды" : "Открыть в редакторе"}</button>
             </div>
           </div>
         `;
@@ -865,8 +878,9 @@
       return `
         <article class="post-card ${work.isPrivate ? "is-private" : ""}">
           <div class="post-meta">
-            <span>${esc(work.author || "Автор")} · ${formatDate(work.updatedAt)} · Листов: ${pagesCount}</span>
+            <span>${esc(work.author || "Автор")} · ${formatDate(work.updatedAt)} · ${countLabel}</span>
             <span class="meta-badges">
+              ${typeBadge}
               ${tagBadge}
               ${inProfile ? visBadge : ""}
             </span>
@@ -939,7 +953,10 @@
           <div class="empty-box">
             <div class="empty-title">${title}</div>
             <div class="empty-desc">${desc}</div>
-            <a class="btn primary" href="editor.html?new=1">+ Новая работа</a>
+            <div class="header-actions" style="justify-content:center;">
+              <a class="btn primary" href="editor.html?new=1">+ Новая работа</a>
+              <a class="btn subtle-accent" href="presentations/slides.html?new=1">+ Новая презентация</a>
+            </div>
           </div>
         `;
         return;
@@ -987,6 +1004,7 @@
               <div class="view-subtitle">Управление личными и публичными работами</div>
             </div>
             <div class="header-actions">
+              <a class="btn subtle-accent" href="presentations/slides.html?new=1">+ Презентация</a>
               <a class="btn primary" href="editor.html?new=1">+ Новая работа</a>
             </div>
           </div>
@@ -1034,6 +1052,7 @@
             </div>
             <div class="header-actions">
               <button type="button" class="btn" onclick="switchView('recent')">К недавним</button>
+              <a class="btn subtle-accent" href="presentations/slides.html?new=1">+ Презентация</a>
               <a class="btn primary" href="editor.html?new=1">+ Новая работа</a>
             </div>
           </div>
@@ -1064,6 +1083,7 @@
             </div>
             <div class="header-actions">
               <button type="button" class="btn" onclick="switchView('archive')">Архив всех работ</button>
+              <a class="btn subtle-accent" href="presentations/slides.html?new=1">+ Презентация</a>
               <a class="btn primary" href="editor.html?new=1">+ Новая работа</a>
             </div>
           </div>
