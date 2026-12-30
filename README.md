@@ -9,6 +9,11 @@
 - `config.js` — общая конфигурация приложения (`window.SCS_CONFIG.API_URL`).
 - `math-eval.js` — общий безопасный парсер математических выражений (без `eval` / `new Function`).
 - `latex.js` — общий автономный локальный рендерер LaTeX.
+- `shared/` — общее ядро, подключаемое и в `editor.html`, и в `presentations/slides.html`:
+  - `latex.css` — единые стили рендерера LaTeX (`.scs-math*`).
+  - `symbols.js` — единая палитра символов LaTeX (`window.SCSSymbols`).
+  - `graph.js` — общий рендерер графиков `y = f(x)` на Canvas и конвертер `latexToJsExpr` (`window.SCSGraph`).
+  - `ai-chat.js` — единый клиент AI-чата `/ai/chat` (`window.SCSAiChat`).
 - `modules/` — модули вкладок ленты (`text`, `styles`, `tables`, `lists`, `toc`, `insert`, `calc`, `dev`).
 - `presentations/` — модуль редактора презентаций (подключает `../config.js`, `../math-eval.js`, `../latex.js` относительными путями):
   - `slides.html` — точка входа редактора презентаций.

@@ -69,178 +69,11 @@
     return text.replace(/\u0000M(\d+)\u0000/g, (_, idx) => blocks[Number(idx)]);
   }
 
-  /* === Единый HiDPI-рендерер графиков на Canvas (использует ../math-eval.js) === */
-  function formatTickVal(v) {
-    if (Math.abs(v) < 1e-9) return "0";
-    return Number.isInteger(v) ? String(v) : Number(v.toFixed(2)).toString();
-  }
-
+  /* === HiDPI-рендерер графиков на Canvas (делегирует в ../shared/graph.js) === */
   function renderGraphToCanvas(canvas, data, theme, dprOverride) {
-    if (!canvas) return;
-    const dpr = dprOverride || Math.min(2, global.devicePixelRatio || 1);
-    const cssW = Math.max(80, Math.round(canvas.clientWidth || Number(canvas.getAttribute("width")) || 420));
-    const cssH = Math.max(60, Math.round(canvas.clientHeight || Number(canvas.getAttribute("height")) || 260));
-    canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssH * dpr);
-
-    const ctx = canvas.getContext("2d");
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    const w = cssW;
-    const h = cssH;
-    const bg = theme?.graphBg || "#0b1220";
-    const gridColor = theme?.graphGrid || "#1e293b";
-    const axisColor = theme?.graphAxis || "#64748b";
-    const tickColor = theme?.graphTick || "#94a3b8";
-    const lineColor = (data && data.lineColor) || theme?.graphLine || "#6366f1";
-    const textColor = theme?.text || "#f1f5f9";
-
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
-
-    const rawExpr = String(data?.expr || "").trim();
-    const jsExpr = T.latexToJsExpr(rawExpr);
-    const xmin = Number.isFinite(Number(data?.xmin)) ? Number(data.xmin) : -8;
-    const xmax = Number.isFinite(Number(data?.xmax)) ? Number(data.xmax) : 8;
-    const stepX = Math.max(0.05, Number(data?.stepX) || 2);
-    const stepY = Math.max(0.05, Number(data?.stepY) || 1);
-    const xLabel = String(data?.xLabel || "x").trim();
-    const yLabel = String(data?.yLabel || "y").trim();
-    const showTicks = data?.showTicks !== false;
-
-    if (!jsExpr || xmax <= xmin || typeof global.compileSafeMath !== "function") {
-      ctx.fillStyle = tickColor;
-      ctx.font = "12px Inter, system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("Введите корректную функцию y = f(x)", w / 2, h / 2);
-      return;
+    if (global.SCSGraph && typeof global.SCSGraph.renderToCanvas === "function") {
+      return global.SCSGraph.renderToCanvas(canvas, data, theme, dprOverride);
     }
-
-    let fn;
-    try {
-      fn = global.compileSafeMath(jsExpr);
-    } catch (err) {
-      ctx.fillStyle = "#f87171";
-      ctx.font = "12px Inter, system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(`Ошибка выражения: ${err.message}`, w / 2, h / 2);
-      return;
-    }
-
-    const samples = [];
-    let ymin = Infinity;
-    let ymax = -Infinity;
-    const steps = Math.max(160, Math.round(w));
-    for (let i = 0; i <= steps; i++) {
-      const x = xmin + (i / steps) * (xmax - xmin);
-      let y;
-      try { y = Number(fn(x)); } catch { y = NaN; }
-      if (Number.isFinite(y) && Math.abs(y) > 1e6) y = NaN;
-      samples.push({ x, y });
-      if (Number.isFinite(y)) {
-        if (y < ymin) ymin = y;
-        if (y > ymax) ymax = y;
-      }
-    }
-
-    if (!Number.isFinite(ymin) || !Number.isFinite(ymax)) {
-      ctx.fillStyle = tickColor;
-      ctx.font = "12px Inter, system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("Нет конечных значений на заданном интервале", w / 2, h / 2);
-      return;
-    }
-    if (Math.abs(ymax - ymin) < 1e-6) { ymin -= 1; ymax += 1; }
-    const pad = (ymax - ymin) * 0.14;
-    ymin -= pad;
-    ymax += pad;
-
-    const toX = (x) => ((x - xmin) / (xmax - xmin)) * w;
-    const toY = (y) => h - ((y - ymin) / (ymax - ymin)) * h;
-    const ox = xmin <= 0 && xmax >= 0 ? toX(0) : 28;
-    const oy = ymin <= 0 && ymax >= 0 ? toY(0) : h - 22;
-
-    // Сетка
-    ctx.strokeStyle = gridColor;
-    ctx.lineWidth = 1;
-    const maxLines = 120;
-    const effStepX = (xmax - xmin) / stepX > maxLines ? (xmax - xmin) / 20 : stepX;
-    const effStepY = (ymax - ymin) / stepY > maxLines ? (ymax - ymin) / 14 : stepY;
-
-    const startX = Math.ceil(xmin / effStepX) * effStepX;
-    for (let x = startX; x <= xmax + 1e-9; x += effStepX) {
-      const px = toX(x);
-      ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
-    }
-    const startY = Math.ceil(ymin / effStepY) * effStepY;
-    for (let y = startY; y <= ymax + 1e-9; y += effStepY) {
-      const py = toY(y);
-      ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke();
-    }
-
-    // Оси
-    ctx.strokeStyle = axisColor;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ox, h); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(w, oy); ctx.stroke();
-
-    // Деления
-    if (showTicks) {
-      ctx.strokeStyle = tickColor;
-      ctx.fillStyle = tickColor;
-      ctx.font = "10px Inter, system-ui, sans-serif";
-      ctx.lineWidth = 1;
-      ctx.textAlign = "center";
-      for (let x = startX; x <= xmax + 1e-9; x += effStepX) {
-        if (Math.abs(x) < 1e-6 && xmin <= 0 && xmax >= 0) continue;
-        const px = toX(x);
-        ctx.beginPath(); ctx.moveTo(px, oy - 3.5); ctx.lineTo(px, oy + 3.5); ctx.stroke();
-        ctx.fillText(formatTickVal(x), px, Math.min(h - 4, oy + 13));
-      }
-      ctx.textAlign = "right";
-      for (let y = startY; y <= ymax + 1e-9; y += effStepY) {
-        if (Math.abs(y) < 1e-6 && ymin <= 0 && ymax >= 0) continue;
-        const py = toY(y);
-        ctx.beginPath(); ctx.moveTo(ox - 3.5, py); ctx.lineTo(ox + 3.5, py); ctx.stroke();
-        ctx.fillText(formatTickVal(y), Math.max(24, ox - 6), py + 3);
-      }
-    }
-
-    // Кривая графика (с защитой от вертикальных асимптот)
-    ctx.strokeStyle = lineColor;
-    ctx.lineWidth = 2.4;
-    ctx.lineJoin = "round";
-    ctx.beginPath();
-    let started = false;
-    let prevPy = null;
-    for (const pt of samples) {
-      if (!Number.isFinite(pt.y)) {
-        started = false;
-        prevPy = null;
-        continue;
-      }
-      const px = toX(pt.x);
-      const py = toY(pt.y);
-      if (prevPy !== null && Math.abs(py - prevPy) > h * 0.85) {
-        started = false;
-      }
-      if (!started) {
-        ctx.moveTo(px, py);
-        started = true;
-      } else {
-        ctx.lineTo(px, py);
-      }
-      prevPy = py;
-    }
-    ctx.stroke();
-
-    // Подписи осей
-    ctx.fillStyle = textColor;
-    ctx.font = 'italic 13px "Cambria Math", Georgia, serif';
-    ctx.textAlign = "right";
-    ctx.fillText(xLabel, w - 8, Math.min(h - 8, Math.max(16, oy - 7)));
-    ctx.textAlign = "left";
-    ctx.fillText(yLabel, Math.min(w - 36, Math.max(8, ox + 7)), 15);
   }
 
   /* === Единый DOM-рендерер слайда 960×540 (холст, миниатюры, PDF, показ) === */
@@ -1861,14 +1694,12 @@
     const context = `Презентация «${deck.title}» (${deck.slides.length} сл.).\n${Core.getDeckPlainText()}`.slice(0, 12000);
 
     try {
-      const res = await fetch(`${API_URL}/ai/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, context, history: aiHistory })
+      const { reply: replyText } = await global.SCSAiChat.ask({
+        message: text,
+        context,
+        history: aiHistory,
+        contextLimit: 12000
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || `Ошибка сервера (${res.status})`);
-      const replyText = data.reply || "Пустой ответ от модели.";
       replyEl.innerHTML = global.SCSLatex ? global.SCSLatex.renderRichText(replyText) : esc(replyText).replace(/\n/g, "<br>");
 
       // Кнопки вставки ответа AI прямо на слайд

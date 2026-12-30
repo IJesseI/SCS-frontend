@@ -213,26 +213,10 @@
   }
 
   function latexToJsExpr(raw) {
-    let s = String(raw || "").trim();
-    if (!s) return "";
-    s = s.replace(/^\$+|\$+$/g, "").replace(/^(?:y|f\s*\(\s*x\s*\))\s*=\s*/i, "");
-    for (let i = 0; i < 4; i++) {
-      s = s.replace(/\\d?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "(($1)/($2))");
+    if (global.SCSGraph && typeof global.SCSGraph.latexToJsExpr === "function") {
+      return global.SCSGraph.latexToJsExpr(raw);
     }
-    s = s.replace(/\\sqrt\s*\{([^{}]*)\}/g, "sqrt($1)");
-    s = s.replace(/\^\s*\{([^{}]*)\}/g, "**($1)");
-    s = s.replace(/\^\s*([a-zA-Z0-9]+)/g, "**($1)");
-    s = s.replace(/\\left\||\\right\|/g, "|");
-    s = s.replace(/\|([^|]+)\|/g, "abs($1)");
-    s = s.replace(/\\cdot|\\times/g, "*");
-    s = s.replace(/\\pi\b/g, "PI");
-    s = s.replace(/\\left|\\right/g, "");
-    s = s.replace(/\\(sin|cos|tan|asin|acos|atan|sinh|cosh|tanh|exp|abs|floor|ceil)\b/g, "$1");
-    s = s.replace(/\\ln\b/g, "log");
-    s = s.replace(/\\log_?\{?10\}?/g, "log10");
-    s = s.replace(/\{/g, "(").replace(/\}/g, ")");
-    s = s.replace(/\b(sin|cos|tan|sqrt|log|log10|exp|abs)\s+\(/g, "$1(");
-    return s;
+    return String(raw || "").trim();
   }
 
   function createDefaultElement(type, themeInput, makeId, overrides) {
@@ -633,7 +617,7 @@
     THEMES,
     FONT_FAMILIES,
     LAYOUTS,
-    SYMBOL_CATEGORIES,
+    SYMBOL_CATEGORIES: (global.SCSSymbols && global.SCSSymbols.categories) || SYMBOL_CATEGORIES,
     getTheme,
     resolveThemeColor,
     latexToJsExpr,

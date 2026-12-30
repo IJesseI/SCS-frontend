@@ -1,0 +1,162 @@
+/* SCS Shared — Единые стили локального рендерера LaTeX (для editor.html и presentations/slides.html) */
+.scs-math {
+  font-family: "Cambria Math", "STIX Two Math", Georgia, "Times New Roman", serif;
+  display: inline;
+  line-height: 1.45;
+}
+.scs-math-display {
+  display: block;
+  text-align: center;
+  margin: 8px 0;
+  font-size: 1.12em;
+}
+.scs-m-var { font-style: italic; padding-right: 1px; }
+.scs-m-op { padding: 0 3px; }
+.scs-m-sym { padding: 0 1px; }
+.scs-m-bold { font-weight: 700; font-style: normal; }
+.scs-m-text, .scs-m-rm {
+  font-style: normal;
+  font-family: system-ui, sans-serif;
+  font-size: 0.92em;
+  padding: 0 2px;
+}
+.scs-m-bb { font-weight: 600; font-style: normal; }
+.scs-m-overline { border-top: 1px solid currentColor; padding-top: 1px; display: inline-block; }
+.scs-m-underline { border-bottom: 1px solid currentColor; padding-bottom: 1px; display: inline-block; }
+.scs-m-accent {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: baseline;
+  line-height: 1;
+}
+.scs-m-accent-mark {
+  font-size: 0.65em;
+  line-height: 0.35;
+  margin-bottom: -0.22em;
+  user-select: none;
+}
+.scs-m-accent-body { display: inline-block; min-width: 0.4em; }
+.scs-m-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  margin: 0 3px;
+  font-size: 0.88em;
+}
+.scs-m-num {
+  padding: 0 4px 1px;
+  border-bottom: 1px solid currentColor;
+  width: 100%;
+  text-align: center;
+}
+.scs-m-den { padding: 1px 4px 0; text-align: center; }
+.scs-m-sqrt {
+  display: inline-flex;
+  align-items: stretch;
+  vertical-align: middle;
+  margin: 0 2px;
+}
+.scs-m-root-deg { font-size: 0.65em; margin-right: -2px; }
+.scs-m-rad { font-size: 1.15em; line-height: 1; }
+.scs-m-radicand { border-top: 1px solid currentColor; padding: 1px 3px 0; }
+.scs-m-base-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+.scs-m-base {
+  display: inline-block;
+  min-width: 0.45em;
+  min-height: 1em;
+  line-height: 1;
+}
+.scs-m-base:empty::before { content: "\200B"; }
+.scs-m-sub {
+  font-size: 0.72em;
+  line-height: 1;
+  transform: translateY(0.28em);
+  margin-left: 1px;
+  display: inline-block;
+  min-width: 0.35em;
+}
+.scs-m-sup {
+  font-size: 0.72em;
+  line-height: 1;
+  transform: translateY(-0.42em);
+  margin-left: 1px;
+  display: inline-block;
+  min-width: 0.35em;
+}
+.scs-m-subsup {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  font-size: 0.68em;
+  line-height: 1.05;
+  margin-left: 1px;
+  vertical-align: middle;
+}
+.scs-m-subsup sup, .scs-m-subsup sub {
+  transform: none;
+  vertical-align: baseline;
+  font-size: 1em;
+  line-height: 1.05;
+  display: block;
+}
+.scs-m-bigop {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  margin: 0 3px;
+  line-height: 1;
+}
+.scs-m-bigsym { font-size: 1.35em; }
+.scs-m-bigfn { font-style: normal; font-size: 0.95em; }
+.scs-m-lim-sup, .scs-m-lim-sub { font-size: 0.68em; }
+.scs-m-matrix {
+  display: inline-flex;
+  align-items: stretch;
+  vertical-align: middle;
+  margin: 4px 6px;
+}
+.scs-m-delim-svg {
+  display: flex;
+  align-items: stretch;
+  width: 10px;
+  flex-shrink: 0;
+}
+.scs-m-delim-svg svg { width: 100%; height: 100%; display: block; }
+.scs-m-table { border-collapse: separate; border-spacing: 10px 4px; }
+.scs-m-cell {
+  padding: 2px 6px;
+  text-align: center;
+  vertical-align: middle;
+  min-width: 24px;
+}
+.scs-m-cases {
+  display: inline-flex;
+  align-items: stretch;
+  vertical-align: middle;
+  margin: 4px 6px;
+}
+.scs-m-cases-brace {
+  display: flex;
+  align-items: stretch;
+  width: 14px;
+  flex-shrink: 0;
+  margin-right: 4px;
+}
+.scs-m-cases-brace-svg { width: 14px; height: 100%; display: block; }
+.scs-m-cases-table { border-collapse: separate; border-spacing: 10px 4px; }
+.scs-m-case-cell {
+  padding: 2px 6px;
+  text-align: left;
+  vertical-align: middle;
+  min-width: 36px;
+  min-height: 1.2em;
+}
+.scs-m-case-cell:empty::before { content: "\200B"; }
