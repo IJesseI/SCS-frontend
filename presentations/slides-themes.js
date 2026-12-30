@@ -1,7 +1,7 @@
 /* SCS Presentations — Темы оформления, макеты слайдов и фабрики элементов */
 (function (global) {
-  const SLIDE_WIDTH = 960;
-  const SLIDE_HEIGHT = 540;
+  const SLIDE_WIDTH = 1280;
+  const SLIDE_HEIGHT = 720;
 
   const THEMES = [
     {

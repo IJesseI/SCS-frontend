@@ -387,9 +387,9 @@ body {
 }
 
 .slide-thumb-scaler {
-  width: 960px;
-  height: 540px;
-  transform: scale(0.2);
+  width: 1280px;
+  height: 720px;
+  transform: scale(0.15);
   transform-origin: top left;
 }
 
@@ -493,11 +493,11 @@ body {
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--border-strong);
 }
 
-/* === Поверхность слайда 960x540 (единая для холста, миниатюр, PDF и показа) === */
+/* === Поверхность слайда 1280x720 (PowerPoint Widescreen 16:9 — 13.333in × 7.5in при 96 DPI) === */
 .slide-surface {
   position: relative;
-  width: 960px;
-  height: 540px;
+  width: 1280px;
+  height: 720px;
   overflow: hidden;
   user-select: none;
   transform-origin: top left;
@@ -1288,7 +1288,7 @@ body {
 
 @media print {
   @page {
-    size: 10in 5.625in;
+    size: 13.333in 7.5in;
     margin: 0;
   }
   html, body {
@@ -1305,8 +1305,8 @@ body {
     display: block !important;
   }
   .print-slide-page {
-    width: 960px;
-    height: 540px;
+    width: 1280px;
+    height: 720px;
     overflow: hidden;
     page-break-after: always;
     break-after: page;

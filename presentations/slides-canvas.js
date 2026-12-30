@@ -579,7 +579,7 @@
     const sel = Core.getSelectedElements();
     if (selInfo) {
       if (!sel.length) {
-        selInfo.textContent = "Холст 960×540 (16:9) · Двойной клик по блоку — редактировать";
+        selInfo.textContent = "Холст 1280×720 (PowerPoint 16:9) · Двойной клик по блоку — редактировать";
       } else if (sel.length === 1) {
         const el = sel[0];
         selInfo.textContent = `${elementTypeLabel(el.type)} · X:${Math.round(el.x)} Y:${Math.round(el.y)} · ${Math.round(el.w)}×${Math.round(el.h)}px`;

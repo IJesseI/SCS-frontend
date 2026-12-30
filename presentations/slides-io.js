@@ -361,7 +361,7 @@
 
     try {
       const pptx = new PptxGenJS();
-      pptx.layout = "LAYOUT_16x9"; // 10in × 5.625in = 960×540 при 96 DPI
+      pptx.layout = "LAYOUT_WIDE"; // 13.333in × 7.5in = 1280×720 при 96 DPI (PowerPoint Widescreen)
       pptx.title = deck.title || "SCS Presentation";
       pptx.author = "SCS Platform";
 

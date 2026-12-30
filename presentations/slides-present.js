@@ -89,7 +89,7 @@
       item.className = "present-grid-item" + (i === slideIdx ? " active" : "");
       item.innerHTML = `<div style="font-size:11px;color:#94a3b8;font-weight:600;">Слайд ${i + 1}</div>
         <div style="width:192px;height:108px;overflow:hidden;border:1px solid rgba(148,163,184,0.25);pointer-events:none;">
-          <div style="width:960px;height:540px;transform:scale(0.2);transform-origin:top left;"></div>
+          <div style="width:1280px;height:720px;transform:scale(0.15);transform-origin:top left;"></div>
         </div>`;
       item.querySelector("div > div").appendChild(Canvas.renderSlideToDom(s, theme, { interactive: false, graphDpr: 1 }));
       item.addEventListener("click", () => {
