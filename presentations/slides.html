@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Fira+Code:wght@400;600&family=IBM+Plex+Mono:wght@400;600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Lato:ital,wght@0,400;0,700;1,400&family=Lora:ital,wght@0,400;0,600;1,400&family=Marck+Script&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;600;700&family=Nunito:wght@400;600;700&family=Open+Sans:ital,wght@0,400;0,600;1,400&family=Oswald:wght@400;600&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Raleway:wght@400;600;700&family=Roboto:ital,wght@0,400;0,700;1,400&family=Source+Code+Pro:wght@400;600&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&family=Ubuntu:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="../shared/latex.css?v=1" />
-  <link rel="stylesheet" href="slides.css?v=5" />
+  <link rel="stylesheet" href="slides.css?v=6" />
 </head>
 <body>
   <!-- Верхняя шапка -->
@@ -61,6 +61,9 @@
       </div>
     </div>
   </header>
+
+  <!-- Полоса вкладок презентаций в стиле Блокнота Windows -->
+  <div class="pres-tabs-strip" id="pres-tabs-strip" role="tablist" aria-label="Открытые презентации"></div>
 
   <!-- Лента с вкладками (как в editor.html: Текст, Стили, Таблицы, Вставка, Калькулятор, Слайд и размер) -->
   <div class="ribbon-shell">
@@ -150,6 +153,38 @@
       <div class="stage-viewport" id="stage-viewport">
         <div class="stage-scale-box" id="stage-scale-box"></div>
       </div>
+
+      <!-- Вкладка-лист пресета (как в editor.html) -->
+      <section class="preset-sheet-view hidden" id="slides-preset-view">
+        <div class="preset-sheet-header">
+          <button type="button" class="flat-btn sm" id="sp-back-btn" title="Вернуться к слайдам">← К слайдам</button>
+          <input type="text" id="sp-name-input" class="insp-input" style="max-width:260px;font-weight:600;" placeholder="Название пресета..." />
+          <input type="color" id="sp-color-input" class="insp-color" style="width:38px;" value="#6366f1" title="Цвет пресета" />
+          <select id="sp-folder-select" class="insp-select" style="max-width:170px;">
+            <option value="">Без папки</option>
+          </select>
+          <button type="button" class="flat-btn sm danger" id="sp-delete-btn">Удалить пресет</button>
+        </div>
+
+        <div class="preset-composer-card">
+          <div class="preset-composer-top">
+            <span class="panel-title" id="sp-active-formula-label">Формула #1 (LaTeX)</span>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="flat-btn sm accent-outline" id="sp-insert-slide-btn">Вставить на слайд</button>
+              <button type="button" class="flat-btn sm primary" id="sp-new-formula-btn">Начать новую формулу</button>
+            </div>
+          </div>
+          <input type="text" id="sp-latex-input" class="insp-input" style="font-family:'JetBrains Mono',monospace;font-size:14px;padding:9px 10px;" placeholder="Введи LaTeX, например: x_{1}^{2} + \frac{a}{b}" autocomplete="off" />
+          <div class="formula-preview-box" id="sp-live-preview">Пустая формула</div>
+          <div class="symbol-tabs" id="sp-symbol-tabs"></div>
+          <div class="symbol-grid" id="sp-symbol-grid"></div>
+        </div>
+
+        <div class="preset-paper-card">
+          <div class="panel-title" style="margin-bottom:8px;">Формулы на этом листе (нажмите на блок, чтобы редактировать)</div>
+          <div class="sp-formulas-list" id="sp-formulas-list"></div>
+        </div>
+      </section>
 
       <!-- Статус-бар (без заметок) -->
       <div class="stage-statusbar">
@@ -544,8 +579,8 @@
 
   <!-- Модули презентаций -->
   <script src="slides-themes.js?v=3"></script>
-  <script src="slides-core.js?v=2"></script>
-  <script src="slides-tools.js?v=1"></script>
+  <script src="slides-core.js?v=3"></script>
+  <script src="slides-tools.js?v=2"></script>
   <script src="slides-canvas.js?v=6"></script>
   <script src="slides-io.js?v=3"></script>
   <script src="slides-present.js?v=4"></script>

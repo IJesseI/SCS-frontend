@@ -3,6 +3,7 @@
   const T = global.SCSSlidesThemes;
 
   const STORAGE_DRAFT_KEY = "scs-slides-draft-v1";
+  const STORAGE_TABS_KEY = "scs-slides-tabs-v1";
   const STORAGE_WORKS_KEY = "scs-profile-works-v1";
   const STORAGE_USER_PROFILE_KEY = "scs-user-profile-v1";
   const STORAGE_PRESETS_KEY = "scs-editor-presets-v1";
@@ -12,6 +13,8 @@
 
   const listeners = new Map();
   let deck = null;
+  let openTabs = [];
+  let activeView = { kind: "deck", deckId: null };
   let selectedIds = [];
   let activeWorkId = null;
   let activeWorkPrivate = false;
@@ -733,10 +736,138 @@
     try {
       const payload = { deck, activeWorkId, activeWorkPrivate, savedAt: Date.now() };
       localStorage.setItem(STORAGE_DRAFT_KEY, JSON.stringify(payload));
+      syncCurrentDeckIntoTabs();
+      try {
+        localStorage.setItem(STORAGE_TABS_KEY, JSON.stringify({
+          activeDeckId: deck.id,
+          tabs: openTabs.map(t => ({
+            id: t.id,
+            deck: t.deck,
+            activeWorkId: t.activeWorkId || null,
+            activeWorkPrivate: Boolean(t.activeWorkPrivate)
+          }))
+        }));
+      } catch {}
       emit("saved", { mode: silent ? "auto" : "draft", at: payload.savedAt });
     } catch {
       emit("error", { message: "Локальное хранилище переполнено — скачайте резервную копию JSON." });
     }
+  }
+
+  function syncCurrentDeckIntoTabs() {
+    if (!deck) return;
+    const idx = openTabs.findIndex(t => t.id === deck.id);
+    const entry = {
+      id: deck.id,
+      deck: clone(deck),
+      activeWorkId: activeWorkId || null,
+      activeWorkPrivate: Boolean(activeWorkPrivate)
+    };
+    if (idx >= 0) openTabs[idx] = entry;
+    else openTabs.push(entry);
+  }
+
+  function getOpenTabs() {
+    if (deck) syncCurrentDeckIntoTabs();
+    return openTabs.map(t => ({
+      id: t.id,
+      title: (t.deck?.title || "").trim() || "Без названия",
+      slidesCount: t.deck?.slides?.length || 1
+    }));
+  }
+
+  function getActiveView() {
+    return { ...activeView };
+  }
+
+  function createDeckTab(themeId = "scs-dark") {
+    if (deck) syncCurrentDeckIntoTabs();
+    const newDeck = normalizeDeck(buildStarterDeck(themeId));
+    const n = openTabs.length + 1;
+    if (n > 1) newDeck.title = `Презентация ${n}`;
+    openTabs.push({ id: newDeck.id, deck: clone(newDeck), activeWorkId: null, activeWorkPrivate: false });
+    activeWorkId = null;
+    activeWorkPrivate = false;
+    undoStack = [];
+    redoStack = [];
+    lastCoalesceKey = null;
+    deck = newDeck;
+    selectedIds = [];
+    activeView = { kind: "deck", deckId: deck.id };
+    saveDraft(true);
+    emit("view", activeView);
+    emit("tabs", { activeDeckId: deck.id, tabs: getOpenTabs() });
+    emit("change", { reason: "tab-create" });
+    emit("meta", { title: deck.title, tag: deck.tag });
+    emit("history", { canUndo: false, canRedo: false });
+    emit("privacy", { isPrivate: false, hasWork: false });
+    return deck;
+  }
+
+  function switchDeckTab(deckId) {
+    if (!deckId) return false;
+    if (deck) syncCurrentDeckIntoTabs();
+    const found = openTabs.find(t => t.id === deckId);
+    if (!found) return false;
+    if (deck && deck.id === deckId && activeView.kind === "deck") return true;
+    deck = normalizeDeck(found.deck);
+    activeWorkId = found.activeWorkId || null;
+    activeWorkPrivate = Boolean(found.activeWorkPrivate);
+    undoStack = [];
+    redoStack = [];
+    lastCoalesceKey = null;
+    selectedIds = [];
+    activeView = { kind: "deck", deckId: deck.id };
+    saveDraft(true);
+    emit("view", activeView);
+    emit("tabs", { activeDeckId: deck.id, tabs: getOpenTabs() });
+    emit("change", { reason: "tab-switch" });
+    emit("meta", { title: deck.title, tag: deck.tag });
+    emit("history", { canUndo: false, canRedo: false });
+    emit("privacy", { isPrivate: activeWorkPrivate, hasWork: Boolean(activeWorkId) });
+    return true;
+  }
+
+  function closeDeckTab(deckId) {
+    if (openTabs.length <= 1) return false;
+    const idx = openTabs.findIndex(t => t.id === deckId);
+    if (idx < 0) return false;
+    const wasActive = deck && deck.id === deckId;
+    openTabs.splice(idx, 1);
+    if (wasActive) {
+      const next = openTabs[Math.max(0, idx - 1)];
+      deck = normalizeDeck(next.deck);
+      activeWorkId = next.activeWorkId || null;
+      activeWorkPrivate = Boolean(next.activeWorkPrivate);
+      undoStack = [];
+      redoStack = [];
+      selectedIds = [];
+      activeView = { kind: "deck", deckId: deck.id };
+      saveDraft(true);
+      emit("view", activeView);
+      emit("tabs", { activeDeckId: deck.id, tabs: getOpenTabs() });
+      emit("change", { reason: "tab-close" });
+      emit("meta", { title: deck.title, tag: deck.tag });
+      emit("privacy", { isPrivate: activeWorkPrivate, hasWork: Boolean(activeWorkId) });
+    } else {
+      saveDraft(true);
+      emit("tabs", { activeDeckId: deck?.id, tabs: getOpenTabs() });
+    }
+    return true;
+  }
+
+  function openPresetTab(presetId) {
+    if (!presetId) return;
+    activeView = { kind: "preset", presetId };
+    emit("view", activeView);
+    emit("tabs", { activeDeckId: deck?.id, tabs: getOpenTabs() });
+  }
+
+  function closePresetTab() {
+    if (!deck) return;
+    activeView = { kind: "deck", deckId: deck.id };
+    emit("view", activeView);
+    emit("tabs", { activeDeckId: deck.id, tabs: getOpenTabs() });
   }
 
   function scheduleDraftSave() {
@@ -808,9 +939,13 @@
     }
     deck = normalized;
     selectedIds = [];
+    activeView = { kind: "deck", deckId: deck.id };
     if (opts.workId !== undefined) activeWorkId = opts.workId;
     if (opts.isPrivate !== undefined) activeWorkPrivate = Boolean(opts.isPrivate);
+    syncCurrentDeckIntoTabs();
     saveDraft(true);
+    emit("view", activeView);
+    emit("tabs", { activeDeckId: deck.id, tabs: getOpenTabs() });
     emit("change", { reason: "load" });
     emit("history", { canUndo: undoStack.length > 0, canRedo: redoStack.length > 0 });
     emit("privacy", { isPrivate: activeWorkPrivate, hasWork: Boolean(activeWorkId) });
@@ -840,7 +975,38 @@
       }
     }
 
-    if (isNew) return createNewDeck();
+    if (isNew) {
+      openTabs = [];
+      return createNewDeck();
+    }
+
+    try {
+      const tabsRaw = localStorage.getItem(STORAGE_TABS_KEY);
+      if (tabsRaw) {
+        const parsedTabs = JSON.parse(tabsRaw);
+        if (parsedTabs && Array.isArray(parsedTabs.tabs) && parsedTabs.tabs.length) {
+          openTabs = parsedTabs.tabs
+            .filter(t => t && t.deck)
+            .map(t => {
+              const norm = normalizeDeck(t.deck);
+              return {
+                id: norm.id,
+                deck: norm,
+                activeWorkId: t.activeWorkId || null,
+                activeWorkPrivate: Boolean(t.activeWorkPrivate)
+              };
+            });
+          if (openTabs.length) {
+            const target = openTabs.find(t => t.id === parsedTabs.activeDeckId) || openTabs[0];
+            return loadDeck(target.deck, {
+              resetHistory: true,
+              workId: target.activeWorkId,
+              isPrivate: target.activeWorkPrivate
+            });
+          }
+        }
+      }
+    } catch {}
 
     try {
       const draftRaw = localStorage.getItem(STORAGE_DRAFT_KEY);
@@ -865,12 +1031,20 @@
 
   global.SCSSlidesCore = {
     STORAGE_DRAFT_KEY,
+    STORAGE_TABS_KEY,
     STORAGE_WORKS_KEY,
     STORAGE_PRESETS_KEY,
     STORAGE_PRESET_FOLDERS_KEY,
     makeId,
     sanitizeEmbedUrl,
     getSlideSize,
+    getOpenTabs,
+    getActiveView,
+    createDeckTab,
+    switchDeckTab,
+    closeDeckTab,
+    openPresetTab,
+    closePresetTab,
     on,
     off,
     emit,

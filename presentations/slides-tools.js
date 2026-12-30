@@ -199,15 +199,14 @@
         const st = p.color ? `style="border-color:${esc(p.color)};color:${esc(p.color)};"` : "";
         return `
           <div class="preset-chip-pill" ${st}>
-            <span>${esc(p.name || "Пресет")} (${(p.formulas || []).filter(f => f.latex?.trim()).length})</span>
-            <button type="button" class="thumb-mini-btn" data-add-to-preset="${esc(p.id)}" title="Добавить формулу в пресет">+</button>
+            <button type="button" class="thumb-mini-btn" style="border:none;background:transparent;width:auto;padding:0 2px;color:inherit;font-size:11px;font-weight:500;" data-open-preset="${esc(p.id)}" title="Открыть вкладку пресета">${esc(p.name || "Пресет")} (${(p.formulas || []).filter(f => f.latex?.trim()).length})</button>
             <button type="button" class="thumb-mini-btn danger" data-del-preset="${esc(p.id)}" title="Удалить пресет">×</button>
           </div>
         `;
       }).join("");
 
-      chipsEl.querySelectorAll("[data-add-to-preset]").forEach(btn => {
-        btn.addEventListener("click", () => promptAddFormulaToPreset(btn.dataset.addToPreset));
+      chipsEl.querySelectorAll("[data-open-preset]").forEach(btn => {
+        btn.addEventListener("click", () => openPresetSheet(btn.dataset.openPreset));
       });
       chipsEl.querySelectorAll("[data-del-preset]").forEach(btn => {
         btn.addEventListener("click", () => {
@@ -215,6 +214,10 @@
           const target = list.find(x => x.id === btn.dataset.delPreset);
           if (!target || !confirm(`Удалить пресет «${target.name}»?`)) return;
           Core.saveSharedPresets(list.filter(x => x.id !== target.id));
+          if (activePresetSheetId === target.id) {
+            activePresetSheetId = null;
+            Core.closePresetTab();
+          }
           toast(`Пресет «${target.name}» удалён`);
         });
       });
@@ -253,20 +256,185 @@
     });
   }
 
-  function createSharedPreset() {
-    const name = prompt("Название нового пресета:");
-    if (!name || !name.trim()) return;
-    const latex = prompt("Первая формула LaTeX (необязательно):", "a^2 + b^2 = c^2") || "";
+  /* =====================================================================
+     2b. ВКЛАДКИ ПРЕЗЕНТАЦИЙ (в стиле Блокнота Windows) И ЛИСТ ПРЕСЕТА
+     ===================================================================== */
+  let activePresetSheetId = null;
+  let activePresetFormulaIdx = 0;
+  let activeSpSymCat = 0;
+
+  function renderTabsStrip() {
+    const strip = document.getElementById("pres-tabs-strip");
+    if (!strip) return;
+    const tabs = Core.getOpenTabs();
+    const view = Core.getActiveView();
+    const presets = Core.loadSharedPresets();
+    const activePreset = view.kind === "preset" ? presets.find(p => p.id === view.presetId) : null;
+
+    strip.innerHTML = tabs.map(t => {
+      const isAct = view.kind === "deck" && view.deckId === t.id;
+      const closeBtn = tabs.length > 1
+        ? `<button type="button" class="pres-tab-close" data-close-tab="${esc(t.id)}" title="Закрыть презентацию">×</button>`
+        : "";
+      return `<div class="pres-tab-item ${isAct ? "active" : ""}" role="tab" aria-selected="${isAct}" data-switch-tab="${esc(t.id)}" title="${esc(t.title)}">
+        <span class="pres-tab-title">${esc(t.title)}</span>${closeBtn}
+      </div>`;
+    }).join("")
+    + (activePreset ? `<div class="pres-tab-item active" role="tab" aria-selected="true" title="Пресет: ${esc(activePreset.name || "Пресет")}">
+        <span class="pres-tab-title" style="color:${esc(activePreset.color || "#a5b4fc")};">Пресет: ${esc(activePreset.name || "Пресет")}</span>
+        <button type="button" class="pres-tab-close" id="sp-tab-close-btn" title="Закрыть вкладку пресета">×</button>
+      </div>` : "")
+    + `<button type="button" class="pres-tab-add" id="pres-tab-add-btn" title="Новая презентация">+</button>`;
+
+    strip.querySelectorAll("[data-switch-tab]").forEach(el => {
+      el.addEventListener("click", (e) => {
+        if (e.target.closest("[data-close-tab]")) return;
+        Core.switchDeckTab(el.dataset.switchTab);
+      });
+    });
+    strip.querySelectorAll("[data-close-tab]").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        Core.closeDeckTab(btn.dataset.closeTab);
+      });
+    });
+    strip.querySelector("#sp-tab-close-btn")?.addEventListener("click", () => {
+      activePresetSheetId = null;
+      Core.closePresetTab();
+    });
+    strip.querySelector("#pres-tab-add-btn")?.addEventListener("click", () => {
+      Core.createDeckTab();
+      toast("Создана новая презентация");
+    });
+  }
+
+  function applyActiveView() {
+    const view = Core.getActiveView();
+    const vp = document.getElementById("stage-viewport");
+    const pv = document.getElementById("slides-preset-view");
+    const isPreset = view.kind === "preset";
+    vp?.classList.toggle("hidden", isPreset);
+    pv?.classList.toggle("hidden", !isPreset);
+    if (isPreset && view.presetId) {
+      activePresetSheetId = view.presetId;
+      renderPresetSheet();
+    }
+    renderTabsStrip();
+  }
+
+  function openPresetSheet(presetId) {
+    activePresetSheetId = presetId;
+    activePresetFormulaIdx = 0;
+    Core.openPresetTab(presetId);
+    renderPresetSheet();
+  }
+
+  function renderSpSymbolPalette() {
+    const cats = (global.SCSSymbols && global.SCSSymbols.categories) || [];
+    const tabsEl = document.getElementById("sp-symbol-tabs");
+    const gridEl = document.getElementById("sp-symbol-grid");
+    if (!tabsEl || !gridEl || !cats.length) return;
+    tabsEl.innerHTML = cats.map((c, idx) =>
+      `<button type="button" class="symbol-tab ${idx === activeSpSymCat ? "active" : ""}" data-sp-sym-cat="${idx}">${esc(c.name)}</button>`
+    ).join("");
+    tabsEl.querySelectorAll("[data-sp-sym-cat]").forEach(b => {
+      b.addEventListener("click", () => { activeSpSymCat = Number(b.dataset.spSymCat); renderSpSymbolPalette(); });
+    });
+    const items = cats[activeSpSymCat]?.items || [];
+    gridEl.innerHTML = items.map(it =>
+      `<button type="button" class="symbol-btn" data-sp-tok="${esc(it.latex)}" title="${esc(it.label || it.latex)}">${esc(it.label || it.latex)}</button>`
+    ).join("");
+    gridEl.querySelectorAll("[data-sp-tok]").forEach(b => {
+      b.addEventListener("click", () => {
+        const inp = document.getElementById("sp-latex-input");
+        if (!inp) return;
+        const s = inp.selectionStart ?? inp.value.length;
+        const e = inp.selectionEnd ?? inp.value.length;
+        inp.setRangeText(b.dataset.spTok, s, e, "end");
+        inp.dispatchEvent(new Event("input"));
+        inp.focus();
+      });
+    });
+  }
+
+  function renderPresetSheet() {
     const list = Core.loadSharedPresets();
-    list.push({
-      id: Core.makeId("pr"),
-      name: name.trim(),
+    const preset = list.find(p => p.id === activePresetSheetId);
+    if (!preset) { Core.closePresetTab(); return; }
+    preset.formulas = Array.isArray(preset.formulas) ? preset.formulas : [];
+    if (!preset.formulas.length) preset.formulas.push({ id: Core.makeId("f"), latex: "" });
+    if (activePresetFormulaIdx >= preset.formulas.length) activePresetFormulaIdx = preset.formulas.length - 1;
+
+    const nameInp = document.getElementById("sp-name-input");
+    const colInp = document.getElementById("sp-color-input");
+    const folderSel = document.getElementById("sp-folder-select");
+    const lbl = document.getElementById("sp-active-formula-label");
+    const latexInp = document.getElementById("sp-latex-input");
+    const prev = document.getElementById("sp-live-preview");
+    const fList = document.getElementById("sp-formulas-list");
+
+    if (nameInp && document.activeElement !== nameInp) nameInp.value = preset.name || "";
+    if (colInp) colInp.value = preset.color || "#6366f1";
+    if (folderSel) {
+      const folders = Core.loadSharedPresetFolders();
+      folderSel.innerHTML = `<option value="">Без папки</option>` +
+        folders.map(f => `<option value="${esc(f.id)}" ${preset.folderId === f.id ? "selected" : ""}>${esc(f.name)}</option>`).join("");
+    }
+    const curF = preset.formulas[activePresetFormulaIdx] || preset.formulas[0];
+    if (lbl) lbl.textContent = `Формула #${activePresetFormulaIdx + 1} (LaTeX)`;
+    if (latexInp && document.activeElement !== latexInp) latexInp.value = curF?.latex || "";
+    if (prev) prev.innerHTML = curF?.latex?.trim() ? renderLatexHtml(curF.latex, true) : "Пустая формула";
+
+    if (fList) {
+      fList.innerHTML = preset.formulas.map((f, i) => `
+        <div class="sp-formula-item ${i === activePresetFormulaIdx ? "active" : ""}" data-sp-fidx="${i}">
+          <span style="font-size:11px;color:var(--text-muted);min-width:28px;">#${i + 1}</span>
+          <div class="sp-formula-math">${f.latex?.trim() ? renderLatexHtml(f.latex, false) : `<span style="font-size:12px;color:var(--text-muted);">Пусто</span>`}</div>
+          <button type="button" class="thumb-mini-btn danger" data-sp-fdel="${i}" title="Удалить формулу">×</button>
+        </div>
+      `).join("");
+      fList.querySelectorAll("[data-sp-fidx]").forEach(row => {
+        row.addEventListener("click", (e) => {
+          if (e.target.closest("[data-sp-fdel]")) return;
+          activePresetFormulaIdx = Number(row.dataset.spFidx);
+          renderPresetSheet();
+        });
+      });
+      fList.querySelectorAll("[data-sp-fdel]").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const curList = Core.loadSharedPresets();
+          const target = curList.find(p => p.id === activePresetSheetId);
+          if (!target) return;
+          target.formulas.splice(Number(btn.dataset.spFdel), 1);
+          Core.saveSharedPresets(curList);
+          activePresetFormulaIdx = Math.max(0, Math.min(activePresetFormulaIdx, target.formulas.length - 1));
+          renderPresetSheet();
+        });
+      });
+    }
+    renderSpSymbolPalette();
+  }
+
+  function createSharedPreset() {
+    const list = Core.loadSharedPresets();
+    const id = Core.makeId("pr");
+    const newPreset = {
+      id,
+      name: `Пресет ${list.length + 1}`,
       folderId: activePresetFolderFilter || "",
       color: "#6366f1",
-      formulas: latex.trim() ? [{ id: Core.makeId("f"), latex: latex.trim() }] : []
-    });
+      formulas: [{ id: Core.makeId("f"), latex: "" }]
+    };
+    list.push(newPreset);
     Core.saveSharedPresets(list);
-    toast(`Пресет «${name.trim()}» создан (доступен и в Документе)`);
+    openPresetSheet(id);
+    setTimeout(() => {
+      const inp = document.getElementById("sp-name-input");
+      inp?.focus();
+      inp?.select();
+    }, 30);
+    toast(`Создана вкладка пресета «${newPreset.name}»`);
   }
 
   function promptAddFormulaToPreset(presetId = null, initialLatex = "") {
@@ -775,6 +943,82 @@
      8. ИНИЦИАЛИЗАЦИЯ СОБЫТИЙ
      ===================================================================== */
   function initTools() {
+    // Вкладки презентаций и пресетов
+    Core.on("tabs", renderTabsStrip);
+    Core.on("view", applyActiveView);
+    Core.on("meta", renderTabsStrip);
+    renderTabsStrip();
+
+    document.getElementById("sp-back-btn")?.addEventListener("click", () => {
+      activePresetSheetId = null;
+      Core.closePresetTab();
+    });
+    document.getElementById("sp-name-input")?.addEventListener("input", (e) => {
+      const list = Core.loadSharedPresets();
+      const target = list.find(p => p.id === activePresetSheetId);
+      if (!target) return;
+      target.name = e.target.value;
+      Core.saveSharedPresets(list);
+      renderTabsStrip();
+    });
+    document.getElementById("sp-color-input")?.addEventListener("input", (e) => {
+      const list = Core.loadSharedPresets();
+      const target = list.find(p => p.id === activePresetSheetId);
+      if (!target) return;
+      target.color = e.target.value;
+      Core.saveSharedPresets(list);
+      renderTabsStrip();
+    });
+    document.getElementById("sp-folder-select")?.addEventListener("change", (e) => {
+      const list = Core.loadSharedPresets();
+      const target = list.find(p => p.id === activePresetSheetId);
+      if (!target) return;
+      target.folderId = e.target.value;
+      Core.saveSharedPresets(list);
+    });
+    document.getElementById("sp-delete-btn")?.addEventListener("click", () => {
+      const list = Core.loadSharedPresets();
+      const target = list.find(p => p.id === activePresetSheetId);
+      if (!target || !confirm(`Удалить пресет «${target.name}»?`)) return;
+      Core.saveSharedPresets(list.filter(p => p.id !== target.id));
+      activePresetSheetId = null;
+      Core.closePresetTab();
+      toast(`Пресет «${target.name}» удалён`);
+    });
+    document.getElementById("sp-new-formula-btn")?.addEventListener("click", () => {
+      const list = Core.loadSharedPresets();
+      const target = list.find(p => p.id === activePresetSheetId);
+      if (!target) return;
+      target.formulas = target.formulas || [];
+      target.formulas.push({ id: Core.makeId("f"), latex: "" });
+      activePresetFormulaIdx = target.formulas.length - 1;
+      Core.saveSharedPresets(list);
+      renderPresetSheet();
+      document.getElementById("sp-latex-input")?.focus();
+    });
+    document.getElementById("sp-insert-slide-btn")?.addEventListener("click", () => {
+      const latex = (document.getElementById("sp-latex-input")?.value || "").trim();
+      if (!latex) return toast("Сначала введите формулу");
+      Core.closePresetTab();
+      Core.addElement("formula", { data: { latex, caption: "" } });
+      toast("Формула вставлена на слайд");
+    });
+    document.getElementById("sp-latex-input")?.addEventListener("input", (e) => {
+      const list = Core.loadSharedPresets();
+      const target = list.find(p => p.id === activePresetSheetId);
+      if (!target) return;
+      target.formulas = target.formulas || [{ id: Core.makeId("f"), latex: "" }];
+      if (!target.formulas[activePresetFormulaIdx]) {
+        target.formulas[activePresetFormulaIdx] = { id: Core.makeId("f"), latex: "" };
+      }
+      target.formulas[activePresetFormulaIdx].latex = e.target.value;
+      Core.saveSharedPresets(list);
+      const prev = document.getElementById("sp-live-preview");
+      if (prev) prev.innerHTML = e.target.value.trim() ? renderLatexHtml(e.target.value, true) : "Пустая формула";
+      const row = document.querySelector(`[data-sp-fidx="${activePresetFormulaIdx}"] .sp-formula-math`);
+      if (row) row.innerHTML = e.target.value.trim() ? renderLatexHtml(e.target.value, false) : `<span style="font-size:12px;color:var(--text-muted);">Пусто</span>`;
+    });
+
     // Пресеты
     Core.on("presets", renderPresetsSidebar);
     window.addEventListener("storage", (e) => {

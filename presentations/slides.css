@@ -197,6 +197,124 @@ body {
 .layout-preview-svg { width: 100%; height: auto; aspect-ratio: 16 / 9; display: block; border: 1px solid rgba(148, 163, 184, 0.2); }
 .layout-gallery-name { font-size: 11px; font-weight: 500; color: var(--text); line-height: 1.25; text-align: center; }
 
+/* === Полоса вкладок презентаций в стиле Блокнота Windows === */
+.pres-tabs-strip {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 5px 10px 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  overflow-y: hidden;
+  flex-shrink: 0;
+  min-height: 36px;
+}
+.pres-tab-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 210px;
+  min-width: 110px;
+  padding: 6px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-bottom: none;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.pres-tab-item:hover { background: var(--surface-hover); color: var(--text); }
+.pres-tab-item.active {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--border-strong);
+  border-top: 2px solid var(--accent);
+  font-weight: 600;
+  position: relative;
+  z-index: 2;
+}
+.pres-tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; text-align: left; }
+.pres-tab-close {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.pres-tab-close:hover { background: var(--danger-soft); color: var(--danger); }
+.pres-tab-add {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  font-size: 16px;
+  font-weight: 600;
+  width: 30px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  margin-left: 2px;
+}
+.pres-tab-add:hover { background: var(--surface-hover); border-color: var(--border); color: var(--accent-text); }
+
+/* === Вкладка-лист пресета (как в editor.html) === */
+.preset-sheet-view {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 24px 32px;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.preset-sheet-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.preset-composer-card, .preset-paper-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.preset-composer-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.sp-formulas-list { display: flex; flex-direction: column; gap: 8px; }
+.sp-formula-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+.sp-formula-item:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+.sp-formula-item.active { border-color: var(--accent); background: var(--accent-soft); }
+.sp-formula-math { font-size: 20px; overflow-x: auto; flex: 1; }
+
 /* === Лента с вкладками (как в editor.html) === */
 .ribbon-shell {
   background: var(--surface);
