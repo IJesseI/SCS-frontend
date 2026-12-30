@@ -2,7 +2,7 @@
 window.SCS_CONFIG = Object.assign(
   {
     // Рекомендуется использовать HTTPS на продакшене (чтобы избежать mixed content и шифровать трафик)
-    API_URL: "http://aeagbohztksdqiqzuzrpsp3a.147.45.75.150.sslip.io"
+    API_URL: "/api"
   },
   window.SCS_CONFIG || {}
 );
