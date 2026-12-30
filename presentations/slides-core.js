@@ -99,6 +99,7 @@
     const maxH = Math.max(T.SLIDE_HEIGHT, slideSize?.height || T.SLIDE_HEIGHT);
     const el = {
       id: typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : makeId("el"),
+      groupId: typeof raw.groupId === "string" && raw.groupId.trim() ? raw.groupId.trim() : null,
       morphKey: typeof raw.morphKey === "string" && raw.morphKey.trim() ? raw.morphKey.trim() : (typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : null),
       type,
       x: clamp(raw.x !== undefined ? raw.x : def.x, -600, maxW + 400),
@@ -161,6 +162,67 @@
     };
   }
 
+  function createDefaultMaster() {
+    return {
+      enabled: false,
+      headingFont: "",
+      bodyFont: "",
+      accentColor: "",
+      bgColor: "",
+      bgGradientEnabled: false,
+      bgColor2: "#1e1b4b",
+      bgAngle: 135,
+      topBarHeight: 0,
+      bottomBarHeight: 0,
+      logoSrc: "",
+      logoPos: "top-right",
+      logoWidth: 110,
+      logoOpacity: 0.9,
+      hideOnFirst: false
+    };
+  }
+
+  function normalizeMaster(raw) {
+    const def = createDefaultMaster();
+    if (!raw || typeof raw !== "object") return def;
+    const validPos = ["top-left", "top-right", "bottom-left", "bottom-right"];
+    return {
+      enabled: Boolean(raw.enabled),
+      headingFont: typeof raw.headingFont === "string" ? raw.headingFont.trim() : "",
+      bodyFont: typeof raw.bodyFont === "string" ? raw.bodyFont.trim() : "",
+      accentColor: typeof raw.accentColor === "string" ? raw.accentColor.trim() : "",
+      bgColor: typeof raw.bgColor === "string" ? raw.bgColor.trim() : "",
+      bgGradientEnabled: Boolean(raw.bgGradientEnabled),
+      bgColor2: typeof raw.bgColor2 === "string" && raw.bgColor2.trim() ? raw.bgColor2.trim() : def.bgColor2,
+      bgAngle: Math.round(clamp(raw.bgAngle ?? 135, 0, 360)),
+      topBarHeight: Math.round(clamp(raw.topBarHeight ?? 0, 0, 28)),
+      bottomBarHeight: Math.round(clamp(raw.bottomBarHeight ?? 0, 0, 28)),
+      logoSrc: sanitizeImageUrl(raw.logoSrc),
+      logoPos: validPos.includes(raw.logoPos) ? raw.logoPos : "top-right",
+      logoWidth: Math.round(clamp(raw.logoWidth ?? 110, 32, 360)),
+      logoOpacity: clamp(raw.logoOpacity ?? 0.9, 0.1, 1),
+      hideOnFirst: Boolean(raw.hideOnFirst)
+    };
+  }
+
+  function getEffectiveTheme(targetDeck = deck) {
+    const base = T.getTheme(targetDeck?.themeId);
+    const m = targetDeck?.master;
+    if (!m || !m.enabled) return base;
+    const bg = m.bgColor || base.bg;
+    const bgGradient = m.bgGradientEnabled
+      ? `linear-gradient(${Number(m.bgAngle ?? 135)}deg, ${bg}, ${m.bgColor2 || base.surface})`
+      : (m.bgColor ? m.bgColor : base.bgGradient);
+    return {
+      ...base,
+      headingFont: m.headingFont || base.headingFont,
+      bodyFont: m.bodyFont || base.bodyFont,
+      accent: m.accentColor || base.accent,
+      bg,
+      bgGradient
+    };
+  }
+
   function normalizeDeck(raw) {
     const themeId = raw && typeof raw.themeId === "string" ? T.getTheme(raw.themeId).id : T.THEMES[0].id;
     const theme = T.getTheme(themeId);
@@ -184,6 +246,11 @@
       themeId,
       width: deckW,
       height: deckH,
+      master: normalizeMaster(raw?.master),
+      hfConfig: raw?.hfConfig && typeof raw.hfConfig === "object" ? clone(raw.hfConfig) : undefined,
+      showSlideNumbers: Boolean(raw?.showSlideNumbers),
+      slideNumberFormat: raw?.slideNumberFormat || "n-of-total",
+      slideNumberPos: raw?.slideNumberPos || "bottom-right",
       activeSlideId,
       slides
     };
@@ -216,6 +283,7 @@
       themeId: theme.id,
       width: T.SLIDE_WIDTH,
       height: T.SLIDE_HEIGHT,
+      master: createDefaultMaster(),
       activeSlideId: s1.id,
       slides: [s1]
     };
@@ -271,7 +339,7 @@
     const activeSlide = getActiveSlide();
     return {
       deck,
-      theme: T.getTheme(deck?.themeId),
+      theme: getEffectiveTheme(deck),
       activeSlide,
       slideSize: getSlideSize(activeSlide, deck),
       selectedIds: [...selectedIds],
@@ -402,11 +470,20 @@
     pushHistory();
     const copy = clone(deck.slides[idx]);
     copy.id = makeId("slide");
-    copy.elements = copy.elements.map(e => ({
-      ...e,
-      morphKey: e.morphKey || e.id,
-      id: makeId("el")
-    }));
+    const groupMap = new Map();
+    copy.elements = copy.elements.map(e => {
+      let nextGroup = null;
+      if (e.groupId) {
+        if (!groupMap.has(e.groupId)) groupMap.set(e.groupId, makeId("grp"));
+        nextGroup = groupMap.get(e.groupId);
+      }
+      return {
+        ...e,
+        groupId: nextGroup,
+        morphKey: e.morphKey || e.id,
+        id: makeId("el")
+      };
+    });
     deck.slides.splice(idx + 1, 0, copy);
     deck.activeSlideId = copy.id;
     selectedIds = [];
@@ -491,20 +568,175 @@
     return maxOrd + 1;
   }
 
-  function selectElements(ids) {
+  function expandWithGroups(ids, slide, bypassGroup = false) {
+    if (!slide) return [];
+    const byId = new Map(slide.elements.map(e => [e.id, e]));
+    const clean = (ids || []).filter(id => byId.has(id));
+    if (bypassGroup) return Array.from(new Set(clean));
+
+    const out = new Set(clean);
+    const gids = new Set();
+    for (const id of clean) {
+      const el = byId.get(id);
+      if (el?.groupId) gids.add(el.groupId);
+    }
+    if (gids.size) {
+      for (const el of slide.elements) {
+        if (el.groupId && gids.has(el.groupId)) out.add(el.id);
+      }
+    }
+    return Array.from(out);
+  }
+
+  function selectElements(ids, opts = {}) {
     const slide = getActiveSlide();
     if (!slide) {
       selectedIds = [];
     } else {
-      const valid = new Set(slide.elements.map(e => e.id));
-      selectedIds = (ids || []).filter(id => valid.has(id));
+      selectedIds = expandWithGroups(ids, slide, Boolean(opts.bypassGroup));
     }
     emit("selection", { selectedIds: [...selectedIds] });
   }
 
-  function toggleSelectElement(id) {
-    if (selectedIds.includes(id)) selectElements(selectedIds.filter(x => x !== id));
-    else selectElements([...selectedIds, id]);
+  function toggleSelectElement(id, opts = {}) {
+    const slide = getActiveSlide();
+    if (!slide) return;
+    const el = getElementById(id, slide);
+    if (!el) return;
+    if (!opts.bypassGroup && el.groupId) {
+      const members = slide.elements.filter(e => e.groupId === el.groupId).map(e => e.id);
+      const allSel = members.every(mid => selectedIds.includes(mid));
+      if (allSel) selectElements(selectedIds.filter(x => !members.includes(x)), { bypassGroup: true });
+      else selectElements([...selectedIds, ...members], { bypassGroup: true });
+      return;
+    }
+    if (selectedIds.includes(id)) selectElements(selectedIds.filter(x => x !== id), opts);
+    else selectElements([...selectedIds, id], opts);
+  }
+
+  function groupSelectedElements() {
+    const slide = getActiveSlide();
+    const sel = getSelectedElements().filter(e => !e.locked);
+    if (!slide || sel.length < 2) return null;
+    pushHistory();
+    const gid = makeId("grp");
+    for (const el of sel) el.groupId = gid;
+    selectedIds = sel.map(e => e.id);
+    scheduleDraftSave();
+    emit("change", { reason: "el-group", groupId: gid });
+    return gid;
+  }
+
+  function ungroupSelectedElements() {
+    const slide = getActiveSlide();
+    const sel = getSelectedElements();
+    if (!slide || !sel.length) return 0;
+    const gids = new Set(sel.map(e => e.groupId).filter(Boolean));
+    if (!gids.size) return 0;
+    pushHistory();
+    let count = 0;
+    for (const el of slide.elements) {
+      if (el.groupId && gids.has(el.groupId)) {
+        el.groupId = null;
+        count++;
+      }
+    }
+    scheduleDraftSave();
+    emit("change", { reason: "el-ungroup" });
+    return count;
+  }
+
+  function buildSelectionUnits(elements) {
+    const byGroup = new Map();
+    const units = [];
+    for (const el of elements) {
+      if (el.groupId) {
+        if (!byGroup.has(el.groupId)) {
+          const u = { key: el.groupId, members: [], minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+          byGroup.set(el.groupId, u);
+          units.push(u);
+        }
+        const u = byGroup.get(el.groupId);
+        u.members.push(el);
+        u.minX = Math.min(u.minX, el.x);
+        u.minY = Math.min(u.minY, el.y);
+        u.maxX = Math.max(u.maxX, el.x + el.w);
+        u.maxY = Math.max(u.maxY, el.y + el.h);
+      } else {
+        units.push({ key: el.id, members: [el], minX: el.x, minY: el.y, maxX: el.x + el.w, maxY: el.y + el.h });
+      }
+    }
+    for (const u of units) {
+      u.w = u.maxX - u.minX;
+      u.h = u.maxY - u.minY;
+    }
+    return units;
+  }
+
+  function distributeSelected(axis) {
+    const slide = getActiveSlide();
+    const sel = getSelectedElements().filter(e => !e.locked);
+    if (!slide || sel.length < 3) return false;
+    let units = buildSelectionUnits(sel);
+    if (units.length < 3) {
+      // Если все 3+ выделенных элемента в одной группе — распределяем их по отдельности
+      units = sel.map(el => ({ key: el.id, members: [el], minX: el.x, minY: el.y, maxX: el.x + el.w, maxY: el.y + el.h, w: el.w, h: el.h }));
+    }
+    pushHistory();
+    if (axis === "h") {
+      units.sort((a, b) => a.minX - b.minX);
+      const first = units[0];
+      const last = units[units.length - 1];
+      const totalSpan = last.maxX - first.minX;
+      const occupied = units.reduce((acc, u) => acc + u.w, 0);
+      const gap = (totalSpan - occupied) / (units.length - 1);
+      let cursor = first.maxX + gap;
+      for (let i = 1; i < units.length - 1; i++) {
+        const u = units[i];
+        const dx = Math.round(cursor - u.minX);
+        for (const m of u.members) m.x = Math.round(m.x + dx);
+        cursor += u.w + gap;
+      }
+    } else {
+      units.sort((a, b) => a.minY - b.minY);
+      const first = units[0];
+      const last = units[units.length - 1];
+      const totalSpan = last.maxY - first.minY;
+      const occupied = units.reduce((acc, u) => acc + u.h, 0);
+      const gap = (totalSpan - occupied) / (units.length - 1);
+      let cursor = first.maxY + gap;
+      for (let i = 1; i < units.length - 1; i++) {
+        const u = units[i];
+        const dy = Math.round(cursor - u.minY);
+        for (const m of u.members) m.y = Math.round(m.y + dy);
+        cursor += u.h + gap;
+      }
+    }
+    scheduleDraftSave();
+    emit("change", { reason: "distribute" });
+    return true;
+  }
+
+  function updateMaster(patch) {
+    if (!deck) return null;
+    pushHistory();
+    const prev = deck.master || createDefaultMaster();
+    deck.master = normalizeMaster({
+      ...prev,
+      ...patch,
+      enabled: patch.enabled !== undefined ? Boolean(patch.enabled) : true
+    });
+    scheduleDraftSave();
+    emit("change", { reason: "master-update" });
+    return deck.master;
+  }
+
+  function resetMaster() {
+    if (!deck) return;
+    pushHistory();
+    deck.master = createDefaultMaster();
+    scheduleDraftSave();
+    emit("change", { reason: "master-update" });
   }
 
   function clearSelection() {
@@ -548,7 +780,7 @@
     if (!el) return null;
     if (!opts.skipHistory) pushHistory(opts.coalesceKey || null);
 
-    for (const key of ["x", "y", "w", "h", "zIndex", "rotation", "opacity", "locked"]) {
+    for (const key of ["x", "y", "w", "h", "zIndex", "rotation", "opacity", "locked", "groupId", "morphKey"]) {
       if (patch[key] !== undefined) el[key] = patch[key];
     }
     if (patch.style) el.style = { ...el.style, ...patch.style };
@@ -572,7 +804,7 @@
     for (const u of updates) {
       const el = getElementById(u.id, slide);
       if (!el) continue;
-      for (const key of ["x", "y", "w", "h", "zIndex", "rotation", "opacity", "locked"]) {
+      for (const key of ["x", "y", "w", "h", "zIndex", "rotation", "opacity", "locked", "groupId", "morphKey"]) {
         if (u.patch[key] !== undefined) el[key] = u.patch[key];
       }
       if (u.patch.style) el.style = { ...el.style, ...u.patch.style };
@@ -603,9 +835,15 @@
     const { width: sw, height: sh } = getSlideSize(slide, deck);
     let z = nextZIndex(slide);
     const created = [];
+    const groupMap = new Map();
     for (const src of sel) {
       const copy = clone(src);
       copy.id = makeId("el");
+      copy.morphKey = copy.id;
+      if (copy.groupId) {
+        if (!groupMap.has(copy.groupId)) groupMap.set(copy.groupId, makeId("grp"));
+        copy.groupId = groupMap.get(copy.groupId);
+      }
       copy.x = Math.min(sw - 40, Math.round(copy.x + 28));
       copy.y = Math.min(sh - 30, Math.round(copy.y + 28));
       copy.zIndex = z++;
@@ -633,9 +871,15 @@
     const { width: sw, height: sh } = getSlideSize(slide, deck);
     let z = nextZIndex(slide);
     const created = [];
+    const groupMap = new Map();
     for (const src of clipboard) {
       const copy = clone(src);
       copy.id = makeId("el");
+      copy.morphKey = copy.id;
+      if (copy.groupId) {
+        if (!groupMap.has(copy.groupId)) groupMap.set(copy.groupId, makeId("grp"));
+        copy.groupId = groupMap.get(copy.groupId);
+      }
       copy.x = Math.min(sw - 40, Math.round(copy.x + 24));
       copy.y = Math.min(sh - 30, Math.round(copy.y + 24));
       copy.zIndex = z++;
@@ -696,14 +940,35 @@
     const sel = getSelectedElements().filter(e => !e.locked);
     if (!slide || !sel.length) return;
     const { width: sw, height: sh } = getSlideSize(slide, deck);
+    const units = buildSelectionUnits(sel);
     pushHistory();
-    for (const el of sel) {
-      if (mode === "left") el.x = 60;
-      else if (mode === "center") el.x = Math.round((sw - el.w) / 2);
-      else if (mode === "right") el.x = Math.round(sw - el.w - 60);
-      else if (mode === "top") el.y = 48;
-      else if (mode === "middle") el.y = Math.round((sh - el.h) / 2);
-      else if (mode === "bottom") el.y = Math.round(sh - el.h - 48);
+    if (units.length === 1) {
+      const u = units[0];
+      let dx = 0, dy = 0;
+      if (mode === "left") dx = 60 - u.minX;
+      else if (mode === "center") dx = Math.round((sw - u.w) / 2) - u.minX;
+      else if (mode === "right") dx = Math.round(sw - u.w - 60) - u.minX;
+      else if (mode === "top") dy = 48 - u.minY;
+      else if (mode === "middle") dy = Math.round((sh - u.h) / 2) - u.minY;
+      else if (mode === "bottom") dy = Math.round(sh - u.h - 48) - u.minY;
+      for (const m of u.members) { m.x = Math.round(m.x + dx); m.y = Math.round(m.y + dy); }
+    } else {
+      const boxMinX = Math.min(...units.map(u => u.minX));
+      const boxMaxX = Math.max(...units.map(u => u.maxX));
+      const boxMinY = Math.min(...units.map(u => u.minY));
+      const boxMaxY = Math.max(...units.map(u => u.maxY));
+      const boxMidX = (boxMinX + boxMaxX) / 2;
+      const boxMidY = (boxMinY + boxMaxY) / 2;
+      for (const u of units) {
+        let dx = 0, dy = 0;
+        if (mode === "left") dx = boxMinX - u.minX;
+        else if (mode === "center") dx = Math.round(boxMidX - u.w / 2) - u.minX;
+        else if (mode === "right") dx = boxMaxX - u.maxX;
+        else if (mode === "top") dy = boxMinY - u.minY;
+        else if (mode === "middle") dy = Math.round(boxMidY - u.h / 2) - u.minY;
+        else if (mode === "bottom") dy = boxMaxY - u.maxY;
+        for (const m of u.members) { m.x = Math.round(m.x + dx); m.y = Math.round(m.y + dy); }
+      }
     }
     scheduleDraftSave();
     emit("change", { reason: "align" });
@@ -1144,6 +1409,12 @@
     toggleSelectElement,
     clearSelection,
     selectAllOnSlide,
+    groupSelectedElements,
+    ungroupSelectedElements,
+    distributeSelected,
+    updateMaster,
+    resetMaster,
+    getEffectiveTheme,
     addElement,
     updateElement,
     updateElementsBatch,

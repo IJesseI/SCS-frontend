@@ -414,12 +414,25 @@
     return pts.join(" ");
   }
 
-  function buildShapeSvg(kind, wIn, hIn, fill, stroke, strokeWidth) {
+  let shapeGradSeq = 0;
+
+  function buildShapeSvg(kind, wIn, hIn, fill, stroke, strokeWidth, gradOpts) {
     const w = Math.max(6, Number(wIn) || 120);
     const h = Math.max(4, Number(hIn) || 80);
     const sw = Math.max(0, Number(strokeWidth ?? 2));
     const p = Math.max(1, sw / 2 + 0.5);
-    const f = escAttr(fill || "transparent");
+    let defs = "";
+    let f = escAttr(fill || "transparent");
+    if (gradOpts && gradOpts.enabled && gradOpts.color1 && gradOpts.color2 && gradOpts.color1 !== "transparent") {
+      const gid = `sg_${String(gradOpts.id || "s").replace(/[^a-zA-Z0-9_-]/g, "")}_${++shapeGradSeq}`;
+      const rad = ((Number(gradOpts.angle ?? 135) - 90) * Math.PI) / 180;
+      const x1 = `${(50 - Math.cos(rad) * 50).toFixed(1)}%`;
+      const y1 = `${(50 - Math.sin(rad) * 50).toFixed(1)}%`;
+      const x2 = `${(50 + Math.cos(rad) * 50).toFixed(1)}%`;
+      const y2 = `${(50 + Math.sin(rad) * 50).toFixed(1)}%`;
+      defs = `<defs><linearGradient id="${gid}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><stop offset="0%" stop-color="${escAttr(gradOpts.color1)}"/><stop offset="100%" stop-color="${escAttr(gradOpts.color2)}"/></linearGradient></defs>`;
+      f = `url(#${gid})`;
+    }
     const st = escAttr(stroke || "transparent");
     const common = `fill="${f}" stroke="${st}" stroke-width="${sw}" stroke-linejoin="round"`;
     let inner = "";
@@ -608,7 +621,7 @@
         break;
     }
 
-    return `<svg class="el-shape-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+    return `<svg class="el-shape-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">${defs}${inner}</svg>`;
   }
 
   function getTheme(id) {
@@ -1160,6 +1173,24 @@
     return ELEMENT_ANIMATIONS.find(a => a.id === id) || ELEMENT_ANIMATIONS[0];
   }
 
+  /* === Формы обрезки изображений (10 рамок / масок) === */
+  const IMAGE_CLIP_SHAPES = [
+    { id: "none", label: "Без обрезки", clipPath: "", borderRadius: "" },
+    { id: "rounded", label: "Скруглённая", clipPath: "", borderRadius: "18px" },
+    { id: "circle", label: "Круг", clipPath: "circle(50% at 50% 50%)", borderRadius: "" },
+    { id: "ellipse", label: "Овал", clipPath: "ellipse(50% 50% at 50% 50%)", borderRadius: "" },
+    { id: "diamond", label: "Ромб", clipPath: "polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)", borderRadius: "" },
+    { id: "hexagon", label: "Шестиугольник", clipPath: "polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0% 50%)", borderRadius: "" },
+    { id: "star", label: "Звезда", clipPath: "polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%)", borderRadius: "" },
+    { id: "triangle", label: "Треугольник", clipPath: "polygon(50% 3%, 98% 97%, 2% 97%)", borderRadius: "" },
+    { id: "arch", label: "Арка", clipPath: "", borderRadius: "50% 50% 0 0 / 42% 42% 0 0" },
+    { id: "frame", label: "Рамка / Полароид", clipPath: "", borderRadius: "4px", isFrame: true }
+  ];
+
+  function getImageClipMeta(id) {
+    return IMAGE_CLIP_SHAPES.find(s => s.id === id) || IMAGE_CLIP_SHAPES[0];
+  }
+
   function resolveThemeColor(token, theme, fallback) {
     if (!token) return fallback !== undefined ? fallback : theme.text;
     if (token === "transparent") return "transparent";
@@ -1173,6 +1204,7 @@
     SLIDE_SIZE_PRESETS,
     SLIDE_TRANSITIONS,
     ELEMENT_ANIMATIONS,
+    IMAGE_CLIP_SHAPES,
     THEMES,
     FONT_FAMILIES,
     TEXT_STYLE_PRESETS,
@@ -1181,6 +1213,7 @@
     ALL_SHAPES_FLAT,
     SYMBOL_CATEGORIES: (global.SCSSymbols && global.SCSSymbols.categories) || [],
     getTheme,
+    getImageClipMeta,
     isValidSlideTransition,
     normalizeSlideTransition,
     isValidElementAnimation,
