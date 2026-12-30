@@ -576,7 +576,7 @@
       let n;
       while ((n = walker.nextNode())) {
         if (!n.nodeValue || !n.nodeValue.trim()) continue;
-        if (n.parentElement?.closest(".doc-table-tools")) continue;
+        if (n.parentElement?.closest(".doc-table-tools, .doc-math")) continue;
         textNodes.push(n);
       }
 
@@ -690,6 +690,10 @@
     if (typeof window.refreshRulers === "function") window.refreshRulers();
   };
 
+  global.stepEditorZoom = function (delta) {
+    global.setEditorZoom(currentZoom + delta);
+  };
+
   global.fitEditorZoomToWidth = function () {
     const vp = document.getElementById("pages-viewport");
     const frame = document.querySelector(".page-frame");
@@ -709,9 +713,9 @@
     box.innerHTML = `
       <button type="button" class="zoom-btn" onclick="toggleOutlinePanel()" title="Дерево документа (заголовки)">Структура</button>
       <button type="button" class="zoom-btn" onclick="openFindReplaceBar(false)" title="Поиск и замена (Ctrl+F)">Поиск</button>
-      <button type="button" class="zoom-btn" onclick="setEditorZoom(${currentZoom} - 10)" title="Уменьшить">−</button>
+      <button type="button" class="zoom-btn" onclick="stepEditorZoom(-10)" title="Уменьшить">−</button>
       <input type="range" id="zoom-slider" min="50" max="200" step="5" value="${currentZoom}" oninput="setEditorZoom(this.value)" />
-      <button type="button" class="zoom-btn" onclick="setEditorZoom(${currentZoom} + 10)" title="Увеличить">+</button>
+      <button type="button" class="zoom-btn" onclick="stepEditorZoom(10)" title="Увеличить">+</button>
       <span id="zoom-label" class="zoom-label" onclick="setEditorZoom(100)" title="Сбросить на 100%">${currentZoom}%</span>
       <button type="button" class="zoom-btn" onclick="fitEditorZoomToWidth()" title="По ширине окна">По ширине</button>
     `;

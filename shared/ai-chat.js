@@ -1,7 +1,7 @@
 /* SCS Shared — Единый клиент AI-чата (для editor.html и presentations/slides.html) */
 (function (global) {
-function getApiUrl() {
-    return (global.SCS_CONFIG && global.SCS_CONFIG.API_URL) || "http://aeagbohztksdqiqzuzrpsp3a.147.45.75.150.sslip.io";
+  function getApiUrl() {
+    return (global.SCS_CONFIG && global.SCS_CONFIG.API_URL) || "/api";
   }
 
   async function ask({ message, context = null, history = [], contextLimit = 20000 }) {
@@ -22,9 +22,19 @@ function getApiUrl() {
       })
     });
 
-    const data = await res.json();
+    const raw = await res.text();
+    let data = null;
+    try {
+      data = raw ? JSON.parse(raw) : null;
+    } catch {
+      data = null;
+    }
+
     if (!res.ok) {
-      throw new Error(data.detail || `Ошибка сервера (${res.status})`);
+      throw new Error((data && data.detail) || `Ошибка сервера (${res.status})`);
+    }
+    if (!data || typeof data !== "object") {
+      throw new Error("Сервер вернул некорректный ответ (не JSON)");
     }
 
     return {

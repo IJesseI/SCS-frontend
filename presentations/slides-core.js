@@ -1,4 +1,4 @@
-/* SCS Presentations — Модель данных, состояние, слои, выделение, Undo/Redo, профиль */
+/* SCS Presentations — Модель данных, индивидуальные и общие размеры слайдов, слои, Undo/Redo, общие пресеты и профиль */
 (function (global) {
   const T = global.SCSSlidesThemes;
 
@@ -6,8 +6,9 @@
   const STORAGE_WORKS_KEY = "scs-profile-works-v1";
   const STORAGE_USER_PROFILE_KEY = "scs-user-profile-v1";
   const STORAGE_PRESETS_KEY = "scs-editor-presets-v1";
+  const STORAGE_PRESET_FOLDERS_KEY = "scs-preset-folders-v1";
   const MAX_HISTORY = 60;
-  const ALLOWED_TYPES = new Set(["text", "formula", "graph", "image", "shape", "table", "code"]);
+  const ALLOWED_TYPES = new Set(["text", "formula", "graph", "embed", "axis", "image", "shape", "table", "code"]);
 
   const listeners = new Map();
   let deck = null;
@@ -60,17 +61,46 @@
     return "";
   }
 
-  function normalizeElement(raw, theme, fallbackZ) {
+  function sanitizeEmbedUrl(raw) {
+    const s = String(raw || "").trim();
+    if (!/^https?:\/\//i.test(s)) return "";
+    try {
+      const u = new URL(s);
+      if (u.hostname.includes("geogebra.org") && u.pathname.startsWith("/m/")) {
+        const id = u.pathname.split("/m/")[1]?.split("/")[0];
+        if (id) return `https://www.geogebra.org/material/iframe/id/${id}`;
+      }
+      return u.toString();
+    } catch {
+      return "";
+    }
+  }
+
+  function getSlideSize(slide, targetDeck = deck) {
+    const baseW = clamp(targetDeck?.width || T.SLIDE_WIDTH, 320, 3840);
+    const baseH = clamp(targetDeck?.height || T.SLIDE_HEIGHT, 240, 2160);
+    const sw = slide && Number.isFinite(Number(slide.width)) && Number(slide.width) >= 320 ? clamp(slide.width, 320, 3840) : baseW;
+    const sh = slide && Number.isFinite(Number(slide.height)) && Number(slide.height) >= 240 ? clamp(slide.height, 240, 2160) : baseH;
+    return {
+      width: Math.round(sw),
+      height: Math.round(sh),
+      isCustom: Boolean(slide && (slide.width || slide.height))
+    };
+  }
+
+  function normalizeElement(raw, theme, fallbackZ, slideSize) {
     if (!raw || typeof raw !== "object") return null;
     const type = ALLOWED_TYPES.has(raw.type) ? raw.type : "text";
     const def = T.createDefaultElement(type, theme, () => raw.id || makeId("el"));
+    const maxW = Math.max(T.SLIDE_WIDTH, slideSize?.width || T.SLIDE_WIDTH);
+    const maxH = Math.max(T.SLIDE_HEIGHT, slideSize?.height || T.SLIDE_HEIGHT);
     const el = {
       id: typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : makeId("el"),
       type,
-      x: clamp(raw.x !== undefined ? raw.x : def.x, -400, T.SLIDE_WIDTH + 300),
-      y: clamp(raw.y !== undefined ? raw.y : def.y, -300, T.SLIDE_HEIGHT + 240),
-      w: clamp(raw.w !== undefined ? raw.w : def.w, 24, T.SLIDE_WIDTH * 1.5),
-      h: clamp(raw.h !== undefined ? raw.h : def.h, 4, T.SLIDE_HEIGHT * 1.5),
+      x: clamp(raw.x !== undefined ? raw.x : def.x, -600, maxW + 400),
+      y: clamp(raw.y !== undefined ? raw.y : def.y, -400, maxH + 300),
+      w: clamp(raw.w !== undefined ? raw.w : def.w, 24, maxW * 1.5),
+      h: clamp(raw.h !== undefined ? raw.h : def.h, 4, maxH * 1.5),
       zIndex: Number.isFinite(Number(raw.zIndex)) ? Number(raw.zIndex) : fallbackZ,
       rotation: clamp(raw.rotation || 0, -360, 360),
       opacity: clamp(raw.opacity !== undefined ? raw.opacity : 1, 0.05, 1),
@@ -79,9 +109,8 @@
       data: { ...def.data, ...(raw.data && typeof raw.data === "object" ? raw.data : {}) }
     };
 
-    if (type === "image") {
-      el.data.src = sanitizeImageUrl(el.data.src);
-    }
+    if (type === "image") el.data.src = sanitizeImageUrl(el.data.src);
+    if (type === "embed") el.data.url = sanitizeEmbedUrl(el.data.url) || "https://www.geogebra.org/classic";
     if (type === "table") {
       if (!Array.isArray(el.data.cells) || !el.data.cells.length) {
         el.data.cells = def.data.cells;
@@ -97,19 +126,23 @@
     return el;
   }
 
-  function normalizeSlide(raw, theme) {
+  function normalizeSlide(raw, theme, deckSize) {
     const id = raw && typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : makeId("slide");
+    const customW = raw && Number.isFinite(Number(raw.width)) && Number(raw.width) >= 320 ? Math.round(clamp(raw.width, 320, 3840)) : null;
+    const customH = raw && Number.isFinite(Number(raw.height)) && Number(raw.height) >= 240 ? Math.round(clamp(raw.height, 240, 2160)) : null;
+    const slideSize = { width: customW || deckSize.width, height: customH || deckSize.height };
     const rawEls = raw && Array.isArray(raw.elements) ? raw.elements : [];
     const elements = rawEls
-      .map((el, idx) => normalizeElement(el, theme, idx + 1))
+      .map((el, idx) => normalizeElement(el, theme, idx + 1, slideSize))
       .filter(Boolean);
 
     return {
       id,
       layout: raw && typeof raw.layout === "string" ? raw.layout : "blank",
+      width: customW,
+      height: customH,
       background: raw && typeof raw.background === "string" && raw.background.trim() ? raw.background.trim() : null,
       transition: raw && ["none", "fade", "slide", "zoom"].includes(raw.transition) ? raw.transition : "fade",
-      notes: raw && typeof raw.notes === "string" ? raw.notes : "",
       elements
     };
   }
@@ -117,9 +150,13 @@
   function normalizeDeck(raw) {
     const themeId = raw && typeof raw.themeId === "string" ? T.getTheme(raw.themeId).id : T.THEMES[0].id;
     const theme = T.getTheme(themeId);
-    let slides = raw && Array.isArray(raw.slides) && raw.slides.length
-      ? raw.slides.map(s => normalizeSlide(s, theme))
-      : [createSlideObject("title", theme)];
+    const deckW = raw && Number.isFinite(Number(raw.width)) && Number(raw.width) >= 320 ? Math.round(clamp(raw.width, 320, 3840)) : T.SLIDE_WIDTH;
+    const deckH = raw && Number.isFinite(Number(raw.height)) && Number(raw.height) >= 240 ? Math.round(clamp(raw.height, 240, 2160)) : T.SLIDE_HEIGHT;
+    const deckSize = { width: deckW, height: deckH };
+
+    const slides = raw && Array.isArray(raw.slides) && raw.slides.length
+      ? raw.slides.map(s => normalizeSlide(s, theme, deckSize))
+      : [createSlideObject("title", theme, deckSize)];
 
     const activeSlideId = raw && slides.some(s => s.id === raw.activeSlideId)
       ? raw.activeSlideId
@@ -131,45 +168,41 @@
       title: raw && typeof raw.title === "string" ? raw.title : "Новая презентация",
       tag: raw && typeof raw.tag === "string" ? raw.tag : "",
       themeId,
-      aspect: "16:9",
-      width: T.SLIDE_WIDTH,
-      height: T.SLIDE_HEIGHT,
+      width: deckW,
+      height: deckH,
       activeSlideId,
       slides
     };
   }
 
-  function createSlideObject(layoutId, themeInput) {
+  function createSlideObject(layoutId, themeInput, size) {
     const theme = typeof themeInput === "string" ? T.getTheme(themeInput) : (themeInput || T.getTheme(deck?.themeId));
+    const slideSize = size || { width: deck?.width || T.SLIDE_WIDTH, height: deck?.height || T.SLIDE_HEIGHT };
     return {
       id: makeId("slide"),
       layout: layoutId || "title-body",
+      width: null,
+      height: null,
       background: null,
       transition: "fade",
-      notes: "",
-      elements: T.createElementsForLayout(layoutId || "title-body", theme, makeId)
+      elements: T.createElementsForLayout(layoutId || "title-body", theme, makeId, slideSize)
     };
   }
 
+  // Стартовая презентация: ровно один чистый титульный слайд без лишних страниц
   function buildStarterDeck(themeId = "scs-dark") {
     const theme = T.getTheme(themeId);
-    const s1 = createSlideObject("title", theme);
-    s1.notes = "Приветствие аудитории. Краткое представление темы доклада и плана выступления.";
-    const s2 = createSlideObject("formula-focus", theme);
-    s2.notes = "Разберите основные члены уравнения и поясните смысл регуляризации.";
-    const s3 = createSlideObject("graph-split", theme);
-    s3.notes = "Обратите внимание на поведение кривой при росте x и объясните практический вывод.";
+    const s1 = createSlideObject("title", theme, { width: T.SLIDE_WIDTH, height: T.SLIDE_HEIGHT });
     return {
       version: 1,
       id: makeId("pres"),
-      title: "Научная презентация",
+      title: "Новая презентация",
       tag: "",
       themeId: theme.id,
-      aspect: "16:9",
       width: T.SLIDE_WIDTH,
       height: T.SLIDE_HEIGHT,
       activeSlideId: s1.id,
-      slides: [s1, s2, s3]
+      slides: [s1]
     };
   }
 
@@ -180,10 +213,7 @@
       lastCoalesceTime = now;
       return;
     }
-    undoStack.push({
-      deck: clone(deck),
-      selectedIds: [...selectedIds]
-    });
+    undoStack.push({ deck: clone(deck), selectedIds: [...selectedIds] });
     if (undoStack.length > MAX_HISTORY) undoStack.shift();
     redoStack = [];
     lastCoalesceKey = coalesceKey;
@@ -217,20 +247,22 @@
     return true;
   }
 
+  function getActiveSlide() {
+    if (!deck || !deck.slides.length) return null;
+    return deck.slides.find(s => s.id === deck.activeSlideId) || deck.slides[0];
+  }
+
   function getState() {
+    const activeSlide = getActiveSlide();
     return {
       deck,
       theme: T.getTheme(deck?.themeId),
-      activeSlide: getActiveSlide(),
+      activeSlide,
+      slideSize: getSlideSize(activeSlide, deck),
       selectedIds: [...selectedIds],
       activeWorkId,
       activeWorkPrivate
     };
-  }
-
-  function getActiveSlide() {
-    if (!deck || !deck.slides.length) return null;
-    return deck.slides.find(s => s.id === deck.activeSlideId) || deck.slides[0];
   }
 
   function getActiveSlideIndex() {
@@ -285,18 +317,44 @@
     if (deck.themeId === nextTheme.id) return;
     pushHistory("theme");
     deck.themeId = nextTheme.id;
-    // Обновляем шрифты заголовков/основного текста для элементов со стандартной ролью
     for (const slide of deck.slides) {
       for (const el of slide.elements) {
-        if (el.type === "text" && el.data?.role === "title") {
-          el.style.fontFamily = nextTheme.headingFont;
-        } else if (el.type === "text" && (el.data?.role === "body" || el.data?.role === "subtitle")) {
-          el.style.fontFamily = nextTheme.bodyFont;
-        }
+        if (el.type === "text" && el.data?.role === "title") el.style.fontFamily = nextTheme.headingFont;
+        else if (el.type === "text" && (el.data?.role === "body" || el.data?.role === "subtitle")) el.style.fontFamily = nextTheme.bodyFont;
       }
     }
     scheduleDraftSave();
     emit("change", { reason: "theme" });
+  }
+
+  // Индивидуальный размер одного слайда (передача null сбрасывает к общему размеру)
+  function setSlideSize(slideId, width, height) {
+    const slide = getSlideById(slideId || deck?.activeSlideId);
+    if (!slide) return;
+    pushHistory();
+    if (width === null && height === null) {
+      slide.width = null;
+      slide.height = null;
+    } else {
+      slide.width = Math.round(clamp(width, 320, 3840));
+      slide.height = Math.round(clamp(height, 240, 2160));
+    }
+    scheduleDraftSave();
+    emit("change", { reason: "slide-size" });
+  }
+
+  // Общий размер для всех слайдов сразу
+  function setAllSlidesSize(width, height) {
+    if (!deck) return;
+    pushHistory();
+    deck.width = Math.round(clamp(width, 320, 3840));
+    deck.height = Math.round(clamp(height, 240, 2160));
+    deck.slides.forEach(s => {
+      s.width = null;
+      s.height = null;
+    });
+    scheduleDraftSave();
+    emit("change", { reason: "deck-size" });
   }
 
   function selectSlide(slideId) {
@@ -312,7 +370,7 @@
   function addSlide(layoutId = "title-body", insertAfterIdx = null) {
     if (!deck) return null;
     pushHistory();
-    const slide = createSlideObject(layoutId, deck.themeId);
+    const slide = createSlideObject(layoutId, deck.themeId, { width: deck.width, height: deck.height });
     const idx = insertAfterIdx !== null ? insertAfterIdx : getActiveSlideIndex();
     deck.slides.splice(idx + 1, 0, slide);
     deck.activeSlideId = slide.id;
@@ -339,8 +397,7 @@
   }
 
   function deleteSlide(slideId = deck?.activeSlideId) {
-    if (!deck) return false;
-    if (deck.slides.length <= 1) return false;
+    if (!deck || deck.slides.length <= 1) return false;
     const idx = deck.slides.findIndex(s => s.id === slideId);
     if (idx < 0) return false;
     pushHistory();
@@ -371,7 +428,7 @@
     if (!slide) return;
     pushHistory();
     slide.layout = layoutId;
-    slide.elements = T.createElementsForLayout(layoutId, deck.themeId, makeId);
+    slide.elements = T.createElementsForLayout(layoutId, deck.themeId, makeId, getSlideSize(slide, deck));
     selectedIds = [];
     scheduleDraftSave();
     emit("change", { reason: "slide-layout" });
@@ -383,9 +440,8 @@
     pushHistory(coalesceKey);
     if (patch.background !== undefined) slide.background = patch.background || null;
     if (patch.transition !== undefined) slide.transition = patch.transition;
-    if (patch.notes !== undefined) slide.notes = String(patch.notes);
     scheduleDraftSave();
-    emit("change", { reason: "slide-props", slideOnly: patch.notes !== undefined && Object.keys(patch).length === 1 });
+    emit("change", { reason: "slide-props" });
   }
 
   function selectElements(ids) {
@@ -400,11 +456,8 @@
   }
 
   function toggleSelectElement(id) {
-    if (selectedIds.includes(id)) {
-      selectElements(selectedIds.filter(x => x !== id));
-    } else {
-      selectElements([...selectedIds, id]);
-    }
+    if (selectedIds.includes(id)) selectElements(selectedIds.filter(x => x !== id));
+    else selectElements([...selectedIds, id]);
   }
 
   function clearSelection() {
@@ -423,10 +476,17 @@
     const slide = getActiveSlide();
     if (!slide) return null;
     pushHistory();
+    const { width: sw, height: sh } = getSlideSize(slide, deck);
     const el = T.createDefaultElement(type, deck.themeId, makeId, {
       ...overrides,
       zIndex: nextZIndex(slide)
     });
+    // Если координаты не заданы явно — центрируем в пределах фактического размера слайда
+    if (overrides.x === undefined) el.x = Math.max(20, Math.round((sw - Math.min(el.w, sw - 40)) / 2));
+    if (overrides.y === undefined) el.y = Math.max(20, Math.round((sh - Math.min(el.h, sh - 40)) / 2));
+    if (overrides.w === undefined && el.w > sw - 40) el.w = Math.max(120, sw - 80);
+    if (overrides.h === undefined && el.h > sh - 40) el.h = Math.max(80, sh - 80);
+
     slide.elements.push(el);
     selectedIds = [el.id];
     scheduleDraftSave();
@@ -471,9 +531,7 @@
   function deleteSelectedElements() {
     const slide = getActiveSlide();
     if (!slide || !selectedIds.length) return 0;
-    const toDelete = new Set(
-      slide.elements.filter(e => selectedIds.includes(e.id) && !e.locked).map(e => e.id)
-    );
+    const toDelete = new Set(slide.elements.filter(e => selectedIds.includes(e.id) && !e.locked).map(e => e.id));
     if (!toDelete.size) return 0;
     pushHistory();
     slide.elements = slide.elements.filter(e => !toDelete.has(e.id));
@@ -488,13 +546,14 @@
     const sel = getSelectedElements();
     if (!slide || !sel.length) return [];
     pushHistory();
+    const { width: sw, height: sh } = getSlideSize(slide, deck);
     let z = nextZIndex(slide);
     const created = [];
     for (const src of sel) {
       const copy = clone(src);
       copy.id = makeId("el");
-      copy.x = Math.min(T.SLIDE_WIDTH - 40, Math.round(copy.x + 24));
-      copy.y = Math.min(T.SLIDE_HEIGHT - 30, Math.round(copy.y + 24));
+      copy.x = Math.min(sw - 40, Math.round(copy.x + 28));
+      copy.y = Math.min(sh - 30, Math.round(copy.y + 28));
       copy.zIndex = z++;
       copy.locked = false;
       slide.elements.push(copy);
@@ -517,13 +576,14 @@
     const slide = getActiveSlide();
     if (!slide || !clipboard.length) return [];
     pushHistory();
+    const { width: sw, height: sh } = getSlideSize(slide, deck);
     let z = nextZIndex(slide);
     const created = [];
     for (const src of clipboard) {
       const copy = clone(src);
       copy.id = makeId("el");
-      copy.x = Math.min(T.SLIDE_WIDTH - 40, Math.round(copy.x + 20));
-      copy.y = Math.min(T.SLIDE_HEIGHT - 30, Math.round(copy.y + 20));
+      copy.x = Math.min(sw - 40, Math.round(copy.x + 24));
+      copy.y = Math.min(sh - 30, Math.round(copy.y + 24));
       copy.zIndex = z++;
       copy.locked = false;
       slide.elements.push(copy);
@@ -578,16 +638,18 @@
   }
 
   function alignSelected(mode) {
+    const slide = getActiveSlide();
     const sel = getSelectedElements().filter(e => !e.locked);
-    if (!sel.length) return;
+    if (!slide || !sel.length) return;
+    const { width: sw, height: sh } = getSlideSize(slide, deck);
     pushHistory();
     for (const el of sel) {
-      if (mode === "left") el.x = 48;
-      else if (mode === "center") el.x = Math.round((T.SLIDE_WIDTH - el.w) / 2);
-      else if (mode === "right") el.x = Math.round(T.SLIDE_WIDTH - el.w - 48);
-      else if (mode === "top") el.y = 36;
-      else if (mode === "middle") el.y = Math.round((T.SLIDE_HEIGHT - el.h) / 2);
-      else if (mode === "bottom") el.y = Math.round(T.SLIDE_HEIGHT - el.h - 36);
+      if (mode === "left") el.x = 60;
+      else if (mode === "center") el.x = Math.round((sw - el.w) / 2);
+      else if (mode === "right") el.x = Math.round(sw - el.w - 60);
+      else if (mode === "top") el.y = 48;
+      else if (mode === "middle") el.y = Math.round((sh - el.h) / 2);
+      else if (mode === "bottom") el.y = Math.round(sh - el.h - 48);
     }
     scheduleDraftSave();
     emit("change", { reason: "align" });
@@ -602,10 +664,9 @@
           if (el.type === "text") return el.data?.text || "";
           if (el.type === "formula") return `Формула: $${el.data?.latex || ""}$`;
           if (el.type === "graph") return `График: ${el.data?.title || el.data?.expr || ""}`;
+          if (el.type === "embed") return `GeoGebra: ${el.data?.title || el.data?.url || ""}`;
           if (el.type === "shape" && el.data?.label) return el.data.label;
-          if (el.type === "table" && Array.isArray(el.data?.cells)) {
-            return el.data.cells.map(r => r.join(" | ")).join("; ");
-          }
+          if (el.type === "table" && Array.isArray(el.data?.cells)) return el.data.cells.map(r => r.join(" | ")).join("; ");
           return "";
         })
         .filter(Boolean);
@@ -619,44 +680,61 @@
       const p = JSON.parse(localStorage.getItem(STORAGE_USER_PROFILE_KEY) || "null");
       if (p && p.name) return String(p.name).trim();
     } catch {}
-    return "Исследователь";
+    return "Пользователь";
   }
 
   function loadProfileWorksList() {
     try {
       const arr = JSON.parse(localStorage.getItem(STORAGE_WORKS_KEY) || "[]");
       return Array.isArray(arr) ? arr : [];
-    } catch {
-      return [];
-    }
+    } catch { return []; }
   }
 
   function saveProfileWorksList(list) {
     localStorage.setItem(STORAGE_WORKS_KEY, JSON.stringify(list));
   }
 
+  // Общие пресеты и папки с editor.html
   function loadSharedPresets() {
     try {
       const arr = JSON.parse(localStorage.getItem(STORAGE_PRESETS_KEY) || "[]");
       return Array.isArray(arr) ? arr : [];
+    } catch { return []; }
+  }
+
+  function saveSharedPresets(arr) {
+    try {
+      localStorage.setItem(STORAGE_PRESETS_KEY, JSON.stringify(arr));
+      emit("presets", { presets: arr });
+      return true;
     } catch {
-      return [];
+      emit("error", { message: "Не удалось сохранить пресеты (переполнена память localStorage)" });
+      return false;
     }
+  }
+
+  function loadSharedPresetFolders() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(STORAGE_PRESET_FOLDERS_KEY) || "[]");
+      return Array.isArray(arr) ? arr : [];
+    } catch { return []; }
+  }
+
+  function saveSharedPresetFolders(arr) {
+    try {
+      localStorage.setItem(STORAGE_PRESET_FOLDERS_KEY, JSON.stringify(arr));
+      emit("presets", { folders: arr });
+      return true;
+    } catch { return false; }
   }
 
   function saveDraft(silent = false) {
     if (!deck) return;
     try {
-      const payload = {
-        deck,
-        activeWorkId,
-        activeWorkPrivate,
-        savedAt: Date.now()
-      };
+      const payload = { deck, activeWorkId, activeWorkPrivate, savedAt: Date.now() };
       localStorage.setItem(STORAGE_DRAFT_KEY, JSON.stringify(payload));
-      if (!silent) emit("saved", { mode: "draft", at: payload.savedAt });
-      else emit("saved", { mode: "auto", at: payload.savedAt });
-    } catch (err) {
+      emit("saved", { mode: silent ? "auto" : "draft", at: payload.savedAt });
+    } catch {
       emit("error", { message: "Локальное хранилище переполнено — скачайте резервную копию JSON." });
     }
   }
@@ -704,25 +782,18 @@
       activeWorkPrivate = Boolean(record.isPrivate);
       saveDraft(true);
 
-      if (!silent) {
-        emit("saved", { mode: "profile", record, at: now });
-      }
+      if (!silent) emit("saved", { mode: "profile", record, at: now });
       return record;
-    } catch (err) {
-      if (!silent) {
-        emit("error", { message: "Не удалось сохранить презентацию в профиль (возможно, переполнена память localStorage)." });
-      }
+    } catch {
+      if (!silent) emit("error", { message: "Не удалось сохранить презентацию в профиль (переполнена память localStorage)." });
       return null;
     }
   }
 
   function togglePrivacy() {
     activeWorkPrivate = !activeWorkPrivate;
-    if (activeWorkId) {
-      saveToProfile(activeWorkPrivate, false, true);
-    } else {
-      saveDraft(true);
-    }
+    if (activeWorkId) saveToProfile(activeWorkPrivate, false, true);
+    else saveDraft(true);
     emit("privacy", { isPrivate: activeWorkPrivate, hasWork: Boolean(activeWorkId) });
     return activeWorkPrivate;
   }
@@ -769,9 +840,7 @@
       }
     }
 
-    if (isNew) {
-      return createNewDeck();
-    }
+    if (isNew) return createNewDeck();
 
     try {
       const draftRaw = localStorage.getItem(STORAGE_DRAFT_KEY);
@@ -797,7 +866,11 @@
   global.SCSSlidesCore = {
     STORAGE_DRAFT_KEY,
     STORAGE_WORKS_KEY,
+    STORAGE_PRESETS_KEY,
+    STORAGE_PRESET_FOLDERS_KEY,
     makeId,
+    sanitizeEmbedUrl,
+    getSlideSize,
     on,
     off,
     emit,
@@ -815,6 +888,8 @@
     setTitle,
     setTag,
     setTheme,
+    setSlideSize,
+    setAllSlidesSize,
     selectSlide,
     addSlide,
     duplicateSlide,
@@ -847,6 +922,9 @@
     saveToProfile,
     togglePrivacy,
     loadSharedPresets,
+    saveSharedPresets,
+    loadSharedPresetFolders,
+    saveSharedPresetFolders,
     getDeckPlainText
   };
 })(window);

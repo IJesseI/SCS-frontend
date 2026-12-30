@@ -1,4 +1,4 @@
-const API_URL = (window.SCS_CONFIG && window.SCS_CONFIG.API_URL) || "http://aeagbohztksdqiqzuzrpsp3a.147.45.75.150.sslip.io";
+const API_URL = (window.SCS_CONFIG && window.SCS_CONFIG.API_URL) || "/api";
 const STORAGE_DOC_KEY = "scs-editor-doc-v2";
 const STORAGE_PRESETS_KEY = "scs-editor-presets-v1";
 const STORAGE_PRESET_FOLDERS_KEY = "scs-preset-folders-v1";
@@ -196,13 +196,56 @@ function toggleCurrentWorkPrivacy() {
   }
 }
 
+function collectPerDocMeta() {
+  let headersFooters = null;
+  let bibliography = [];
+  let bibStyle = "gost";
+  let comments = [];
+  try { headersFooters = JSON.parse(localStorage.getItem("scs-headers-footers-v1") || "null"); } catch {}
+  try { bibliography = JSON.parse(localStorage.getItem("scs-bibliography-v1") || "[]") || []; } catch {}
+  try { bibStyle = localStorage.getItem("scs-bib-style-v1") || "gost"; } catch {}
+  try { comments = JSON.parse(localStorage.getItem("scs-comments-v1") || "[]") || []; } catch {}
+  return { headersFooters, bibliography, bibStyle, comments };
+}
+
+function applyPerDocMeta(meta, resetMissing = false) {
+  const m = meta && typeof meta === "object" ? meta : {};
+  try {
+    if (m.headersFooters && typeof m.headersFooters === "object") {
+      localStorage.setItem("scs-headers-footers-v1", JSON.stringify(m.headersFooters));
+    } else if (resetMissing) {
+      localStorage.removeItem("scs-headers-footers-v1");
+    }
+  } catch {}
+  try {
+    if (Array.isArray(m.bibliography)) {
+      localStorage.setItem("scs-bibliography-v1", JSON.stringify(m.bibliography));
+    } else if (resetMissing) {
+      localStorage.setItem("scs-bibliography-v1", "[]");
+    }
+  } catch {}
+  try {
+    if (typeof m.bibStyle === "string" && m.bibStyle) {
+      localStorage.setItem("scs-bib-style-v1", m.bibStyle);
+    } else if (resetMissing) {
+      localStorage.setItem("scs-bib-style-v1", "gost");
+    }
+  } catch {}
+  try {
+    if (Array.isArray(m.comments)) {
+      localStorage.setItem("scs-comments-v1", JSON.stringify(m.comments));
+    } else if (resetMissing) {
+      localStorage.setItem("scs-comments-v1", "[]");
+    }
+  } catch {}
+}
+
 function buildCurrentWorkRecord(existingWork = null, forcePrivate = null) {
   const pagesEls = getPages();
   const pagesHtml = pagesEls.map(p => p.innerHTML);
   const landscapeFlags = pagesEls.map(p => Boolean(p.closest(".page-frame")?.classList.contains("page-landscape")));
   const footnotes = pagesEls.map(p => p.closest(".page-paper")?.querySelector(".page-footnotes")?.innerHTML || "");
-  let headersFooters = null;
-  try { headersFooters = JSON.parse(localStorage.getItem("scs-headers-footers-v1") || "null"); } catch {}
+  const { headersFooters, bibliography, bibStyle, comments } = collectPerDocMeta();
 
   const plainText = getAllPagesText().replace(/\s+/g, " ").trim();
   const excerpt = plainText.slice(0, 220);
@@ -221,6 +264,9 @@ function buildCurrentWorkRecord(existingWork = null, forcePrivate = null) {
     landscapeFlags,
     footnotes,
     headersFooters,
+    bibliography,
+    bibStyle,
+    comments,
     isPrivate,
     createdAt: existingWork ? (existingWork.createdAt || now) : now,
     updatedAt: now
@@ -2648,19 +2694,7 @@ document.addEventListener("click", (e) => {
   }
 });
 
-pagesStackEl.addEventListener("keydown", (e) => {
-  if (e.key !== "Tab") return;
-  const cell = e.target.closest(".doc-table td, .doc-table th");
-  if (!cell) return;
-  e.preventDefault();
-  const table = cell.closest(".doc-table");
-  const cells = Array.from(table.querySelectorAll("th, td"));
-  const idx = cells.indexOf(cell);
-  if (idx === -1) return;
-  if (e.shiftKey) { if (idx > 0) cells[idx - 1].focus(); }
-  else if (idx + 1 < cells.length) cells[idx + 1].focus();
-  else handleTableAction(table.closest(".doc-table-wrap"), "add-row");
-});
+/* Навигация по Tab в таблицах обрабатывается в word-academic.js (без дубля) */
 
 /* === Конструкции === */
 function openConstructsModal() {
@@ -2747,42 +2781,12 @@ function insertSymbolIntoActiveTarget(label, code) {
   saveDocumentDraft(true);
 }
 
-/* === Загрузка JPEG === */
+/* === Загрузка и сжатие изображений (вынесено в shared/image.js) === */
 function convertImageFileToJpegDataUrl(file, quality = 0.86) {
-  const MAX_BYTES = 5 * 1024 * 1024;
-  if (!file || file.size > MAX_BYTES) {
-    return Promise.reject(new Error("Файл слишком большой (максимум 5 МБ)"));
+  if (window.SCSImage && typeof window.SCSImage.convertImageFileToJpegDataUrl === "function") {
+    return window.SCSImage.convertImageFileToJpegDataUrl(file, quality);
   }
-  const type = (file.type || "").toLowerCase();
-  const isJpeg = type === "image/jpeg" || /\.jpe?g$/i.test(file.name || "");
-  const isSupported = isJpeg || type === "image/png" || type === "image/webp" || /\.(png|webp)$/i.test(file.name || "");
-  if (!isSupported) {
-    return Promise.reject(new Error("Поддерживаются только изображения JPEG, PNG и WebP"));
-  }
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Не удалось прочитать файл изображения"));
-    reader.onload = () => {
-      if (isJpeg) {
-        resolve(reader.result);
-        return;
-      }
-      const img = new Image();
-      img.onerror = () => reject(new Error("Не удалось декодировать изображение"));
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        canvas.width = img.naturalWidth || img.width;
-        canvas.height = img.naturalHeight || img.height;
-        const ctx = canvas.getContext("2d");
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, 0, 0);
-        resolve(canvas.toDataURL("image/jpeg", quality));
-      };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
-  });
+  return Promise.reject(new Error("Модуль shared/image.js не загружен"));
 }
 
 function ensureCursorAfterMedia(node) {
@@ -2955,113 +2959,39 @@ function formatTickVal(v) {
 
 function drawGraphPreview() {
   const canvas = document.getElementById("graph-preview-canvas");
-  if (!canvas) return;
-  const ctx = canvas.getContext("2d");
+  if (!canvas || !window.SCSGraph || typeof window.SCSGraph.renderToCanvas !== "function") return;
   const rawExpr = (document.getElementById("graph-expr-input")?.value || "").trim();
-  const jsExpr = latexToJsExpr(rawExpr);
   const xLabel = (document.getElementById("graph-xlabel")?.value || "x").trim();
   const yLabel = (document.getElementById("graph-ylabel")?.value || "y").trim();
-  const xmin = parseFloat(document.getElementById("graph-xmin")?.value) || -10;
-  const xmax = parseFloat(document.getElementById("graph-xmax")?.value) || 10;
+  const xmin = parseFloat(document.getElementById("graph-xmin")?.value);
+  const xmax = parseFloat(document.getElementById("graph-xmax")?.value);
   const showTicks = Boolean(document.getElementById("graph-show-ticks")?.checked);
   const stepX = Math.max(0.05, parseFloat(document.getElementById("graph-step-x")?.value) || 2);
   const stepY = Math.max(0.05, parseFloat(document.getElementById("graph-step-y")?.value) || 0.5);
-  const w = canvas.width;
-  const h = canvas.height;
 
-  ctx.fillStyle = "#0b1220";
-  ctx.fillRect(0, 0, w, h);
-  if (!jsExpr || xmax <= xmin) return;
-
-  let fn;
-  try { fn = window.compileSafeMath(jsExpr); }
-  catch { return; }
-
-  const samples = [];
-  let ymin = Infinity;
-  let ymax = -Infinity;
-  for (let i = 0; i <= w; i++) {
-    const x = xmin + (i / w) * (xmax - xmin);
-    let y;
-    try { y = Number(fn(x)); } catch { y = NaN; }
-    samples.push({ x, y });
-    if (Number.isFinite(y)) { if (y < ymin) ymin = y; if (y > ymax) ymax = y; }
-  }
-  if (!Number.isFinite(ymin) || !Number.isFinite(ymax)) return;
-  if (Math.abs(ymax - ymin) < 1e-9) { ymin -= 1; ymax += 1; }
-  const pad = (ymax - ymin) * 0.12;
-  ymin -= pad; ymax += pad;
-
-  const toX = (x) => ((x - xmin) / (xmax - xmin)) * w;
-  const toY = (y) => h - ((y - ymin) / (ymax - ymin)) * h;
-
-  const ox = xmin <= 0 && xmax >= 0 ? toX(0) : 28;
-  const oy = ymin <= 0 && ymax >= 0 ? toY(0) : h - 22;
-
-  // Сетка по шагу X и Y
-  ctx.strokeStyle = "#1e293b";
-  ctx.lineWidth = 1;
-  const startX = Math.ceil(xmin / stepX) * stepX;
-  for (let x = startX; x <= xmax; x += stepX) {
-    const px = toX(x);
-    ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
-  }
-  const startY = Math.ceil(ymin / stepY) * stepY;
-  for (let y = startY; y <= ymax; y += stepY) {
-    const py = toY(y);
-    ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke();
-  }
-
-  // Оси
-  ctx.strokeStyle = "#64748b";
-  ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ox, h); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(w, oy); ctx.stroke();
-
-  // Деления и подписи шагов
-  if (showTicks) {
-    ctx.strokeStyle = "#94a3b8";
-    ctx.fillStyle = "#94a3b8";
-    ctx.font = "10px system-ui, sans-serif";
-    ctx.lineWidth = 1;
-
-    ctx.textAlign = "center";
-    for (let x = startX; x <= xmax; x += stepX) {
-      if (Math.abs(x) < 1e-6 && xmin <= 0 && xmax >= 0) continue;
-      const px = toX(x);
-      ctx.beginPath(); ctx.moveTo(px, oy - 4); ctx.lineTo(px, oy + 4); ctx.stroke();
-      ctx.fillText(formatTickVal(x), px, Math.min(h - 4, oy + 14));
-    }
-
-    ctx.textAlign = "right";
-    for (let y = startY; y <= ymax; y += stepY) {
-      if (Math.abs(y) < 1e-6 && ymin <= 0 && ymax >= 0) continue;
-      const py = toY(y);
-      ctx.beginPath(); ctx.moveTo(ox - 4, py); ctx.lineTo(ox + 4, py); ctx.stroke();
-      ctx.fillText(formatTickVal(y), Math.max(24, ox - 7), py + 3);
-    }
-  }
-
-  // Кривая графика
-  ctx.strokeStyle = "#6366f1";
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  let started = false;
-  for (const pt of samples) {
-    if (!Number.isFinite(pt.y)) { started = false; continue; }
-    const px = toX(pt.x);
-    const py = toY(pt.y);
-    if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
-  }
-  ctx.stroke();
-
-  // Подписи осей X и Y
-  ctx.fillStyle = "#e2e8f0";
-  ctx.font = 'italic 13px "Cambria Math", Georgia, serif';
-  ctx.textAlign = "right";
-  ctx.fillText(xLabel, w - 10, Math.min(h - 8, Math.max(18, oy - 8)));
-  ctx.textAlign = "left";
-  ctx.fillText(yLabel, Math.min(w - 60, Math.max(8, ox + 8)), 16);
+  window.SCSGraph.renderToCanvas(
+    canvas,
+    {
+      expr: rawExpr,
+      xLabel,
+      yLabel,
+      xmin: Number.isFinite(xmin) ? xmin : -10,
+      xmax: Number.isFinite(xmax) ? xmax : 10,
+      stepX,
+      stepY,
+      showTicks,
+      lineColor: "#6366f1"
+    },
+    {
+      graphBg: "#0b1220",
+      graphGrid: "#1e293b",
+      graphAxis: "#64748b",
+      graphTick: "#94a3b8",
+      graphLine: "#6366f1",
+      text: "#e2e8f0"
+    },
+    1
+  );
 }
 
 function insertCanvasGraph() {
@@ -3169,7 +3099,12 @@ function renderLatexToHtml(latex, editable = false) {
 }
 
 function escapeHtml(str) {
-  return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function renderSymbolPalette() {
@@ -3623,7 +3558,7 @@ window.onFormulaDragStart = function (e, latex) {
 function renderActivePresetSheetListOnly(preset) {
   presetFormulasListEl.innerHTML = preset.formulas
     .map((f, idx) => `
-      <div class="preset-formula-item ${f.id === activeFormulaId ? "active" : ""}" draggable="true" ondragstart='onFormulaDragStart(event, ${JSON.stringify(f.latex || "")})' onclick="selectPresetFormula('${f.id}')">
+      <div class="preset-formula-item ${f.id === activeFormulaId ? "active" : ""}" draggable="true" data-latex="${escapeHtml(f.latex || "")}" onclick="selectPresetFormula('${f.id}')">
         <div class="formula-item-content">
           <div class="formula-item-render">${renderLatexToHtml(f.latex)}</div>
           <div class="formula-item-raw">#${idx + 1} · ${escapeHtml(f.latex || "пусто")}</div>
@@ -3632,6 +3567,14 @@ function renderActivePresetSheetListOnly(preset) {
       </div>
     `)
     .join("");
+}
+
+if (presetFormulasListEl && !presetFormulasListEl._dragDelegated) {
+  presetFormulasListEl._dragDelegated = true;
+  presetFormulasListEl.addEventListener("dragstart", (e) => {
+    const item = e.target.closest(".preset-formula-item[data-latex]");
+    if (item) window.onFormulaDragStart(e, item.dataset.latex || "");
+  });
 }
 
 function selectPresetFormula(formulaId) { activeFormulaId = formulaId; scriptMode = null; updateScriptModeUI(); renderActivePresetSheet(); formulaLatexInputEl.focus(); }
@@ -3874,7 +3817,7 @@ function renderPresetsSidebar() {
         ? ""
         : `<div class="feed-group-body">` +
           group.items.map(it => `
-            <button class="feed-formula-card" draggable="true" ondragstart='onFormulaDragStart(event, ${JSON.stringify(it.latex)})' onclick="openVarsModal(${it.idx})">
+            <button class="feed-formula-card" draggable="true" data-latex="${escapeHtml(it.latex)}" onclick="openVarsModal(${it.idx})">
               <div class="feed-formula-render">${renderLatexToHtml(it.latex)}</div>
             </button>
           `).join("") +
@@ -3884,13 +3827,25 @@ function renderPresetsSidebar() {
         <div class="feed-group-block" ${borderStyle}>
           <div class="feed-group-header">
             <span ${titleStyle}>${escapeHtml(group.name)} (${group.items.length})</span>
-            <button type="button" class="inline-mini-btn" onclick="togglePresetBlockHidden('${escapeHtml(group.key)}')" title="${isHidden ? "Показать" : "Скрыть"} формулы">${isHidden ? "Показать" : "Скрыть"}</button>
+            <button type="button" class="inline-mini-btn" data-group-key="${escapeHtml(group.key)}" title="${isHidden ? "Показать" : "Скрыть"} формулы">${isHidden ? "Показать" : "Скрыть"}</button>
           </div>
           ${bodyHtml}
         </div>
       `;
     })
     .join("");
+
+  if (presetsFeedEl && !presetsFeedEl._delegated) {
+    presetsFeedEl._delegated = true;
+    presetsFeedEl.addEventListener("dragstart", (e) => {
+      const card = e.target.closest(".feed-formula-card[data-latex]");
+      if (card) window.onFormulaDragStart(e, card.dataset.latex || "");
+    });
+    presetsFeedEl.addEventListener("click", (e) => {
+      const toggleBtn = e.target.closest("button[data-group-key]");
+      if (toggleBtn) window.togglePresetBlockHidden(toggleBtn.dataset.groupKey);
+    });
+  }
 
   presetsFeedEl.dataset.combined = JSON.stringify(combined);
 }
@@ -4194,13 +4149,23 @@ function persistPresets() { localStorage.setItem(STORAGE_PRESETS_KEY, JSON.strin
 
 function saveDocumentDraft(silent = false) {
   if (activeInlineBlock && !silent) closeInlineEditor(activeInlineBlock);
-  const pagesHtml = getPages().map(p => p.innerHTML);
+  const pagesEls = getPages();
+  const pagesHtml = pagesEls.map(p => p.innerHTML);
+  const landscapeFlags = pagesEls.map(p => Boolean(p.closest(".page-frame")?.classList.contains("page-landscape")));
+  const footnotes = pagesEls.map(p => p.closest(".page-paper")?.querySelector(".page-footnotes")?.innerHTML || "");
+  const { headersFooters, bibliography, bibStyle, comments } = collectPerDocMeta();
   const draft = {
     workId: activeWorkId,
     isPrivate: activeWorkPrivate,
     title: docTitleEl.value,
     tag: docTagEl.value,
     pages: pagesHtml,
+    landscapeFlags,
+    footnotes,
+    headersFooters,
+    bibliography,
+    bibStyle,
+    comments,
     html: pagesHtml[0] || "",
     aiHistory,
     updatedAt: new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
@@ -4221,15 +4186,20 @@ function saveDocumentDraft(silent = false) {
 }
 
 window.exportDocumentBackup = function () {
-  let headersFooters = null;
-  try { headersFooters = JSON.parse(localStorage.getItem("scs-headers-footers-v1") || "null"); } catch {}
+  const pagesEls = getPages();
+  const { headersFooters, bibliography, bibStyle, comments } = collectPerDocMeta();
   const payload = {
     version: 1,
     exportedAt: new Date().toISOString(),
     title: docTitleEl?.value || "",
     tag: docTagEl?.value || "",
-    pages: getPages().map(p => p.innerHTML),
+    pages: pagesEls.map(p => p.innerHTML),
+    landscapeFlags: pagesEls.map(p => Boolean(p.closest(".page-frame")?.classList.contains("page-landscape"))),
+    footnotes: pagesEls.map(p => p.closest(".page-paper")?.querySelector(".page-footnotes")?.innerHTML || ""),
     headersFooters,
+    bibliography,
+    bibStyle,
+    comments,
     presets,
     aiHistory
   };
@@ -4259,12 +4229,16 @@ window.importDocumentBackup = function () {
         if (typeof data.tag === "string" && docTagEl) docTagEl.value = data.tag;
         if (Array.isArray(data.pages) && data.pages.length) {
           pagesStackEl.innerHTML = "";
-          data.pages.forEach(html => { activePageEl = createPageElement(html); });
+          const lFlags = Array.isArray(data.landscapeFlags) ? data.landscapeFlags : [];
+          const fNotes = Array.isArray(data.footnotes) ? data.footnotes : [];
+          data.pages.forEach((html, i) => {
+            activePageEl = createPageElement(html);
+            if (lFlags[i]) activePageEl.closest(".page-frame")?.classList.add("page-landscape");
+            if (fNotes[i]) restorePageFootnotes(activePageEl, fNotes[i]);
+          });
         }
-        if (data.headersFooters && typeof data.headersFooters === "object") {
-          try { localStorage.setItem("scs-headers-footers-v1", JSON.stringify(data.headersFooters)); } catch {}
-          if (typeof window.syncHeadersFooters === "function") window.syncHeadersFooters();
-        }
+        applyPerDocMeta(data, false);
+        if (typeof window.syncHeadersFooters === "function") window.syncHeadersFooters();
         if (Array.isArray(data.presets)) { presets = data.presets; persistPresets(); renderPresetsSidebar(); }
         if (Array.isArray(data.aiHistory)) { aiHistory = data.aiHistory; renderAiHistory(); }
         updateStats();
@@ -4278,6 +4252,21 @@ window.importDocumentBackup = function () {
   };
   inp.click();
 };
+
+function restorePageFootnotes(sheetEl, fnHtml) {
+  if (!sheetEl || !fnHtml) return;
+  const paper = sheetEl.closest(".page-paper");
+  if (!paper) return;
+  let box = paper.querySelector(":scope > .page-footnotes");
+  if (!box) {
+    box = document.createElement("div");
+    box.className = "page-footnotes";
+    const botHf = paper.querySelector(":scope > .scs-hf-bottom");
+    if (botHf) paper.insertBefore(box, botHf);
+    else paper.appendChild(box);
+  }
+  box.innerHTML = fnHtml;
+}
 
 function saveAll() {
   persistPresets();
@@ -4294,6 +4283,8 @@ function clearDocument() {
   docTitleEl.value = ""; docTagEl.value = "";
   pagesStackEl.innerHTML = ""; activePageEl = createPageElement("");
   aiHistory = []; renderAiHistory();
+  applyPerDocMeta({}, true);
+  if (typeof window.syncHeadersFooters === "function") window.syncHeadersFooters();
   localStorage.removeItem(STORAGE_DOC_KEY);
   document.getElementById("save-state").textContent = "Лист очищен";
   updateStats();
@@ -4317,6 +4308,7 @@ function loadState() {
     docTagEl.value = "";
     aiHistory = [];
     loadedPages = [""];
+    applyPerDocMeta({}, true);
   } else if (reqWorkId) {
     const works = loadProfileWorksList();
     const found = works.find(w => w.id === reqWorkId);
@@ -4328,9 +4320,7 @@ function loadState() {
       loadedPages = Array.isArray(found.pages) && found.pages.length ? found.pages : [""];
       loadedLandscapes = Array.isArray(found.landscapeFlags) ? found.landscapeFlags : [];
       loadedFootnotes = Array.isArray(found.footnotes) ? found.footnotes : [];
-      if (found.headersFooters && typeof found.headersFooters === "object") {
-        try { localStorage.setItem("scs-headers-footers-v1", JSON.stringify(found.headersFooters)); } catch {}
-      }
+      applyPerDocMeta(found, true);
       document.getElementById("save-state").textContent = `Открыта работа из профиля`;
     }
   }
@@ -4346,6 +4336,9 @@ function loadState() {
         docTagEl.value = draft.tag || "";
         if (Array.isArray(draft.pages) && draft.pages.length) loadedPages = draft.pages;
         else if (draft.html) loadedPages = [draft.html];
+        loadedLandscapes = Array.isArray(draft.landscapeFlags) ? draft.landscapeFlags : [];
+        loadedFootnotes = Array.isArray(draft.footnotes) ? draft.footnotes : [];
+        applyPerDocMeta(draft, false);
         aiHistory = Array.isArray(draft.aiHistory) ? draft.aiHistory : [];
         if (draft.updatedAt) document.getElementById("save-state").textContent = `Загружен черновик от ${draft.updatedAt}`;
       }
@@ -4356,21 +4349,7 @@ function loadState() {
   loadedPages.forEach((html, i) => {
     const sh = createPageElement(html);
     if (loadedLandscapes[i]) sh.closest(".page-frame")?.classList.add("page-landscape");
-    if (loadedFootnotes[i]) {
-      const fnHtml = loadedFootnotes[i];
-      const paper = sh.closest(".page-paper");
-      if (paper) {
-        let box = paper.querySelector(":scope > .page-footnotes");
-        if (!box) {
-          box = document.createElement("div");
-          box.className = "page-footnotes";
-          const botHf = paper.querySelector(":scope > .scs-hf-bottom");
-          if (botHf) paper.insertBefore(box, botHf);
-          else paper.appendChild(box);
-        }
-        box.innerHTML = fnHtml;
-      }
-    }
+    if (loadedFootnotes[i]) restorePageFootnotes(sh, loadedFootnotes[i]);
   });
   activePageEl = getPages()[0] || null;
   updateWorkPrivacyButton();

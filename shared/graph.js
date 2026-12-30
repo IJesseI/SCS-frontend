@@ -6,8 +6,9 @@
     s = s.replace(/^\$+|\$+$/g, "").replace(/^(?:y|f\s*\(\s*x\s*\))\s*=\s*/i, "");
     for (let i = 0; i < 4; i++) {
       s = s.replace(/\\d?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "(($1)/($2))");
+      s = s.replace(/\\sqrt\s*\[([^\]]+)\]\s*\{([^{}]*)\}/g, "pow(($2), 1/($1))");
+      s = s.replace(/\\sqrt\s*\{([^{}]*)\}/g, "sqrt($1)");
     }
-    s = s.replace(/\\sqrt\s*\{([^{}]*)\}/g, "sqrt($1)");
     s = s.replace(/\^\s*\{([^{}]*)\}/g, "**($1)");
     s = s.replace(/\^\s*([a-zA-Z0-9]+)/g, "**($1)");
     s = s.replace(/\\left\||\\right\|/g, "|");
@@ -19,7 +20,12 @@
     s = s.replace(/\\ln\b/g, "log");
     s = s.replace(/\\log_?\{?10\}?/g, "log10");
     s = s.replace(/\{/g, "(").replace(/\}/g, ")");
-    s = s.replace(/\b(sin|cos|tan|sqrt|log|log10|exp|abs)\s+\(/g, "$1(");
+    s = s.replace(/\b(sin|cos|tan|asin|acos|atan|sinh|cosh|tanh|sqrt|cbrt|log|log10|log2|ln|exp|abs|floor|ceil|pow)\s+\(/g, "$1(");
+    // Неявное умножение: 2x, 2(x+1), (x+1)(x-1), (x+1)2, x(x+1), x sin(x)
+    s = s.replace(/(\d)(?![eE][+-]?\d)\s*([a-zA-Z(])/g, "$1*$2");
+    s = s.replace(/\)\s*([a-zA-Z0-9(])/g, ")*$1");
+    s = s.replace(/\b(x|PI|e)\s*\(/g, "$1*(");
+    s = s.replace(/\b(x|PI)\s+(sin|cos|tan|asin|acos|atan|sinh|cosh|tanh|sqrt|cbrt|log|log10|log2|ln|exp|abs|pow)\b/g, "$1*$2");
     return s;
   }
 

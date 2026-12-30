@@ -224,16 +224,76 @@ document.addEventListener("keydown", (e) => {
 
   if (e.key === "Enter" && !e.shiftKey) {
     e.preventDefault();
-    const newLi = document.createElement("li");
-    const zwsp = document.createTextNode("\u200B");
-    newLi.appendChild(zwsp);
-    info.li.after(newLi);
+    const isEmpty =
+      (info.li.textContent || "").replace(/\u200B/g, "").trim() === "" &&
+      !info.li.querySelector("img, table, .doc-math");
 
-    const range = document.createRange();
-    range.setStart(zwsp, 1);
-    range.collapse(true);
-    info.sel.removeAllRanges();
-    info.sel.addRange(range);
+    if (isEmpty) {
+      const p = document.createElement("p");
+      p.innerHTML = "<br>";
+
+      // Если после пустого пункта остались следующие пункты — аккуратно разрываем список
+      const nextSiblings = [];
+      let sib = info.li.nextElementSibling;
+      while (sib) {
+        const next = sib.nextElementSibling;
+        if (sib.tagName === "LI") nextSiblings.push(sib);
+        sib = next;
+      }
+
+      info.li.remove();
+      info.list.after(p);
+
+      if (nextSiblings.length) {
+        const tailList = document.createElement(info.list.tagName.toLowerCase());
+        tailList.className = info.list.className;
+        nextSiblings.forEach(item => tailList.appendChild(item));
+        p.after(tailList);
+      }
+      if (!info.list.querySelector("li")) info.list.remove();
+
+      const range = document.createRange();
+      range.setStart(p, 0);
+      range.collapse(true);
+      info.sel.removeAllRanges();
+      info.sel.addRange(range);
+    } else {
+      const selRange = info.sel.getRangeAt(0);
+      if (!selRange.collapsed) selRange.deleteContents();
+
+      const tailRange = document.createRange();
+      tailRange.setStart(selRange.endContainer, selRange.endOffset);
+      tailRange.setEnd(info.li, info.li.childNodes.length);
+      const tailFrag = tailRange.extractContents();
+
+      // Убираем хвостовой <br> в старом пункте, если в нём остался текст
+      if (!(info.li.textContent || "").replace(/\u200B/g, "").trim() && !info.li.querySelector("br, img, .doc-math")) {
+        info.li.appendChild(document.createTextNode("\u200B"));
+      }
+
+      const newLi = document.createElement("li");
+      newLi.appendChild(tailFrag);
+      const hasTailContent =
+        (newLi.textContent || "").replace(/\u200B/g, "").trim().length > 0 ||
+        Boolean(newLi.querySelector("img, table, .doc-math"));
+      let caretNode = null;
+      if (!hasTailContent) {
+        newLi.innerHTML = "";
+        caretNode = document.createTextNode("\u200B");
+        newLi.appendChild(caretNode);
+      }
+      info.li.after(newLi);
+
+      const range = document.createRange();
+      if (caretNode) {
+        range.setStart(caretNode, 1);
+      } else {
+        range.setStart(newLi, 0);
+      }
+      range.collapse(true);
+      info.sel.removeAllRanges();
+      info.sel.addRange(range);
+    }
 
     if (typeof saveDocumentDraft === "function") saveDocumentDraft(true);
   }

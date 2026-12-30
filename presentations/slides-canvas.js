@@ -1,11 +1,11 @@
-/* SCS Presentations — Рендерер холста 960×540, Drag-and-Drop, ресайз, поворот, направляющие, инспектор и модалки */
+/* SCS Presentations — Холст (произвольный размер слайда), лента с вкладками как в editor.html, инспектор, Drag/Resize/Snap, GeoGebra, AI */
 (function (global) {
   const T = global.SCSSlidesThemes;
   const Core = global.SCSSlidesCore;
-  const API_URL = (global.SCS_CONFIG && global.SCS_CONFIG.API_URL) || "http://aeagbohztksdqiqzuzrpsp3a.147.45.75.150.sslip.io";
 
-  let inspectorTab = "props"; // props | layouts | themes | layers
-  let zoomMode = "fit";       // "fit" | number (0.35..2.0)
+  let activeRibbonTab = "text"; // text | styles | tables | insert | calc | slide
+  let inspectorTab = "props";   // props | layouts | themes | layers
+  let zoomMode = "fit";         // "fit" | number
   let currentScale = 1;
   let snapEnabled = true;
   let editingElementId = null;
@@ -14,15 +14,18 @@
   let editingTableId = null;
   let activeFormulaSymCat = 0;
   let dragSlideIndex = null;
+  let formatPainterStyle = null;
   let aiHistory = [];
   let toastTimer = null;
+  let activeThumbTimer = null;
 
   function esc(s) {
     return String(s ?? "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   function showToast(msg) {
@@ -34,7 +37,7 @@
     toastTimer = setTimeout(() => el.classList.remove("show"), 2700);
   }
 
-  /* === Форматированный текст с инлайн-LaTeX ($...$), жирным/курсивом и списками === */
+  /* === Форматированный текст с инлайн-LaTeX ($...$), ссылками, жирным/курсивом и списками === */
   function renderRichSlideText(raw) {
     const lines = String(raw || "").split("\n");
     return lines.map(line => {
@@ -51,16 +54,20 @@
   function renderInlineTokens(raw) {
     let text = String(raw || "");
     const blocks = [];
-    const pushLatex = (expr, display) => {
-      const html = global.SCSLatex
-        ? global.SCSLatex.renderToString(expr, display, false)
-        : `<code>${esc(expr)}</code>`;
+    const pushHtml = (html) => {
       blocks.push(html);
       return `\u0000M${blocks.length - 1}\u0000`;
     };
 
-    text = text.replace(/\$\$([\s\S]+?)\$\$/g, (_, e) => pushLatex(e, true));
-    text = text.replace(/\$([^$\n]+?)\$/g, (_, e) => pushLatex(e, false));
+    text = text.replace(/\$\$([\s\S]+?)\$\$/g, (_, e) =>
+      pushHtml(global.SCSLatex ? global.SCSLatex.renderToString(e, true, false) : `<code>${esc(e)}</code>`)
+    );
+    text = text.replace(/\$([^$\n]+?)\$/g, (_, e) =>
+      pushHtml(global.SCSLatex ? global.SCSLatex.renderToString(e, false, false) : `<code>${esc(e)}</code>`)
+    );
+    text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, lbl, url) =>
+      pushHtml(`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="color:var(--slide-accent,#6366f1);text-decoration:underline;">${esc(lbl)}</a>`)
+    );
     text = esc(text)
       .replace(/`([^`]+)`/g, `<code style="font-family:'JetBrains Mono',monospace;font-size:0.88em;padding:1px 4px;background:rgba(148,163,184,0.18);">$1</code>`)
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
@@ -69,69 +76,23 @@
     return text.replace(/\u0000M(\d+)\u0000/g, (_, idx) => blocks[Number(idx)]);
   }
 
-  /* === HiDPI-рендерер графиков на Canvas (делегирует в ../shared/graph.js) === */
   function renderGraphToCanvas(canvas, data, theme, dprOverride) {
     if (global.SCSGraph && typeof global.SCSGraph.renderToCanvas === "function") {
       return global.SCSGraph.renderToCanvas(canvas, data, theme, dprOverride);
     }
   }
 
-  /* === Единый DOM-рендерер слайда 960×540 (холст, миниатюры, PDF, показ) === */
-  function buildShapeSvg(el, theme) {
-    const kind = el.data?.shapeKind || "rect";
-    const fill = T.resolveThemeColor(el.style.fillColor, theme, theme.accentSoft);
-    const stroke = T.resolveThemeColor(el.style.strokeColor, theme, theme.accent);
-    const sw = Number(el.style.strokeWidth ?? 2);
-    const w = Math.max(4, el.w);
-    const h = Math.max(4, el.h);
-    const half = sw / 2;
-
-    if (kind === "ellipse") {
-      return `<svg class="el-shape-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-        <ellipse cx="${w / 2}" cy="${h / 2}" rx="${Math.max(1, w / 2 - half)}" ry="${Math.max(1, h / 2 - half)}" fill="${esc(fill)}" stroke="${esc(stroke)}" stroke-width="${sw}" />
-      </svg>`;
-    }
-    if (kind === "rounded") {
-      const r = Math.min(18, w / 4, h / 4);
-      return `<svg class="el-shape-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-        <rect x="${half}" y="${half}" width="${Math.max(1, w - sw)}" height="${Math.max(1, h - sw)}" rx="${r}" ry="${r}" fill="${esc(fill)}" stroke="${esc(stroke)}" stroke-width="${sw}" />
-      </svg>`;
-    }
-    if (kind === "line") {
-      const cy = h / 2;
-      return `<svg class="el-shape-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-        <line x1="2" y1="${cy}" x2="${w - 2}" y2="${cy}" stroke="${esc(stroke)}" stroke-width="${Math.max(2, sw)}" stroke-linecap="round" />
-      </svg>`;
-    }
-    if (kind === "arrow") {
-      const cy = h / 2;
-      const head = Math.min(22, w * 0.28, Math.max(10, h * 0.45));
-      const strokeW = Math.max(2, sw);
-      return `<svg class="el-shape-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-        <line x1="2" y1="${cy}" x2="${Math.max(4, w - head)}" y2="${cy}" stroke="${esc(stroke)}" stroke-width="${strokeW}" />
-        <polygon points="${w - 2},${cy} ${Math.max(4, w - head)},${cy - head * 0.52} ${Math.max(4, w - head)},${cy + head * 0.52}" fill="${esc(stroke)}" />
-      </svg>`;
-    }
-    if (kind === "callout") {
-      const tail = Math.min(18, h * 0.25);
-      const bh = Math.max(10, h - tail);
-      return `<svg class="el-shape-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-        <path d="M ${half},${half} H ${w - half} V ${bh} H ${Math.min(w - 20, 48)} L 22,${h - half} L 28,${bh} H ${half} Z" fill="${esc(fill)}" stroke="${esc(stroke)}" stroke-width="${sw}" />
-      </svg>`;
-    }
-    // rect
-    return `<svg class="el-shape-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-      <rect x="${half}" y="${half}" width="${Math.max(1, w - sw)}" height="${Math.max(1, h - sw)}" fill="${esc(fill)}" stroke="${esc(stroke)}" stroke-width="${sw}" />
-    </svg>`;
-  }
-
+  /* === Единый DOM-рендерер слайда с поддержкой индивидуальных размеров W×H === */
   function renderSlideToDom(slide, theme, opts = {}) {
     const interactive = Boolean(opts.interactive);
     const selectedSet = new Set(opts.selectedIds || []);
     const editingId = opts.editingId || null;
+    const size = opts.size || Core.getSlideSize(slide);
 
     const surface = document.createElement("div");
     surface.className = "slide-surface" + (interactive ? " is-interactive" : "");
+    surface.style.width = `${size.width}px`;
+    surface.style.height = `${size.height}px`;
     surface.style.setProperty("--slide-accent", theme.accent);
     surface.style.background = slide.background || theme.bgGradient || theme.bg;
     surface.style.color = theme.text;
@@ -167,15 +128,15 @@
         const col = T.resolveThemeColor(st.color, theme, theme.text);
         node.style.background = bg;
         node.style.border = st.borderWidth ? `${st.borderWidth}px solid ${bd}` : "none";
-        node.style.padding = `${Number(st.padding ?? 8)}px`;
+        node.style.padding = `${Number(st.padding ?? 10)}px`;
         node.style.color = col;
         node.style.fontFamily = st.fontFamily || theme.bodyFont;
-        node.style.fontSize = `${Number(st.fontSize || 20)}px`;
+        node.style.fontSize = `${Number(st.fontSize || 28)}px`;
         node.style.fontWeight = String(st.fontWeight || 400);
         node.style.fontStyle = st.fontStyle || "normal";
         node.style.textDecoration = st.textDecoration || "none";
         node.style.textAlign = st.textAlign || "left";
-        node.style.lineHeight = String(st.lineHeight || 1.4);
+        node.style.lineHeight = String(st.lineHeight || 1.35);
 
         if (isEditing) {
           const ta = document.createElement("textarea");
@@ -206,14 +167,14 @@
         const col = T.resolveThemeColor(st.color, theme, theme.text);
         node.style.background = bg;
         node.style.border = st.borderWidth ? `${st.borderWidth}px solid ${bd}` : "none";
-        node.style.padding = `${Number(st.padding ?? 14)}px`;
+        node.style.padding = `${Number(st.padding ?? 18)}px`;
         node.style.color = col;
 
         const box = document.createElement("div");
         box.className = "el-formula-box";
         const renderWrap = document.createElement("div");
         renderWrap.className = "el-formula-render";
-        renderWrap.style.fontSize = `${Number(st.fontSize || 30)}px`;
+        renderWrap.style.fontSize = `${Number(st.fontSize || 38)}px`;
         renderWrap.innerHTML = global.SCSLatex
           ? global.SCSLatex.renderToString(el.data?.latex || "", true, false)
           : esc(el.data?.latex || "");
@@ -240,7 +201,7 @@
           hd.className = "el-graph-header";
           hd.textContent = el.data.title;
           box.appendChild(hd);
-          headerH = 26;
+          headerH = 28;
         }
         const canvas = document.createElement("canvas");
         canvas.className = "el-graph-canvas";
@@ -248,6 +209,47 @@
         canvas.setAttribute("height", String(Math.max(60, Math.round(el.h - headerH))));
         renderGraphToCanvas(canvas, el.data, theme, opts.graphDpr || 2);
         box.appendChild(canvas);
+        node.appendChild(box);
+      } else if (el.type === "embed") {
+        const bd = T.resolveThemeColor(st.borderColor, theme, theme.accent);
+        node.style.background = T.resolveThemeColor(st.bgColor, theme, theme.surface);
+        node.style.border = st.borderWidth ? `${st.borderWidth}px solid ${bd}` : "none";
+        node.dataset.embedUrl = el.data?.url || "https://www.geogebra.org/classic";
+
+        const box = document.createElement("div");
+        box.className = "el-embed-box";
+        const bar = document.createElement("div");
+        bar.className = "el-embed-bar";
+        const hint = interactive
+          ? (isEditing ? "Интерактивный режим · Esc — выйти" : "Тяните за эту полосу · 2× клик — интерактив")
+          : "";
+        bar.innerHTML = `<span>${esc(el.data?.title || "GeoGebra")}</span><span style="font-size:10.5px;opacity:0.75;">${hint}</span>`;
+        box.appendChild(bar);
+
+        if (opts.thumb || opts.externalEmbeds) {
+          const ph = document.createElement("div");
+          ph.className = "el-embed-placeholder";
+          ph.textContent = el.data?.title || "GeoGebra";
+          box.appendChild(ph);
+        } else {
+          const iframe = document.createElement("iframe");
+          iframe.className = "el-embed-iframe";
+          iframe.src = el.data?.url || "https://www.geogebra.org/classic";
+          iframe.loading = "lazy";
+          iframe.setAttribute("allowfullscreen", "true");
+          if (interactive && !isEditing) {
+            iframe.style.pointerEvents = "none";
+          }
+          box.appendChild(iframe);
+        }
+        node.appendChild(box);
+      } else if (el.type === "axis") {
+        const bd = T.resolveThemeColor(st.borderColor, theme, theme.border);
+        node.style.background = T.resolveThemeColor(st.bgColor, theme, theme.graphBg);
+        node.style.border = st.borderWidth ? `${st.borderWidth}px solid ${bd}` : "none";
+        const box = document.createElement("div");
+        box.className = "el-axis-box";
+        box.innerHTML = global.SCSSlidesTools?.buildAxisSvgString?.(el.data, theme) || "";
         node.appendChild(box);
       } else if (el.type === "image") {
         const bd = T.resolveThemeColor(st.borderColor, theme, theme.border);
@@ -271,18 +273,21 @@
         } else {
           const ph = document.createElement("div");
           ph.className = "el-image-placeholder";
-          ph.textContent = "Двойной клик — выбрать изображение";
+          ph.textContent = "Двойной клик — вставить изображение";
           box.appendChild(ph);
         }
         node.appendChild(box);
       } else if (el.type === "shape") {
         const col = T.resolveThemeColor(st.color, theme, theme.text);
+        const fill = T.resolveThemeColor(st.fillColor, theme, theme.accentSoft);
+        const stroke = T.resolveThemeColor(st.strokeColor, theme, theme.accent);
+        const sw = Number(st.strokeWidth ?? 2);
         node.style.color = col;
-        node.style.fontSize = `${Number(st.fontSize || 18)}px`;
+        node.style.fontSize = `${Number(st.fontSize || 22)}px`;
         node.style.fontWeight = String(st.fontWeight || 600);
         const box = document.createElement("div");
         box.className = "el-shape-box";
-        box.innerHTML = buildShapeSvg(el, theme);
+        box.innerHTML = T.buildShapeSvg(el.data?.shapeKind || "rect", el.w, el.h, fill, stroke, sw);
 
         if (isEditing) {
           const ta = document.createElement("textarea");
@@ -319,7 +324,7 @@
         node.style.setProperty("--tbl-border", bd);
         node.style.setProperty("--tbl-head-bg", headBg);
         node.style.color = col;
-        node.style.fontSize = `${Number(st.fontSize || 15)}px`;
+        node.style.fontSize = `${Number(st.fontSize || 20)}px`;
 
         const box = document.createElement("div");
         box.className = "el-table-box";
@@ -337,7 +342,8 @@
               cellEl.contentEditable = "true";
               cellEl.addEventListener("pointerdown", e => e.stopPropagation());
               cellEl.addEventListener("input", () => {
-                const nextCells = cells.map(r => [...r]);
+                const nextCells = (el.data.cells || []).map(r => [...r]);
+                if (!nextCells[rIdx]) return;
                 nextCells[rIdx][cIdx] = cellEl.textContent || "";
                 el.data.cells = nextCells;
                 Core.updateElement(el.id, { data: { cells: nextCells } }, { coalesceKey: `tbl-${el.id}`, silent: true });
@@ -347,7 +353,6 @@
           });
           table.appendChild(tr);
         });
-
         box.appendChild(table);
         node.appendChild(box);
       } else if (el.type === "code") {
@@ -355,9 +360,9 @@
         const bd = T.resolveThemeColor(st.borderColor, theme, theme.border);
         node.style.background = bg;
         node.style.border = st.borderWidth ? `${st.borderWidth}px solid ${bd}` : "none";
-        node.style.padding = `${Number(st.padding ?? 14)}px`;
+        node.style.padding = `${Number(st.padding ?? 18)}px`;
         node.style.color = st.color || "#e2e8f0";
-        node.style.fontSize = `${Number(st.fontSize || 14)}px`;
+        node.style.fontSize = `${Number(st.fontSize || 20)}px`;
 
         const box = document.createElement("div");
         box.className = "el-code-box";
@@ -388,7 +393,6 @@
         node.appendChild(box);
       }
 
-      // Ручки ресайза и поворота на выделенном разблокированном элементе
       if (isSelected && !el.locked && !isEditing && selectedSet.size === 1) {
         ["nw", "n", "ne", "e", "se", "s", "sw", "w"].forEach(dir => {
           const h = document.createElement("div");
@@ -403,7 +407,7 @@
         rot.className = "rotate-handle";
         rot.dataset.rotate = "1";
         rot.dataset.elId = el.id;
-        rot.title = "Повернуть (удерживайте Shift для шага 15°)";
+        rot.title = "Повернуть (Shift — шаг 15°)";
         node.appendChild(stem);
         node.appendChild(rot);
       }
@@ -421,47 +425,410 @@
     return surface;
   }
 
-  /* === Масштабирование холста === */
+  /* === Масштабирование холста под текущий размер слайда === */
   function computeScale() {
     const vp = document.getElementById("stage-viewport");
-    if (!vp) return 1;
+    const { slideSize } = Core.getState();
+    if (!vp || !slideSize) return 1;
     if (typeof zoomMode === "number") return zoomMode;
-    const availW = Math.max(280, vp.clientWidth - 56);
-    const availH = Math.max(180, vp.clientHeight - 56);
-    return Math.max(0.25, Math.min(1.35, Math.min(availW / T.SLIDE_WIDTH, availH / T.SLIDE_HEIGHT)));
+    const availW = Math.max(260, vp.clientWidth - 40);
+    const availH = Math.max(180, vp.clientHeight - 40);
+    return Math.max(0.2, Math.min(1.5, Math.min(availW / slideSize.width, availH / slideSize.height)));
+  }
+
+  /* Нетрансформируемый overlay-слой для GeoGebra/embed iframe (устраняет баг WebGL OOPIF внутри CSS scale) */
+  function syncEmbedOverlays(hostBox, slide, scale, opts = {}) {
+    if (!hostBox) return;
+    const embeds = (slide?.elements || [])
+      .filter(e => e.type === "embed")
+      .sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0));
+
+    let layer = hostBox.querySelector(".stage-embed-layer");
+    if (!embeds.length) {
+      if (layer) layer.remove();
+      return;
+    }
+    if (!layer) {
+      layer = document.createElement("div");
+      layer.className = "stage-embed-layer";
+      hostBox.appendChild(layer);
+    }
+
+    const slideKey = slide.id || "";
+    const keepIds = new Set(embeds.map(e => e.id));
+    layer.querySelectorAll("iframe[data-embed-id]").forEach(fr => {
+      if (fr.dataset.slideId !== slideKey || !keepIds.has(fr.dataset.embedId)) {
+        fr.remove();
+      }
+    });
+
+    const BAR_H = 28;
+    for (const el of embeds) {
+      const url = el.data?.url || "https://www.geogebra.org/classic";
+      let iframe = layer.querySelector(`iframe[data-embed-id="${el.id}"]`);
+      if (!iframe || iframe.dataset.embedUrl !== url) {
+        if (iframe) iframe.remove();
+        iframe = document.createElement("iframe");
+        iframe.className = "stage-embed-iframe";
+        iframe.dataset.embedId = el.id;
+        iframe.dataset.slideId = slideKey;
+        iframe.dataset.embedUrl = url;
+        iframe.src = url;
+        iframe.setAttribute("allowfullscreen", "true");
+        layer.appendChild(iframe);
+      }
+
+      const bd = Number(el.style?.borderWidth || 0);
+      const left = Math.round((el.x + bd) * scale);
+      const top = Math.round((el.y + bd + BAR_H) * scale);
+      const width = Math.max(40, Math.round((el.w - bd * 2) * scale));
+      const height = Math.max(40, Math.round((el.h - bd * 2 - BAR_H) * scale));
+
+      iframe.style.left = `${left}px`;
+      iframe.style.top = `${top}px`;
+      iframe.style.width = `${width}px`;
+      iframe.style.height = `${height}px`;
+      iframe.style.opacity = String(el.opacity ?? 1);
+      iframe.style.zIndex = String(el.zIndex || 1);
+      iframe.style.pointerEvents = (opts.alwaysInteractive || opts.editingId === el.id) ? "auto" : "none";
+      iframe.style.transform = el.rotation ? `rotate(${el.rotation}deg)` : "none";
+    }
   }
 
   function applyStageScale() {
+    const { activeSlide, slideSize } = Core.getState();
+    if (!slideSize) return;
     currentScale = computeScale();
     const box = document.getElementById("stage-scale-box");
     const surface = box?.querySelector(".slide-surface");
     if (box && surface) {
-      box.style.width = `${Math.round(T.SLIDE_WIDTH * currentScale)}px`;
-      box.style.height = `${Math.round(T.SLIDE_HEIGHT * currentScale)}px`;
+      box.style.width = `${Math.round(slideSize.width * currentScale)}px`;
+      box.style.height = `${Math.round(slideSize.height * currentScale)}px`;
       surface.style.transform = `scale(${currentScale})`;
+      if (activeSlide) {
+        syncEmbedOverlays(box, activeSlide, currentScale, { editingId: editingElementId });
+      }
     }
     const lbl = document.getElementById("zoom-label");
     if (lbl) lbl.textContent = `${Math.round(currentScale * 100)}%`;
   }
 
-  /* === Рендер всех панелей редактора === */
+  /* =====================================================================
+     ЛЕНТА С ВКЛАДКАМИ (Текст | Стили | Таблицы | Вставка | Калькулятор | Слайд и размер)
+     ===================================================================== */
+  function renderRibbon() {
+    const content = document.getElementById("slides-ribbon-content");
+    if (!content) return;
+
+    document.querySelectorAll("#slides-ribbon-tabs .ribbon-tab").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.ribbon === activeRibbonTab);
+    });
+
+    const { deck, theme, slideSize } = Core.getState();
+    const sel = Core.getPrimarySelected();
+    const st = sel?.style || {};
+
+    if (activeRibbonTab === "text") {
+      const curFont = st.fontFamily || theme.bodyFont;
+      const curSize = Number(st.fontSize || 28);
+      const curLh = Number(st.lineHeight || 1.35).toFixed(2);
+      const textCol = toColorHex(st.color, theme, "#f1f5f9");
+      const bgCol = toColorHex(st.bgColor, theme, "#172033");
+
+      content.innerHTML = `
+        <button type="button" class="tool-btn accent-tool" id="rib-add-text">+ Текст</button>
+        <span class="toolbar-sep"></span>
+        <select id="rib-font" class="ribbon-select" style="max-width:132px;" title="Шрифт">
+          ${T.FONT_FAMILIES.map(f => `<option value="${esc(f.value)}" ${curFont === f.value ? "selected" : ""}>${esc(f.label)}</option>`).join("")}
+        </select>
+        <input type="number" id="rib-size" class="ribbon-num" style="width:50px;" value="${curSize}" min="10" max="160" title="Размер шрифта (px)" />
+        <button type="button" class="tool-btn ${Number(st.fontWeight) >= 600 ? "active" : ""}" id="rib-bold" title="Жирный"><b>Ж</b></button>
+        <button type="button" class="tool-btn ${st.fontStyle === "italic" ? "active" : ""}" id="rib-italic" title="Курсив"><i>К</i></button>
+        <button type="button" class="tool-btn ${st.textDecoration === "underline" ? "active" : ""}" id="rib-underline" title="Подчёркнутый"><u>Ч</u></button>
+        <button type="button" class="tool-btn ${st.textDecoration === "line-through" ? "active" : ""}" id="rib-strike" title="Зачёркнутый"><s>S</s></button>
+        <span class="toolbar-sep"></span>
+        <label class="ribbon-color-wrap" title="Цвет текста"><span>A</span><input type="color" id="rib-color" value="${textCol}" /></label>
+        <label class="ribbon-color-wrap" title="Фон блока"><span>Фон</span><input type="color" id="rib-bg" value="${bgCol}" /></label>
+        <button type="button" class="tool-btn" id="rib-bg-clear" title="Убрать фон блока">×Фон</button>
+        <span class="toolbar-sep"></span>
+        <button type="button" class="tool-btn ${(st.textAlign || "left") === "left" ? "active" : ""}" data-rib-align="left" title="По левому краю">Лево</button>
+        <button type="button" class="tool-btn ${st.textAlign === "center" ? "active" : ""}" data-rib-align="center" title="По центру">Центр</button>
+        <button type="button" class="tool-btn ${st.textAlign === "right" ? "active" : ""}" data-rib-align="right" title="По правому краю">Право</button>
+        <button type="button" class="tool-btn ${st.textAlign === "justify" ? "active" : ""}" data-rib-align="justify" title="По ширине">Шир.</button>
+        <span class="toolbar-sep"></span>
+        <span class="ribbon-field" title="Межстрочный интервал с шагом 0.01">
+          <span>Инт.:</span>
+          <button type="button" class="tool-btn" id="rib-lh-dec" title="Уменьшить на 0.01">−0.01</button>
+          <input type="number" id="rib-lh" class="ribbon-num" style="width:58px;" min="0.50" max="4.00" step="0.01" value="${curLh}" list="slides-lh-presets" />
+          <datalist id="slides-lh-presets"><option value="1.00"><option value="1.15"><option value="1.25"><option value="1.35"><option value="1.50"><option value="1.75"><option value="2.00"></datalist>
+          <button type="button" class="tool-btn" id="rib-lh-inc" title="Увеличить на 0.01">+0.01</button>
+        </span>
+        <span class="toolbar-sep"></span>
+        <button type="button" class="tool-btn" id="rib-list-ul" title="Маркированный список">• Спис.</button>
+        <button type="button" class="tool-btn" id="rib-list-ol" title="Нумерованный список">1. Спис.</button>
+        <button type="button" class="tool-btn ${formatPainterStyle ? "active" : ""}" id="rib-fmt-painter" title="Формат по образцу">Образец</button>
+        <button type="button" class="tool-btn" id="rib-clear-fmt" title="Сбросить стиль текстового блока">Сброс</button>
+      `;
+
+      const applyTextStyle = (patch) => {
+        const cur = Core.getPrimarySelected();
+        if (!cur) return showToast("Выделите текстовый блок на слайде");
+        Core.updateElement(cur.id, { style: patch }, { coalesceKey: `rib-st-${cur.id}` });
+      };
+
+      content.querySelector("#rib-add-text")?.addEventListener("click", () => Core.addElement("text"));
+      content.querySelector("#rib-font")?.addEventListener("change", e => applyTextStyle({ fontFamily: e.target.value }));
+      content.querySelector("#rib-size")?.addEventListener("change", e => applyTextStyle({ fontSize: Math.max(10, Number(e.target.value) || 24) }));
+      content.querySelector("#rib-bold")?.addEventListener("click", () => applyTextStyle({ fontWeight: Number(st.fontWeight) >= 600 ? 400 : 700 }));
+      content.querySelector("#rib-italic")?.addEventListener("click", () => applyTextStyle({ fontStyle: st.fontStyle === "italic" ? "normal" : "italic" }));
+      content.querySelector("#rib-underline")?.addEventListener("click", () => applyTextStyle({ textDecoration: st.textDecoration === "underline" ? "none" : "underline" }));
+      content.querySelector("#rib-strike")?.addEventListener("click", () => applyTextStyle({ textDecoration: st.textDecoration === "line-through" ? "none" : "line-through" }));
+      content.querySelector("#rib-color")?.addEventListener("input", e => applyTextStyle({ color: e.target.value }));
+      content.querySelector("#rib-bg")?.addEventListener("input", e => applyTextStyle({ bgColor: e.target.value }));
+      content.querySelector("#rib-bg-clear")?.addEventListener("click", () => applyTextStyle({ bgColor: "transparent", borderWidth: 0 }));
+      content.querySelectorAll("[data-rib-align]").forEach(b => b.addEventListener("click", () => applyTextStyle({ textAlign: b.dataset.ribAlign })));
+
+      const stepLh = (delta) => {
+        const inp = content.querySelector("#rib-lh");
+        const cur = Core.getPrimarySelected();
+        if (!cur) return showToast("Выделите текстовый блок на слайде");
+        const val = Math.max(0.5, Math.min(4, Math.round(((parseFloat(inp?.value) || 1.35) + delta) * 100) / 100));
+        if (inp) inp.value = val.toFixed(2);
+        Core.updateElement(cur.id, { style: { lineHeight: val } }, { coalesceKey: `lh-${cur.id}` });
+      };
+      content.querySelector("#rib-lh")?.addEventListener("input", (e) => {
+        const cur = Core.getPrimarySelected();
+        const val = parseFloat(e.target.value);
+        if (cur && Number.isFinite(val) && val >= 0.5 && val <= 4) {
+          Core.updateElement(cur.id, { style: { lineHeight: Math.round(val * 100) / 100 } }, { coalesceKey: `lh-${cur.id}` });
+        }
+      });
+      content.querySelector("#rib-lh-dec")?.addEventListener("click", () => stepLh(-0.01));
+      content.querySelector("#rib-lh-inc")?.addEventListener("click", () => stepLh(0.01));
+
+      content.querySelector("#rib-list-ul")?.addEventListener("click", () => toggleTextBlockList("ul"));
+      content.querySelector("#rib-list-ol")?.addEventListener("click", () => toggleTextBlockList("ol"));
+      content.querySelector("#rib-fmt-painter")?.addEventListener("click", toggleFormatPainter);
+      content.querySelector("#rib-clear-fmt")?.addEventListener("click", () => {
+        const cur = Core.getPrimarySelected();
+        if (!cur || cur.type !== "text") return showToast("Выделите текстовый блок");
+        Core.updateElement(cur.id, {
+          style: { fontFamily: theme.bodyFont, fontSize: 28, fontWeight: 400, fontStyle: "normal", textDecoration: "none", lineHeight: 1.35, color: null, bgColor: "transparent", borderWidth: 0 }
+        });
+        showToast("Форматирование сброшено");
+      });
+      return;
+    }
+
+    if (activeRibbonTab === "styles") {
+      content.innerHTML =
+        T.TEXT_STYLE_PRESETS.map(p =>
+          `<button type="button" class="tool-btn" data-text-style="${p.id}">${esc(p.name)}</button>`
+        ).join("") +
+        `<span class="toolbar-sep"></span>
+         <label class="ribbon-field"><span>Тема:</span>
+           <select id="rib-theme-sel" class="ribbon-select">
+             ${T.THEMES.map(th => `<option value="${th.id}" ${th.id === deck.themeId ? "selected" : ""}>${esc(th.name)}</option>`).join("")}
+           </select>
+         </label>`;
+
+      content.querySelectorAll("[data-text-style]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const preset = T.TEXT_STYLE_PRESETS.find(x => x.id === btn.dataset.textStyle);
+          if (!preset) return;
+          const cur = Core.getPrimarySelected();
+          if (cur && cur.type === "text") {
+            Core.updateElement(cur.id, { style: { ...preset.style } });
+          } else {
+            Core.addElement("text", { style: { ...preset.style }, data: { text: preset.name } });
+          }
+          showToast(`Применён стиль «${preset.name}»`);
+        });
+      });
+      content.querySelector("#rib-theme-sel")?.addEventListener("change", (e) => {
+        Core.setTheme(e.target.value);
+        showToast(`Применена тема «${T.getTheme(e.target.value).name}»`);
+      });
+      return;
+    }
+
+    if (activeRibbonTab === "tables") {
+      const isTbl = sel?.type === "table";
+      content.innerHTML = `
+        <button type="button" class="tool-btn accent-tool" id="rib-tbl-new">Конструктор таблицы / Excel</button>
+        <span class="toolbar-sep"></span>
+        <button type="button" class="tool-btn" id="rib-tbl-add-row" ${isTbl ? "" : "disabled"}>+ Строка</button>
+        <button type="button" class="tool-btn" id="rib-tbl-del-row" ${isTbl ? "" : "disabled"}>− Строка</button>
+        <button type="button" class="tool-btn" id="rib-tbl-add-col" ${isTbl ? "" : "disabled"}>+ Столбец</button>
+        <button type="button" class="tool-btn" id="rib-tbl-del-col" ${isTbl ? "" : "disabled"}>− Столбец</button>
+        <span class="toolbar-sep"></span>
+        <button type="button" class="tool-btn" id="rib-tbl-edit" ${isTbl ? "" : "disabled"}>Редактировать ячейки</button>
+      `;
+      content.querySelector("#rib-tbl-new")?.addEventListener("click", () => openTableModal(null));
+      content.querySelector("#rib-tbl-add-row")?.addEventListener("click", () => isTbl && mutateTableSize(sel, 1, 0));
+      content.querySelector("#rib-tbl-del-row")?.addEventListener("click", () => isTbl && mutateTableSize(sel, -1, 0));
+      content.querySelector("#rib-tbl-add-col")?.addEventListener("click", () => isTbl && mutateTableSize(sel, 0, 1));
+      content.querySelector("#rib-tbl-del-col")?.addEventListener("click", () => isTbl && mutateTableSize(sel, 0, -1));
+      content.querySelector("#rib-tbl-edit")?.addEventListener("click", () => isTbl && openTableModal(sel.id));
+      return;
+    }
+
+    if (activeRibbonTab === "insert") {
+      content.innerHTML = `
+        <button type="button" class="tool-btn" data-ins="text">T Текст</button>
+        <button type="button" class="tool-btn accent-tool" data-ins="shapes">◇ Фигуры (40+)</button>
+        <span class="toolbar-sep"></span>
+        <button type="button" class="tool-btn accent-tool" data-ins="formula">∑ Формула</button>
+        <button type="button" class="tool-btn" data-ins="symbol">Ω Символ</button>
+        <button type="button" class="tool-btn" data-ins="constructs">{ [ Матрица / Система</button>
+        <span class="toolbar-sep"></span>
+        <button type="button" class="tool-btn accent-tool" data-ins="graph">📈 График / GeoGebra</button>
+        <button type="button" class="tool-btn" data-ins="ggb-classic">GeoGebra</button>
+        <button type="button" class="tool-btn" data-ins="ggb-3d">GeoGebra 3D</button>
+        <button type="button" class="tool-btn" data-ins="axis">Числовая ось</button>
+        <span class="toolbar-sep"></span>
+        <button type="button" class="tool-btn" data-ins="table">▦ Таблица</button>
+        <button type="button" class="tool-btn" data-ins="image">🖼 Фото</button>
+        <button type="button" class="tool-btn" data-ins="code">&lt;/&gt; Код</button>
+        <button type="button" class="tool-btn" data-ins="link">🔗 Ссылка</button>
+      `;
+      content.querySelectorAll("[data-ins]").forEach(btn => {
+        btn.addEventListener("click", () => handleInsertAction(btn.dataset.ins));
+      });
+      return;
+    }
+
+    if (activeRibbonTab === "calc") {
+      content.innerHTML = `
+        <button type="button" class="tool-btn accent-tool" id="rib-calc-open">Открыть калькулятор</button>
+        <button type="button" class="tool-btn" id="rib-calc-close">Скрыть окно</button>
+        <span class="toolbar-sep"></span>
+        <button type="button" class="tool-btn" id="rib-calc-slide">Вставить на слайд</button>
+        <button type="button" class="tool-btn" id="rib-calc-preset">Сохранить в пресет</button>
+      `;
+      content.querySelector("#rib-calc-open")?.addEventListener("click", () => global.SCSSlidesTools?.toggleCalc(true));
+      content.querySelector("#rib-calc-close")?.addEventListener("click", () => global.SCSSlidesTools?.toggleCalc(false));
+      content.querySelector("#rib-calc-slide")?.addEventListener("click", () => global.SCSSlidesTools?.calcInsertToSlide());
+      content.querySelector("#rib-calc-preset")?.addEventListener("click", () => global.SCSSlidesTools?.calcAddToPreset());
+      return;
+    }
+
+    // Вкладка «Слайд и размер»
+    const matchingPreset = T.SLIDE_SIZE_PRESETS.find(p => p.width === slideSize.width && p.height === slideSize.height);
+    content.innerHTML = `
+      <label class="ribbon-field"><span>Размер:</span>
+        <select id="rib-size-preset" class="ribbon-select">
+          <option value="">Произвольный</option>
+          ${T.SLIDE_SIZE_PRESETS.map(p => `<option value="${p.id}" ${matchingPreset?.id === p.id ? "selected" : ""}>${esc(p.label)}</option>`).join("")}
+        </select>
+      </label>
+      <label class="ribbon-field"><span>Ш:</span><input type="number" id="rib-size-w" class="ribbon-num" min="320" max="3840" value="${slideSize.width}" /></label>
+      <label class="ribbon-field"><span>В:</span><input type="number" id="rib-size-h" class="ribbon-num" min="240" max="2160" value="${slideSize.height}" /></label>
+      <button type="button" class="tool-btn accent-tool" id="rib-apply-one" title="Задать этот размер только текущему слайду">К этому слайду</button>
+      <button type="button" class="tool-btn" id="rib-apply-all" title="Задать этот размер всем слайдам">Ко всем слайдам</button>
+      ${slideSize.isCustom ? `<button type="button" class="tool-btn" id="rib-reset-one" title="Вернуть общий размер презентации">Сбросить</button>` : ""}
+      <span class="toolbar-sep"></span>
+      <button type="button" class="tool-btn" id="rib-find-btn" title="Поиск и замена (Ctrl+H)">Поиск / Замена</button>
+      <button type="button" class="tool-btn" id="rib-pdf-btn">Печать / PDF</button>
+      <button type="button" class="tool-btn" id="rib-pptx-btn">Экспорт .pptx</button>
+    `;
+
+    content.querySelector("#rib-size-preset")?.addEventListener("change", (e) => {
+      const pr = T.SLIDE_SIZE_PRESETS.find(p => p.id === e.target.value);
+      if (!pr) return;
+      const wEl = content.querySelector("#rib-size-w");
+      const hEl = content.querySelector("#rib-size-h");
+      if (wEl) wEl.value = String(pr.width);
+      if (hEl) hEl.value = String(pr.height);
+    });
+    content.querySelector("#rib-apply-one")?.addEventListener("click", () => {
+      const w = Number(content.querySelector("#rib-size-w")?.value) || slideSize.width;
+      const h = Number(content.querySelector("#rib-size-h")?.value) || slideSize.height;
+      Core.setSlideSize(null, w, h);
+      showToast(`Размер текущего слайда: ${Math.round(w)} × ${Math.round(h)} px`);
+    });
+    content.querySelector("#rib-apply-all")?.addEventListener("click", () => {
+      const w = Number(content.querySelector("#rib-size-w")?.value) || slideSize.width;
+      const h = Number(content.querySelector("#rib-size-h")?.value) || slideSize.height;
+      Core.setAllSlidesSize(w, h);
+      showToast(`Размер всех слайдов: ${Math.round(w)} × ${Math.round(h)} px`);
+    });
+    content.querySelector("#rib-reset-one")?.addEventListener("click", () => {
+      Core.setSlideSize(null, null, null);
+      showToast("Возвращён общий размер презентации");
+    });
+    content.querySelector("#rib-find-btn")?.addEventListener("click", () => global.SCSSlidesTools?.openFindBar(true));
+    content.querySelector("#rib-pdf-btn")?.addEventListener("click", () => global.SCSSlidesIO?.exportPDF());
+    content.querySelector("#rib-pptx-btn")?.addEventListener("click", () => global.SCSSlidesIO?.exportPPTX());
+  }
+
+  function toggleTextBlockList(kind) {
+    const cur = Core.getPrimarySelected();
+    if (!cur || cur.type !== "text") return showToast("Выделите текстовый блок");
+    const lines = String(cur.data?.text || "").split("\n");
+    const next = lines.map((line, i) => {
+      const stripped = line.replace(/^\s*(?:[-•*]|\d+[.)])\s+/, "");
+      if (!stripped.trim()) return "";
+      if (kind === "ul") return `- ${stripped}`;
+      return `${i + 1}. ${stripped}`;
+    }).join("\n");
+    Core.updateElement(cur.id, { data: { text: next } });
+  }
+
+  function toggleFormatPainter() {
+    if (formatPainterStyle) {
+      formatPainterStyle = null;
+      renderRibbon();
+      return;
+    }
+    const cur = Core.getPrimarySelected();
+    if (!cur || cur.type !== "text") return showToast("Сначала выделите текстовый блок-образец");
+    formatPainterStyle = JSON.parse(JSON.stringify(cur.style || {}));
+    renderRibbon();
+    showToast("Формат скопирован — кликните по другому текстовому блоку");
+  }
+
+  /* === Рендер сцены, ленты слайдов и статус-бара === */
   function renderStage() {
-    const { activeSlide, theme, selectedIds } = Core.getState();
+    const { activeSlide, theme, selectedIds, slideSize } = Core.getState();
     const box = document.getElementById("stage-scale-box");
     if (!box || !activeSlide) return;
 
-    box.innerHTML = "";
+    const oldSurface = box.querySelector(".slide-surface");
+    if (oldSurface) oldSurface.remove();
+
     const surface = renderSlideToDom(activeSlide, theme, {
       interactive: true,
       selectedIds,
       editingId: editingElementId,
-      graphDpr: 2
+      size: slideSize,
+      graphDpr: 2,
+      externalEmbeds: true
     });
-    box.appendChild(surface);
+    const embedLayer = box.querySelector(".stage-embed-layer");
+    if (embedLayer) box.insertBefore(surface, embedLayer);
+    else box.appendChild(surface);
+
     bindStageInteractions(surface);
     applyStageScale();
     updateStatusBar();
     updateToolbarButtons();
+  }
+
+  function renderSlideThumbContent(card, slide, theme, deck) {
+    const frame = card.querySelector(".slide-thumb-frame");
+    const scaler = card.querySelector(".slide-thumb-scaler");
+    if (!frame || !scaler) return;
+    const sz = Core.getSlideSize(slide, deck);
+    const frameW = frame.clientWidth || 192;
+    const scale = frameW / sz.width;
+    const frameH = Math.max(60, Math.min(240, Math.round(sz.height * scale)));
+    frame.style.height = `${frameH}px`;
+    scaler.style.width = `${sz.width}px`;
+    scaler.style.height = `${sz.height}px`;
+    scaler.style.transform = `scale(${scale})`;
+    scaler.innerHTML = "";
+    scaler.appendChild(renderSlideToDom(slide, theme, { interactive: false, size: sz, graphDpr: 1, thumb: true }));
   }
 
   function renderFilmstrip() {
@@ -474,6 +841,7 @@
     listEl.innerHTML = "";
 
     deck.slides.forEach((slide, idx) => {
+      const sz = Core.getSlideSize(slide, deck);
       const card = document.createElement("div");
       card.className = "slide-thumb-card" + (slide.id === deck.activeSlideId ? " active" : "");
       card.draggable = true;
@@ -482,10 +850,10 @@
 
       card.innerHTML = `
         <div class="slide-thumb-top">
-          <span class="slide-thumb-num">${idx + 1}</span>
+          <span class="slide-thumb-num">${idx + 1} ${sz.isCustom ? `<span class="slide-thumb-size-tag">${sz.width}×${sz.height}</span>` : ""}</span>
           <div class="slide-thumb-actions">
-            <button type="button" class="thumb-mini-btn" data-thumb-act="dup" title="Дублировать слайд">⧉</button>
-            <button type="button" class="thumb-mini-btn danger" data-thumb-act="del" title="Удалить слайд">×</button>
+            <button type="button" class="thumb-mini-btn" data-thumb-act="dup" title="Дублировать">⧉</button>
+            <button type="button" class="thumb-mini-btn danger" data-thumb-act="del" title="Удалить">×</button>
           </div>
         </div>
         <div class="slide-thumb-frame">
@@ -493,8 +861,8 @@
         </div>
       `;
 
-      const scaler = card.querySelector(".slide-thumb-scaler");
-      scaler.appendChild(renderSlideToDom(slide, theme, { interactive: false, graphDpr: 1 }));
+      listEl.appendChild(card);
+      renderSlideThumbContent(card, slide, theme, deck);
 
       card.addEventListener("click", (e) => {
         const actBtn = e.target.closest("[data-thumb-act]");
@@ -512,7 +880,6 @@
         Core.selectSlide(slide.id);
       });
 
-      // Drag-and-drop перестановка слайдов
       card.addEventListener("dragstart", (e) => {
         dragSlideIndex = idx;
         e.dataTransfer.effectAllowed = "move";
@@ -526,32 +893,15 @@
         card.classList.toggle("drag-over-top", isTop);
         card.classList.toggle("drag-over-bottom", !isTop);
       });
-      card.addEventListener("dragleave", () => {
-        card.classList.remove("drag-over-top", "drag-over-bottom");
-      });
+      card.addEventListener("dragleave", () => card.classList.remove("drag-over-top", "drag-over-bottom"));
       card.addEventListener("drop", (e) => {
         e.preventDefault();
         card.classList.remove("drag-over-top", "drag-over-bottom");
-        if (dragSlideIndex !== null && dragSlideIndex !== idx) {
-          Core.moveSlide(dragSlideIndex, idx);
-        }
+        if (dragSlideIndex !== null && dragSlideIndex !== idx) Core.moveSlide(dragSlideIndex, idx);
         dragSlideIndex = null;
       });
       card.addEventListener("dragend", () => { dragSlideIndex = null; });
-
-      listEl.appendChild(card);
     });
-  }
-
-  function renderNotesBar() {
-    const slide = Core.getActiveSlide();
-    const idx = Core.getActiveSlideIndex();
-    const ta = document.getElementById("slide-notes-input");
-    const badge = document.getElementById("notes-slide-badge");
-    if (badge) badge.textContent = `Слайд ${idx + 1}`;
-    if (ta && slide && document.activeElement !== ta) {
-      ta.value = slide.notes || "";
-    }
   }
 
   function renderHeaderMeta() {
@@ -569,19 +919,19 @@
   }
 
   function updateStatusBar() {
-    const { deck } = Core.getState();
+    const { deck, slideSize } = Core.getState();
     const idx = Core.getActiveSlideIndex();
     const slideInfo = document.getElementById("status-slide-info");
     if (slideInfo && deck) slideInfo.textContent = `Слайд ${idx + 1} / ${deck.slides.length}`;
 
     const selInfo = document.getElementById("status-selection-info");
     const sel = Core.getSelectedElements();
-    if (selInfo) {
+    if (selInfo && slideSize) {
       if (!sel.length) {
-        selInfo.textContent = "Холст 960×540 (16:9) · Двойной клик по блоку — редактировать";
+        selInfo.textContent = `Размер: ${slideSize.width}×${slideSize.height} px${slideSize.isCustom ? " (свой)" : ""} · Двойной клик по блоку — редактировать`;
       } else if (sel.length === 1) {
         const el = sel[0];
-        selInfo.textContent = `${elementTypeLabel(el.type)} · X:${Math.round(el.x)} Y:${Math.round(el.y)} · ${Math.round(el.w)}×${Math.round(el.h)}px`;
+        selInfo.textContent = `${elementTypeLabel(el.type)} · X:${Math.round(el.x)} Y:${Math.round(el.y)} · ${Math.round(el.w)}×${Math.round(el.h)} px`;
       } else {
         selInfo.textContent = `Выделено элементов: ${sel.length}`;
       }
@@ -589,11 +939,11 @@
   }
 
   function updateToolbarButtons() {
+    const hasSel = Core.getSelectedElements().length > 0;
     const undoBtn = document.getElementById("btn-undo");
     const redoBtn = document.getElementById("btn-redo");
     const dupBtn = document.getElementById("btn-dup-el");
     const delBtn = document.getElementById("btn-del-el");
-    const hasSel = Core.getSelectedElements().length > 0;
     if (undoBtn) undoBtn.disabled = !Core.canUndo();
     if (redoBtn) redoBtn.disabled = !Core.canRedo();
     if (dupBtn) dupBtn.disabled = !hasSel;
@@ -601,30 +951,26 @@
   }
 
   function elementTypeLabel(type) {
-    const map = {
-      text: "Текст",
-      formula: "Формула",
-      graph: "График",
-      image: "Изображение",
-      shape: "Фигура",
-      table: "Таблица",
-      code: "Код"
-    };
-    return map[type] || type;
+    return {
+      text: "Текст", formula: "Формула", graph: "График", embed: "GeoGebra",
+      axis: "Числовая ось", image: "Изображение", shape: "Фигура", table: "Таблица", code: "Код"
+    }[type] || type;
   }
 
   function elementPreviewTitle(el) {
-    if (el.type === "text") return (el.data?.text || "Пустой текст").replace(/\s+/g, " ").slice(0, 32);
+    if (el.type === "text") return (el.data?.text || "Текст").replace(/\s+/g, " ").slice(0, 32);
     if (el.type === "formula") return (el.data?.latex || "Формула").slice(0, 32);
     if (el.type === "graph") return (el.data?.title || el.data?.expr || "График").slice(0, 32);
-    if (el.type === "shape") return el.data?.label || `Фигура (${el.data?.shapeKind || "rect"})`;
+    if (el.type === "embed") return el.data?.title || "GeoGebra";
+    if (el.type === "axis") return `Ось ${el.data?.label || "x"}`;
+    if (el.type === "shape") return el.data?.label || T.getShapeLabel(el.data?.shapeKind);
     if (el.type === "table") return `Таблица ${(el.data?.cells || []).length}×${(el.data?.cells?.[0] || []).length}`;
     if (el.type === "image") return el.data?.caption || el.data?.alt || "Изображение";
     if (el.type === "code") return `Код (${el.data?.language || "text"})`;
     return el.type;
   }
 
-  /* === Правая панель инспектора (Свойства / Макет / Темы / Слои) === */
+  /* === Правая панель инспектора === */
   function renderInspector() {
     const body = document.getElementById("inspector-body");
     if (!body) return;
@@ -633,7 +979,7 @@
       btn.classList.toggle("active", btn.dataset.tab === inspectorTab);
     });
 
-    const { deck, theme, activeSlide } = Core.getState();
+    const { deck, theme, activeSlide, slideSize } = Core.getState();
 
     if (inspectorTab === "themes") {
       body.innerHTML = T.THEMES.map(th => `
@@ -642,10 +988,7 @@
             <span style="font-size:12px;font-weight:700;">Aa Заголовок</span>
             <span class="theme-preview-line" style="background:${th.accent};"></span>
           </div>
-          <div class="theme-card-meta">
-            <span>${esc(th.name)}</span>
-            <span class="theme-card-badge">${esc(th.badge)}</span>
-          </div>
+          <div class="theme-card-meta"><span>${esc(th.name)}</span><span class="theme-card-badge">${esc(th.badge)}</span></div>
         </button>
       `).join("");
 
@@ -661,8 +1004,13 @@
     if (inspectorTab === "layouts") {
       body.innerHTML = T.LAYOUTS.map(lay => `
         <div class="layout-card">
-          <div class="layout-card-title">${esc(lay.name)}</div>
-          <div class="layout-card-desc">${esc(lay.desc)}</div>
+          <div class="layout-card-head">
+            <div class="layout-card-thumb">${T.getLayoutPreviewSvg(lay.id)}</div>
+            <div>
+              <div class="layout-card-title">${esc(lay.name)}</div>
+              <div class="layout-card-desc">${esc(lay.desc)}</div>
+            </div>
+          </div>
           <div class="layout-card-actions">
             <button type="button" class="flat-btn sm" data-layout-apply="${lay.id}">Применить</button>
             <button type="button" class="flat-btn sm accent-outline" data-layout-add="${lay.id}">+ Новый слайд</button>
@@ -690,7 +1038,7 @@
       const sortedDesc = [...(activeSlide?.elements || [])].sort((a, b) => (b.zIndex || 0) - (a.zIndex || 0));
       const selIds = new Set(Core.getState().selectedIds);
       if (!sortedDesc.length) {
-        body.innerHTML = `<div style="font-size:12.5px;color:var(--text-muted);text-align:center;padding:24px 8px;">На этом слайде пока нет элементов. Добавьте текст, формулу или график сверху.</div>`;
+        body.innerHTML = `<div class="presets-empty">На этом слайде пока нет элементов.</div>`;
         return;
       }
       body.innerHTML = sortedDesc.map(el => `
@@ -733,32 +1081,52 @@
       return;
     }
 
-    // Вкладка «Свойства»
     const el = Core.getPrimarySelected();
-    if (!el) {
-      renderSlideInspector(body, activeSlide, theme);
-    } else {
-      renderElementInspector(body, el, theme);
-    }
+    if (!el) renderSlideInspector(body, activeSlide, theme, slideSize);
+    else renderElementInspector(body, el, theme);
   }
 
-  function renderSlideInspector(body, slide, theme) {
+  function renderSlideInspector(body, slide, theme, slideSize) {
     const customBg = slide.background || theme.bg;
+    const matchPreset = T.SLIDE_SIZE_PRESETS.find(p => p.width === slideSize.width && p.height === slideSize.height);
+    const cmW = ((slideSize.width / 96) * 2.54).toFixed(1);
+    const cmH = ((slideSize.height / 96) * 2.54).toFixed(1);
+
     body.innerHTML = `
       <div class="insp-section">
-        <div class="insp-sec-title">Параметры слайда</div>
+        <div class="insp-sec-title">Размер слайда (${cmW} × ${cmH} см)</div>
+        <label class="insp-field">
+          <span>Готовый формат</span>
+          <select class="insp-select" id="insp-size-preset">
+            <option value="">Произвольный</option>
+            ${T.SLIDE_SIZE_PRESETS.map(p => `<option value="${p.id}" ${matchPreset?.id === p.id ? "selected" : ""}>${esc(p.label)}</option>`).join("")}
+          </select>
+        </label>
+        <div class="insp-grid-2">
+          <label class="insp-field"><span>Ширина (px)</span><input type="number" class="insp-input" id="insp-slide-w" min="320" max="3840" value="${slideSize.width}" /></label>
+          <label class="insp-field"><span>Высота (px)</span><input type="number" class="insp-input" id="insp-slide-h" min="240" max="2160" value="${slideSize.height}" /></label>
+        </div>
+        <div class="insp-grid-2">
+          <button type="button" class="flat-btn sm accent-outline" id="insp-size-this">К этому слайду</button>
+          <button type="button" class="flat-btn sm primary" id="insp-size-all">Ко всем слайдам</button>
+        </div>
+        ${slideSize.isCustom ? `<button type="button" class="flat-btn sm" id="insp-size-reset">Вернуть общий размер</button>` : ""}
+      </div>
+
+      <div class="insp-section">
+        <div class="insp-sec-title">Оформление слайда</div>
         <label class="insp-field">
           <span>Переход при показе</span>
           <select class="insp-select" id="insp-slide-transition">
-            <option value="fade" ${slide.transition === "fade" ? "selected" : ""}>Плавное появление (Fade)</option>
-            <option value="slide" ${slide.transition === "slide" ? "selected" : ""}>Сдвиг (Slide)</option>
-            <option value="zoom" ${slide.transition === "zoom" ? "selected" : ""}>Масштаб (Zoom)</option>
+            <option value="fade" ${slide.transition === "fade" ? "selected" : ""}>Плавное появление</option>
+            <option value="slide" ${slide.transition === "slide" ? "selected" : ""}>Сдвиг</option>
+            <option value="zoom" ${slide.transition === "zoom" ? "selected" : ""}>Масштаб</option>
             <option value="none" ${slide.transition === "none" ? "selected" : ""}>Без перехода</option>
           </select>
         </label>
         <div class="insp-grid-2">
           <label class="insp-field">
-            <span>Свой фон слайда</span>
+            <span>Фон слайда</span>
             <input type="color" class="insp-color" id="insp-slide-bg" value="${esc(customBg.startsWith("#") ? customBg : theme.bg)}" />
           </label>
           <div class="insp-field" style="justify-content:flex-end;">
@@ -779,12 +1147,35 @@
         <div class="insp-sec-title">Быстрая вставка</div>
         <div class="insp-grid-2">
           <button type="button" class="flat-btn sm" data-quick-add="text">+ Текст</button>
+          <button type="button" class="flat-btn sm" data-quick-add="shapes">+ Фигуры (40+)</button>
           <button type="button" class="flat-btn sm" data-quick-add="formula">+ Формула</button>
-          <button type="button" class="flat-btn sm" data-quick-add="graph">+ График</button>
-          <button type="button" class="flat-btn sm" data-quick-add="table">+ Таблица</button>
+          <button type="button" class="flat-btn sm" data-quick-add="graph">+ График / GGB</button>
         </div>
       </div>
     `;
+
+    body.querySelector("#insp-size-preset")?.addEventListener("change", (e) => {
+      const pr = T.SLIDE_SIZE_PRESETS.find(p => p.id === e.target.value);
+      if (!pr) return;
+      body.querySelector("#insp-slide-w").value = String(pr.width);
+      body.querySelector("#insp-slide-h").value = String(pr.height);
+    });
+    body.querySelector("#insp-size-this")?.addEventListener("click", () => {
+      const w = Number(body.querySelector("#insp-slide-w")?.value) || slideSize.width;
+      const h = Number(body.querySelector("#insp-slide-h")?.value) || slideSize.height;
+      Core.setSlideSize(slide.id, w, h);
+      showToast(`Размер текущего слайда: ${Math.round(w)}×${Math.round(h)} px`);
+    });
+    body.querySelector("#insp-size-all")?.addEventListener("click", () => {
+      const w = Number(body.querySelector("#insp-slide-w")?.value) || slideSize.width;
+      const h = Number(body.querySelector("#insp-slide-h")?.value) || slideSize.height;
+      Core.setAllSlidesSize(w, h);
+      showToast(`Размер всех слайдов: ${Math.round(w)}×${Math.round(h)} px`);
+    });
+    body.querySelector("#insp-size-reset")?.addEventListener("click", () => {
+      Core.setSlideSize(slide.id, null, null);
+      showToast("Возвращён общий размер презентации");
+    });
 
     body.querySelector("#insp-slide-transition")?.addEventListener("change", (e) => {
       Core.updateSlideProps(slide.id, { transition: e.target.value });
@@ -814,6 +1205,7 @@
     let specificHtml = "";
 
     if (el.type === "text") {
+      const lhStr = Number(st.lineHeight || 1.35).toFixed(2);
       specificHtml = `
         <div class="insp-section">
           <div class="insp-sec-title">Типографика</div>
@@ -824,18 +1216,19 @@
             </select>
           </label>
           <div class="insp-grid-2">
-            <label class="insp-field"><span>Размер (px)</span><input type="number" class="insp-input" id="insp-font-size" value="${Number(st.fontSize || 20)}" min="10" max="120" /></label>
-            <label class="insp-field"><span>Межстрочный</span><input type="number" class="insp-input" id="insp-line-height" value="${Number(st.lineHeight || 1.4)}" min="0.9" max="2.5" step="0.05" /></label>
+            <label class="insp-field"><span>Размер (px)</span><input type="number" class="insp-input" id="insp-font-size" value="${Number(st.fontSize || 28)}" min="10" max="160" /></label>
+            <label class="insp-field"><span>Интервал (шаг 0.01)</span><input type="number" class="insp-input" id="insp-line-height" value="${lhStr}" min="0.50" max="4.00" step="0.01" /></label>
           </div>
           <div class="insp-grid-3">
             <button type="button" class="flat-btn sm ${Number(st.fontWeight) >= 600 ? "accent-outline" : ""}" id="insp-bold"><b>Ж</b></button>
             <button type="button" class="flat-btn sm ${st.fontStyle === "italic" ? "accent-outline" : ""}" id="insp-italic"><i>К</i></button>
             <button type="button" class="flat-btn sm ${st.textDecoration === "underline" ? "accent-outline" : ""}" id="insp-underline"><u>Ч</u></button>
           </div>
-          <div class="insp-grid-3">
-            <button type="button" class="flat-btn sm ${(st.textAlign || "left") === "left" ? "accent-outline" : ""}" data-text-align="left">Слева</button>
-            <button type="button" class="flat-btn sm ${st.textAlign === "center" ? "accent-outline" : ""}" data-text-align="center">Центр</button>
-            <button type="button" class="flat-btn sm ${st.textAlign === "right" ? "accent-outline" : ""}" data-text-align="right">Справа</button>
+          <div class="insp-grid-4">
+            <button type="button" class="flat-btn sm ${(st.textAlign || "left") === "left" ? "accent-outline" : ""}" data-text-align="left">Л</button>
+            <button type="button" class="flat-btn sm ${st.textAlign === "center" ? "accent-outline" : ""}" data-text-align="center">Ц</button>
+            <button type="button" class="flat-btn sm ${st.textAlign === "right" ? "accent-outline" : ""}" data-text-align="right">П</button>
+            <button type="button" class="flat-btn sm ${st.textAlign === "justify" ? "accent-outline" : ""}" data-text-align="justify">Ш</button>
           </div>
           <div class="insp-grid-3">
             <label class="insp-field"><span>Текст</span><input type="color" class="insp-color" id="insp-text-color" value="${toColorHex(st.color, theme, "#f1f5f9")}" /></label>
@@ -848,13 +1241,16 @@
       specificHtml = `
         <div class="insp-section">
           <div class="insp-sec-title">Формула LaTeX</div>
-          <button type="button" class="flat-btn sm primary" id="insp-open-formula">Открыть редактор LaTeX</button>
+          <div class="insp-grid-2">
+            <button type="button" class="flat-btn sm primary" id="insp-open-formula">Редактор</button>
+            <button type="button" class="flat-btn sm" id="insp-save-preset">В пресет</button>
+          </div>
           <label class="insp-field">
             <span>Быстрый ввод LaTeX</span>
             <textarea class="insp-textarea" id="insp-formula-latex" style="font-family:'JetBrains Mono',monospace;">${esc(el.data?.latex || "")}</textarea>
           </label>
           <div class="insp-grid-2">
-            <label class="insp-field"><span>Размер (px)</span><input type="number" class="insp-input" id="insp-font-size" value="${Number(st.fontSize || 30)}" min="14" max="72" /></label>
+            <label class="insp-field"><span>Размер (px)</span><input type="number" class="insp-input" id="insp-font-size" value="${Number(st.fontSize || 38)}" min="14" max="96" /></label>
             <label class="insp-field"><span>Цвет</span><input type="color" class="insp-color" id="insp-text-color" value="${toColorHex(st.color, theme, "#f1f5f9")}" /></label>
           </div>
         </div>
@@ -864,10 +1260,7 @@
         <div class="insp-section">
           <div class="insp-sec-title">График функции</div>
           <button type="button" class="flat-btn sm primary" id="insp-open-graph">Настроить график</button>
-          <label class="insp-field">
-            <span>Функция y = f(x)</span>
-            <input type="text" class="insp-input" id="insp-graph-expr" style="font-family:'JetBrains Mono',monospace;" value="${esc(el.data?.expr || "")}" />
-          </label>
+          <label class="insp-field"><span>Функция y = f(x)</span><input type="text" class="insp-input" id="insp-graph-expr" style="font-family:'JetBrains Mono',monospace;" value="${esc(el.data?.expr || "")}" /></label>
           <div class="insp-grid-2">
             <label class="insp-field"><span>x от</span><input type="number" class="insp-input" id="insp-graph-xmin" value="${Number(el.data?.xmin ?? -8)}" /></label>
             <label class="insp-field"><span>x до</span><input type="number" class="insp-input" id="insp-graph-xmax" value="${Number(el.data?.xmax ?? 8)}" /></label>
@@ -875,29 +1268,44 @@
           <label class="insp-field"><span>Цвет кривой</span><input type="color" class="insp-color" id="insp-graph-color" value="${toColorHex(el.data?.lineColor || theme.graphLine, theme, "#818cf8")}" /></label>
         </div>
       `;
+    } else if (el.type === "embed") {
+      specificHtml = `
+        <div class="insp-section">
+          <div class="insp-sec-title">GeoGebra / Встраиваемый объект</div>
+          <label class="insp-field"><span>Заголовок</span><input type="text" class="insp-input" id="insp-embed-title" value="${esc(el.data?.title || "GeoGebra")}" /></label>
+          <label class="insp-field"><span>Ссылка</span><input type="url" class="insp-input" id="insp-embed-url" value="${esc(el.data?.url || "")}" /></label>
+          <div class="insp-grid-2">
+            <button type="button" class="flat-btn sm" id="insp-embed-classic">Classic</button>
+            <button type="button" class="flat-btn sm" id="insp-embed-3d">3D</button>
+          </div>
+          <div style="font-size:11px;color:var(--text-muted);">Двойной клик по блоку включает интерактивное управление внутри GeoGebra.</div>
+        </div>
+      `;
+    } else if (el.type === "axis") {
+      specificHtml = `
+        <div class="insp-section">
+          <div class="insp-sec-title">Числовая ось</div>
+          <button type="button" class="flat-btn sm primary" id="insp-open-axis">Настроить ось и точки</button>
+        </div>
+      `;
     } else if (el.type === "shape") {
       specificHtml = `
         <div class="insp-section">
           <div class="insp-sec-title">Фигура</div>
+          <button type="button" class="flat-btn sm accent-outline" id="insp-open-shapes">Выбрать из 40 фигур...</button>
           <label class="insp-field">
             <span>Тип фигуры</span>
             <select class="insp-select" id="insp-shape-kind">
-              <option value="rect" ${el.data?.shapeKind === "rect" ? "selected" : ""}>Прямоугольник</option>
-              <option value="rounded" ${el.data?.shapeKind === "rounded" ? "selected" : ""}>Скруглённый блок</option>
-              <option value="ellipse" ${el.data?.shapeKind === "ellipse" ? "selected" : ""}>Эллипс / Круг</option>
-              <option value="arrow" ${el.data?.shapeKind === "arrow" ? "selected" : ""}>Стрелка →</option>
-              <option value="line" ${el.data?.shapeKind === "line" ? "selected" : ""}>Линия</option>
-              <option value="callout" ${el.data?.shapeKind === "callout" ? "selected" : ""}>Выноска</option>
+              ${T.SHAPE_CATEGORIES.map(cat =>
+                `<optgroup label="${esc(cat.name)}">${cat.items.map(s => `<option value="${s.kind}" ${el.data?.shapeKind === s.kind ? "selected" : ""}>${esc(s.label)}</option>`).join("")}</optgroup>`
+              ).join("")}
             </select>
           </label>
-          <label class="insp-field">
-            <span>Текст внутри фигуры</span>
-            <input type="text" class="insp-input" id="insp-shape-label" value="${esc(el.data?.label || "")}" placeholder="Подпись..." />
-          </label>
+          <label class="insp-field"><span>Текст внутри фигуры</span><input type="text" class="insp-input" id="insp-shape-label" value="${esc(el.data?.label || "")}" placeholder="Подпись..." /></label>
           <div class="insp-grid-3">
             <label class="insp-field"><span>Заливка</span><input type="color" class="insp-color" id="insp-shape-fill" value="${toColorHex(st.fillColor, theme, "#6366f1")}" /></label>
             <label class="insp-field"><span>Контур</span><input type="color" class="insp-color" id="insp-shape-stroke" value="${toColorHex(st.strokeColor, theme, "#6366f1")}" /></label>
-            <label class="insp-field"><span>Толщина</span><input type="number" class="insp-input" id="insp-shape-sw" value="${Number(st.strokeWidth ?? 2)}" min="0" max="14" /></label>
+            <label class="insp-field"><span>Толщина</span><input type="number" class="insp-input" id="insp-shape-sw" value="${Number(st.strokeWidth ?? 2)}" min="0" max="16" /></label>
           </div>
         </div>
       `;
@@ -905,14 +1313,14 @@
       specificHtml = `
         <div class="insp-section">
           <div class="insp-sec-title">Таблица</div>
-          <button type="button" class="flat-btn sm primary" id="insp-open-table">Редактор таблицы</button>
+          <button type="button" class="flat-btn sm primary" id="insp-open-table">Редактор таблицы / Excel</button>
           <div class="insp-grid-2">
             <button type="button" class="flat-btn sm" id="insp-tbl-add-row">+ Строка</button>
             <button type="button" class="flat-btn sm" id="insp-tbl-add-col">+ Столбец</button>
             <button type="button" class="flat-btn sm" id="insp-tbl-del-row">− Строка</button>
             <button type="button" class="flat-btn sm" id="insp-tbl-del-col">− Столбец</button>
           </div>
-          <label class="insp-field"><span>Размер шрифта (px)</span><input type="number" class="insp-input" id="insp-font-size" value="${Number(st.fontSize || 15)}" min="10" max="32" /></label>
+          <label class="insp-field"><span>Размер шрифта (px)</span><input type="number" class="insp-input" id="insp-font-size" value="${Number(st.fontSize || 20)}" min="10" max="42" /></label>
         </div>
       `;
     } else if (el.type === "image") {
@@ -927,10 +1335,7 @@
               <option value="cover" ${st.objectFit === "cover" ? "selected" : ""}>Заполнить рамку</option>
             </select>
           </label>
-          <label class="insp-field">
-            <span>Подпись</span>
-            <input type="text" class="insp-input" id="insp-img-caption" value="${esc(el.data?.caption || "")}" placeholder="Рис. 1..." />
-          </label>
+          <label class="insp-field"><span>Подпись</span><input type="text" class="insp-input" id="insp-img-caption" value="${esc(el.data?.caption || "")}" placeholder="Подпись..." /></label>
         </div>
       `;
     } else if (el.type === "code") {
@@ -938,13 +1343,10 @@
         <div class="insp-section">
           <div class="insp-sec-title">Блок кода</div>
           <div class="insp-grid-2">
-            <label class="insp-field"><span>Язык</span><input type="text" class="insp-input" id="insp-code-lang" value="${esc(el.data?.language || "python")}" /></label>
-            <label class="insp-field"><span>Размер (px)</span><input type="number" class="insp-input" id="insp-font-size" value="${Number(st.fontSize || 15)}" min="10" max="30" /></label>
+            <label class="insp-field"><span>Язык</span><input type="text" class="insp-input" id="insp-code-lang" value="${esc(el.data?.language || "text")}" /></label>
+            <label class="insp-field"><span>Размер (px)</span><input type="number" class="insp-input" id="insp-font-size" value="${Number(st.fontSize || 20)}" min="10" max="38" /></label>
           </div>
-          <label class="insp-field">
-            <span>Код</span>
-            <textarea class="insp-textarea" id="insp-code-body" style="font-family:'JetBrains Mono',monospace;min-height:110px;">${esc(el.data?.code || "")}</textarea>
-          </label>
+          <label class="insp-field"><span>Код</span><textarea class="insp-textarea" id="insp-code-body" style="font-family:'JetBrains Mono',monospace;min-height:110px;">${esc(el.data?.code || "")}</textarea></label>
         </div>
       `;
     }
@@ -977,7 +1379,7 @@
       </div>
 
       <div class="insp-section">
-        <div class="insp-sec-title">Порядок слоёв и блокировка</div>
+        <div class="insp-sec-title">Слои и блокировка</div>
         <div class="insp-grid-2">
           <button type="button" class="flat-btn sm" id="insp-z-front">На передний</button>
           <button type="button" class="flat-btn sm" id="insp-z-back">На задний</button>
@@ -987,7 +1389,6 @@
       </div>
     `;
 
-    // Привязка обработчиков геометрии
     const bindNum = (id, key, transform) => {
       body.querySelector(id)?.addEventListener("change", (e) => {
         const val = Number(e.target.value);
@@ -1001,18 +1402,20 @@
     bindNum("#insp-rot", "rotation");
     bindNum("#insp-opacity", "opacity", v => Math.min(1, Math.max(0.1, v / 100)));
 
-    body.querySelectorAll("[data-align]").forEach(btn => {
-      btn.addEventListener("click", () => Core.alignSelected(btn.dataset.align));
-    });
+    body.querySelectorAll("[data-align]").forEach(btn => btn.addEventListener("click", () => Core.alignSelected(btn.dataset.align)));
     body.querySelector("#insp-z-front")?.addEventListener("click", () => Core.bringToFront(el.id));
     body.querySelector("#insp-z-back")?.addEventListener("click", () => Core.sendToBack(el.id));
     body.querySelector("#insp-lock")?.addEventListener("click", () => Core.updateElement(el.id, { locked: !el.locked }));
     body.querySelector("#insp-delete")?.addEventListener("click", () => Core.deleteSelectedElements());
 
-    // Общие контролы стиля (шрифт, цвет)
     body.querySelector("#insp-font-family")?.addEventListener("change", e => Core.updateElement(el.id, { style: { fontFamily: e.target.value } }));
-    body.querySelector("#insp-font-size")?.addEventListener("change", e => Core.updateElement(el.id, { style: { fontSize: Math.max(10, Number(e.target.value) || 18) } }));
-    body.querySelector("#insp-line-height")?.addEventListener("change", e => Core.updateElement(el.id, { style: { lineHeight: Number(e.target.value) || 1.4 } }));
+    body.querySelector("#insp-font-size")?.addEventListener("change", e => Core.updateElement(el.id, { style: { fontSize: Math.max(10, Number(e.target.value) || 24) } }));
+    body.querySelector("#insp-line-height")?.addEventListener("input", e => {
+      const val = parseFloat(e.target.value);
+      if (Number.isFinite(val) && val >= 0.5 && val <= 4) {
+        Core.updateElement(el.id, { style: { lineHeight: Math.round(val * 100) / 100 } }, { coalesceKey: `lh-${el.id}` });
+      }
+    });
     body.querySelector("#insp-bold")?.addEventListener("click", () => Core.updateElement(el.id, { style: { fontWeight: Number(st.fontWeight) >= 600 ? 400 : 700 } }));
     body.querySelector("#insp-italic")?.addEventListener("click", () => Core.updateElement(el.id, { style: { fontStyle: st.fontStyle === "italic" ? "normal" : "italic" } }));
     body.querySelector("#insp-underline")?.addEventListener("click", () => Core.updateElement(el.id, { style: { textDecoration: st.textDecoration === "underline" ? "none" : "underline" } }));
@@ -1021,8 +1424,8 @@
     body.querySelector("#insp-bg-color")?.addEventListener("input", e => Core.updateElement(el.id, { style: { bgColor: e.target.value } }, { coalesceKey: `bg-${el.id}` }));
     body.querySelector("#insp-bg-clear")?.addEventListener("click", () => Core.updateElement(el.id, { style: { bgColor: "transparent", borderWidth: 0 } }));
 
-    // Специфические контролы
     body.querySelector("#insp-open-formula")?.addEventListener("click", () => openFormulaModal(el.id));
+    body.querySelector("#insp-save-preset")?.addEventListener("click", () => global.SCSSlidesTools?.promptAddFormulaToPreset(null, el.data?.latex || ""));
     body.querySelector("#insp-formula-latex")?.addEventListener("input", e => Core.updateElement(el.id, { data: { latex: e.target.value } }, { coalesceKey: `fml-${el.id}` }));
 
     body.querySelector("#insp-open-graph")?.addEventListener("click", () => openGraphModal(el.id));
@@ -1031,6 +1434,18 @@
     body.querySelector("#insp-graph-xmax")?.addEventListener("change", e => Core.updateElement(el.id, { data: { xmax: Number(e.target.value) } }));
     body.querySelector("#insp-graph-color")?.addEventListener("input", e => Core.updateElement(el.id, { data: { lineColor: e.target.value } }, { coalesceKey: `gcol-${el.id}` }));
 
+    body.querySelector("#insp-embed-title")?.addEventListener("input", e => Core.updateElement(el.id, { data: { title: e.target.value } }, { coalesceKey: `emb-t-${el.id}` }));
+    body.querySelector("#insp-embed-url")?.addEventListener("change", e => {
+      const clean = Core.sanitizeEmbedUrl(e.target.value);
+      if (clean) Core.updateElement(el.id, { data: { url: clean } });
+      else showToast("Некорректный URL");
+    });
+    body.querySelector("#insp-embed-classic")?.addEventListener("click", () => Core.updateElement(el.id, { data: { url: "https://www.geogebra.org/classic", title: "GeoGebra Classic", kind: "geogebra-classic" } }));
+    body.querySelector("#insp-embed-3d")?.addEventListener("click", () => Core.updateElement(el.id, { data: { url: "https://www.geogebra.org/3d", title: "GeoGebra 3D", kind: "geogebra-3d" } }));
+
+    body.querySelector("#insp-open-axis")?.addEventListener("click", () => global.SCSSlidesTools?.openAxisModal(el.id));
+
+    body.querySelector("#insp-open-shapes")?.addEventListener("click", () => global.SCSSlidesTools?.openShapesModal());
     body.querySelector("#insp-shape-kind")?.addEventListener("change", e => Core.updateElement(el.id, { data: { shapeKind: e.target.value } }));
     body.querySelector("#insp-shape-label")?.addEventListener("input", e => Core.updateElement(el.id, { data: { label: e.target.value } }, { coalesceKey: `slbl-${el.id}` }));
     body.querySelector("#insp-shape-fill")?.addEventListener("input", e => Core.updateElement(el.id, { style: { fillColor: e.target.value } }, { coalesceKey: `sfill-${el.id}` }));
@@ -1061,15 +1476,18 @@
     Core.updateElement(el.id, { data: { cells } });
   }
 
-  /* === Drag-and-Drop, ресайз, поворот и магнитные направляющие на холсте === */
+  /* === Drag-and-Drop, ресайз, поворот и магнитные направляющие === */
   function computeSnap(movingRect, otherEls) {
-    const SNAP_THRESHOLD = 6;
+    const SNAP_THRESHOLD = 7;
     const guidesX = [];
     const guidesY = [];
     if (!snapEnabled) return { dx: 0, dy: 0, guidesX, guidesY };
 
-    const targetsX = [0, 48, T.SLIDE_WIDTH / 2, T.SLIDE_WIDTH - 48, T.SLIDE_WIDTH];
-    const targetsY = [0, 36, T.SLIDE_HEIGHT / 2, T.SLIDE_HEIGHT - 36, T.SLIDE_HEIGHT];
+    const { slideSize } = Core.getState();
+    const W = slideSize.width;
+    const H = slideSize.height;
+    const targetsX = [0, 60, W / 2, W - 60, W];
+    const targetsY = [0, 48, H / 2, H - 48, H];
 
     for (const o of otherEls) {
       targetsX.push(o.x, o.x + o.w / 2, o.x + o.w);
@@ -1079,32 +1497,20 @@
     const edgesX = [movingRect.x, movingRect.x + movingRect.w / 2, movingRect.x + movingRect.w];
     const edgesY = [movingRect.y, movingRect.y + movingRect.h / 2, movingRect.y + movingRect.h];
 
-    let bestDx = null;
-    let bestDistX = SNAP_THRESHOLD + 1;
-    let snappedX = null;
+    let bestDx = null, bestDistX = SNAP_THRESHOLD + 1, snappedX = null;
     for (const ex of edgesX) {
       for (const tx of targetsX) {
         const d = Math.abs(tx - ex);
-        if (d < bestDistX) {
-          bestDistX = d;
-          bestDx = tx - ex;
-          snappedX = tx;
-        }
+        if (d < bestDistX) { bestDistX = d; bestDx = tx - ex; snappedX = tx; }
       }
     }
     if (bestDx !== null) guidesX.push(snappedX);
 
-    let bestDy = null;
-    let bestDistY = SNAP_THRESHOLD + 1;
-    let snappedY = null;
+    let bestDy = null, bestDistY = SNAP_THRESHOLD + 1, snappedY = null;
     for (const ey of edgesY) {
       for (const ty of targetsY) {
         const d = Math.abs(ty - ey);
-        if (d < bestDistY) {
-          bestDistY = d;
-          bestDy = ty - ey;
-          snappedY = ty;
-        }
+        if (d < bestDistY) { bestDistY = d; bestDy = ty - ey; snappedY = ty; }
       }
     }
     if (bestDy !== null) guidesY.push(snappedY);
@@ -1134,7 +1540,7 @@
     if (!editingElementId) return;
     editingElementId = null;
     renderStage();
-    renderFilmstrip();
+    scheduleActiveThumbRefresh();
     renderInspector();
   }
 
@@ -1142,25 +1548,12 @@
     surface.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
 
-      // 1. Поворот
       const rotHandle = e.target.closest("[data-rotate]");
-      if (rotHandle) {
-        e.preventDefault();
-        e.stopPropagation();
-        startRotateInteraction(rotHandle.dataset.elId, surface, e);
-        return;
-      }
+      if (rotHandle) { e.preventDefault(); e.stopPropagation(); startRotateInteraction(rotHandle.dataset.elId, surface, e); return; }
 
-      // 2. Ресайз за ручку
       const resizeHandle = e.target.closest(".resize-handle");
-      if (resizeHandle) {
-        e.preventDefault();
-        e.stopPropagation();
-        startResizeInteraction(resizeHandle.dataset.elId, resizeHandle.dataset.dir, surface, e);
-        return;
-      }
+      if (resizeHandle) { e.preventDefault(); e.stopPropagation(); startResizeInteraction(resizeHandle.dataset.elId, resizeHandle.dataset.dir, surface, e); return; }
 
-      // 3. Клик по элементу
       const elNode = e.target.closest(".slide-el");
       if (!elNode) {
         if (editingElementId) finishInlineEdit();
@@ -1169,18 +1562,23 @@
       }
 
       const id = elNode.dataset.elId;
-      if (editingElementId && editingElementId !== id) {
-        finishInlineEdit();
-      }
+      if (editingElementId && editingElementId !== id) finishInlineEdit();
       if (editingElementId === id) return;
 
-      if (e.shiftKey) {
-        Core.toggleSelectElement(id);
-      } else if (!Core.getState().selectedIds.includes(id)) {
-        Core.selectElements([id]);
+      const el = Core.getElementById(id);
+
+      // Формат по образцу
+      if (formatPainterStyle && el && el.type === "text" && !el.locked) {
+        Core.updateElement(el.id, { style: { ...formatPainterStyle } });
+        formatPainterStyle = null;
+        Core.selectElements([el.id]);
+        showToast("Формат применён");
+        return;
       }
 
-      const el = Core.getElementById(id);
+      if (e.shiftKey) Core.toggleSelectElement(id);
+      else if (!Core.getState().selectedIds.includes(id)) Core.selectElements([id]);
+
       if (!el || el.locked) return;
       startMoveInteraction(surface, e);
     });
@@ -1191,13 +1589,11 @@
       const el = Core.getElementById(elNode.dataset.elId);
       if (!el || el.locked) return;
 
-      if (el.type === "formula") {
-        openFormulaModal(el.id);
-      } else if (el.type === "graph") {
-        openGraphModal(el.id);
-      } else if (el.type === "image") {
-        triggerImageUpload(el.id);
-      } else if (el.type === "text" || el.type === "shape" || el.type === "table" || el.type === "code") {
+      if (el.type === "formula") openFormulaModal(el.id);
+      else if (el.type === "graph") openGraphModal(el.id);
+      else if (el.type === "axis") global.SCSSlidesTools?.openAxisModal(el.id);
+      else if (el.type === "image") triggerImageUpload(el.id);
+      else if (["text", "shape", "table", "code", "embed"].includes(el.type)) {
         editingElementId = el.id;
         Core.selectElements([el.id]);
         renderStage();
@@ -1221,16 +1617,12 @@
       let dx = (ev.clientX - startClientX) / currentScale;
       let dy = (ev.clientY - startClientY) / currentScale;
       if (!moved && Math.hypot(dx, dy) < 2) return;
-      if (!moved) {
-        Core.pushHistory();
-        moved = true;
-      }
+      if (!moved) { Core.pushHistory(); moved = true; }
       if (ev.shiftKey) {
         if (Math.abs(dx) > Math.abs(dy)) dy = 0;
         else dx = 0;
       }
 
-      // Привязка (Snap) по первому выделенному элементу
       const primary = startPos[0];
       const snap = computeSnap({ x: primary.x + dx, y: primary.y + dy, w: primary.w, h: primary.h }, others);
       dx += snap.dx;
@@ -1241,13 +1633,11 @@
         const nx = Math.round(item.x + dx);
         const ny = Math.round(item.y + dy);
         const node = surface.querySelector(`.slide-el[data-el-id="${item.id}"]`);
-        if (node) {
-          node.style.left = `${nx}px`;
-          node.style.top = `${ny}px`;
-        }
+        if (node) { node.style.left = `${nx}px`; node.style.top = `${ny}px`; }
         const model = Core.getElementById(item.id, slide);
         if (model) { model.x = nx; model.y = ny; }
       }
+      syncEmbedOverlays(document.getElementById("stage-scale-box"), slide, currentScale, { editingId: editingElementId });
       updateStatusBar();
     };
 
@@ -1280,44 +1670,27 @@
       const dx = (ev.clientX - startClientX) / currentScale;
       const dy = (ev.clientY - startClientY) / currentScale;
       if (!resized && Math.hypot(dx, dy) < 2) return;
-      if (!resized) {
-        Core.pushHistory();
-        resized = true;
-      }
+      if (!resized) { Core.pushHistory(); resized = true; }
 
       let { x, y, w, h } = orig;
       const minW = 36;
-      const minH = el.type === "shape" && (el.data?.shapeKind === "line" || el.data?.shapeKind === "arrow") ? 8 : 24;
+      const minH = el.type === "shape" && ["line", "dashed-line", "arrow", "arrow-left", "double-arrow"].includes(el.data?.shapeKind) ? 8 : 24;
 
       if (dir.includes("e")) w = Math.max(minW, orig.w + dx);
       if (dir.includes("s")) h = Math.max(minH, orig.h + dy);
-      if (dir.includes("w")) {
-        const nextW = Math.max(minW, orig.w - dx);
-        x = orig.x + (orig.w - nextW);
-        w = nextW;
-      }
-      if (dir.includes("n")) {
-        const nextH = Math.max(minH, orig.h - dy);
-        y = orig.y + (orig.h - nextH);
-        h = nextH;
-      }
+      if (dir.includes("w")) { const nw = Math.max(minW, orig.w - dx); x = orig.x + (orig.w - nw); w = nw; }
+      if (dir.includes("n")) { const nh = Math.max(minH, orig.h - dy); y = orig.y + (orig.h - nh); h = nh; }
 
       if ((ev.shiftKey || el.type === "image") && dir.length === 2) {
         h = Math.max(minH, w / ratio);
         if (dir.includes("n")) y = orig.y + (orig.h - h);
       }
 
-      el.x = Math.round(x);
-      el.y = Math.round(y);
-      el.w = Math.round(w);
-      el.h = Math.round(h);
-
+      el.x = Math.round(x); el.y = Math.round(y); el.w = Math.round(w); el.h = Math.round(h);
       const node = surface.querySelector(`.slide-el[data-el-id="${elId}"]`);
-      if (node) {
-        node.style.left = `${el.x}px`;
-        node.style.top = `${el.y}px`;
-        node.style.width = `${el.w}px`;
-        node.style.height = `${el.h}px`;
+      if (node) { node.style.left = `${el.x}px`; node.style.top = `${el.y}px`; node.style.width = `${el.w}px`; node.style.height = `${el.h}px`; }
+      if (el.type === "embed") {
+        syncEmbedOverlays(document.getElementById("stage-scale-box"), slide, currentScale, { editingId: editingElementId });
       }
       updateStatusBar();
     };
@@ -1325,10 +1698,7 @@
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
-      if (resized) {
-        Core.saveDraft(true);
-        Core.emit("change", { reason: "el-resize" });
-      }
+      if (resized) { Core.saveDraft(true); Core.emit("change", { reason: "el-resize" }); }
     };
 
     window.addEventListener("pointermove", onMove);
@@ -1339,20 +1709,15 @@
     const el = Core.getElementById(elId);
     const node = surface.querySelector(`.slide-el[data-el-id="${elId}"]`);
     if (!el || !node || el.locked) return;
-
     const rect = node.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     let rotated = false;
 
     const onMove = (ev) => {
-      if (!rotated) {
-        Core.pushHistory();
-        rotated = true;
-      }
+      if (!rotated) { Core.pushHistory(); rotated = true; }
       let deg = (Math.atan2(ev.clientY - cy, ev.clientX - cx) * 180) / Math.PI + 90;
-      if (ev.shiftKey) deg = Math.round(deg / 15) * 15;
-      else deg = Math.round(deg);
+      deg = ev.shiftKey ? Math.round(deg / 15) * 15 : Math.round(deg);
       if (deg > 180) deg -= 360;
       el.rotation = deg;
       node.style.transform = `rotate(${deg}deg)`;
@@ -1361,35 +1726,27 @@
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
-      if (rotated) {
-        Core.saveDraft(true);
-        Core.emit("change", { reason: "el-rotate" });
-      }
+      if (rotated) { Core.saveDraft(true); Core.emit("change", { reason: "el-rotate" }); }
     };
 
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
   }
 
-  /* === Модалка формулы LaTeX (с палитрой и пресетами из текстового редактора) === */
+  /* === Модалка формулы LaTeX === */
   function openFormulaModal(elId = null) {
     editingFormulaId = elId;
     const el = elId ? Core.getElementById(elId) : null;
-    const titleEl = document.getElementById("formula-modal-title");
-    const latexInp = document.getElementById("formula-latex-input");
-    const capInp = document.getElementById("formula-caption-input");
-    const sizeInp = document.getElementById("formula-size-input");
-
-    if (titleEl) titleEl.textContent = el ? "Редактировать формулу (LaTeX)" : "Вставить формулу (LaTeX)";
-    if (latexInp) latexInp.value = el ? (el.data?.latex || "") : "\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}";
-    if (capInp) capInp.value = el ? (el.data?.caption || "") : "";
-    if (sizeInp) sizeInp.value = el ? String(el.style?.fontSize || 30) : "30";
+    document.getElementById("formula-modal-title").textContent = el ? "Редактировать формулу (LaTeX)" : "Вставить формулу (LaTeX)";
+    document.getElementById("formula-latex-input").value = el ? (el.data?.latex || "") : "a^2 + b^2 = c^2";
+    document.getElementById("formula-caption-input").value = el ? (el.data?.caption || "") : "";
+    document.getElementById("formula-size-input").value = el ? String(el.style?.fontSize || 38) : "38";
 
     renderFormulaSymbolPalette();
     renderSharedPresetsInModal();
     updateFormulaModalPreview();
     document.getElementById("formula-modal")?.classList.remove("hidden");
-    setTimeout(() => latexInp?.focus(), 20);
+    setTimeout(() => document.getElementById("formula-latex-input")?.focus(), 20);
   }
 
   function updateFormulaModalPreview() {
@@ -1404,19 +1761,17 @@
   function renderFormulaSymbolPalette() {
     const tabsEl = document.getElementById("formula-symbol-tabs");
     const gridEl = document.getElementById("formula-symbol-grid");
-    if (!tabsEl || !gridEl) return;
+    const cats = (global.SCSSymbols && global.SCSSymbols.categories) || T.SYMBOL_CATEGORIES || [];
+    if (!tabsEl || !gridEl || !cats.length) return;
 
-    tabsEl.innerHTML = T.SYMBOL_CATEGORIES.map((c, idx) =>
+    tabsEl.innerHTML = cats.map((c, idx) =>
       `<button type="button" class="symbol-tab ${idx === activeFormulaSymCat ? "active" : ""}" data-sym-cat="${idx}">${esc(c.name)}</button>`
     ).join("");
     tabsEl.querySelectorAll("[data-sym-cat]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        activeFormulaSymCat = Number(btn.dataset.symCat);
-        renderFormulaSymbolPalette();
-      });
+      btn.addEventListener("click", () => { activeFormulaSymCat = Number(btn.dataset.symCat); renderFormulaSymbolPalette(); });
     });
 
-    const items = T.SYMBOL_CATEGORIES[activeFormulaSymCat]?.items || [];
+    const items = cats[activeFormulaSymCat]?.items || [];
     gridEl.innerHTML = items.map(([label, code]) =>
       `<button type="button" class="symbol-btn" data-code="${esc(code)}" title="${esc(code)}">${esc(label)}</button>`
     ).join("");
@@ -1444,7 +1799,7 @@
       }
     }
     if (!rows.length) {
-      wrap.innerHTML = `<div style="font-size:12px;color:var(--text-muted);padding:6px;">Пресеты из текстового редактора появятся здесь автоматически, когда вы создадите их в «Документе».</div>`;
+      wrap.innerHTML = `<div style="font-size:12px;color:var(--text-muted);padding:6px;">Создайте пресеты в правой панели «Пресеты» или в Документе — они появятся здесь автоматически.</div>`;
       return;
     }
     wrap.innerHTML = rows.map((r, i) => `
@@ -1457,10 +1812,7 @@
       btn.addEventListener("click", () => {
         const row = rows[Number(btn.dataset.presetIdx)];
         const inp = document.getElementById("formula-latex-input");
-        if (inp && row) {
-          inp.value = row.latex;
-          updateFormulaModalPreview();
-        }
+        if (inp && row) { inp.value = row.latex; updateFormulaModalPreview(); }
       });
     });
   }
@@ -1468,11 +1820,8 @@
   function applyFormulaModal() {
     const latex = (document.getElementById("formula-latex-input")?.value || "").trim();
     const caption = (document.getElementById("formula-caption-input")?.value || "").trim();
-    const fontSize = Math.max(14, Math.min(72, Number(document.getElementById("formula-size-input")?.value) || 30));
-    if (!latex) {
-      showToast("Введите код LaTeX");
-      return;
-    }
+    const fontSize = Math.max(14, Math.min(96, Number(document.getElementById("formula-size-input")?.value) || 38));
+    if (!latex) return showToast("Введите код LaTeX");
     if (editingFormulaId) {
       Core.updateElement(editingFormulaId, { data: { latex, caption }, style: { fontSize } });
       showToast("Формула обновлена");
@@ -1483,19 +1832,18 @@
     closeModal("formula-modal");
   }
 
-  /* === Модалка конструктора графика === */
+  /* === Модалка графика + GeoGebra === */
   function openGraphModal(elId = null) {
     editingGraphId = elId;
     const el = elId ? Core.getElementById(elId) : null;
     const { theme } = Core.getState();
     const d = el?.data || {
-      expr: "\\sin(x) + 0.3*x",
-      title: "y = sin(x) + 0.3x",
+      expr: "\\sin(x)", title: "y = sin(x)",
       xmin: -8, xmax: 8, stepX: 2, stepY: 1,
       xLabel: "x", yLabel: "y", showTicks: true, lineColor: theme.graphLine
     };
 
-    document.getElementById("graph-modal-title").textContent = el ? "Редактировать график" : "Вставить график y = f(x)";
+    document.getElementById("graph-modal-title").textContent = el ? "Редактировать график" : "График функции / GeoGebra";
     document.getElementById("graph-expr-input").value = d.expr || "";
     document.getElementById("graph-title-input").value = d.title || "";
     document.getElementById("graph-xmin-input").value = String(d.xmin ?? -8);
@@ -1535,17 +1883,12 @@
   function applyGraphModal() {
     const data = readGraphModalData();
     if (!data.expr) return showToast("Введите выражение функции");
-    if (editingGraphId) {
-      Core.updateElement(editingGraphId, { data });
-      showToast("График обновлён");
-    } else {
-      Core.addElement("graph", { data });
-      showToast("График добавлен на слайд");
-    }
+    if (editingGraphId) { Core.updateElement(editingGraphId, { data }); showToast("График обновлён"); }
+    else { Core.addElement("graph", { data }); showToast("График добавлен на слайд"); }
     closeModal("graph-modal");
   }
 
-  /* === Модалка конструктора таблицы === */
+  /* === Модалка таблицы (включая вставку TSV из Excel и импорт CSV) === */
   let modalTableCells = [];
 
   function openTableModal(elId = null) {
@@ -1554,12 +1897,11 @@
     modalTableCells = el && Array.isArray(el.data?.cells)
       ? el.data.cells.map(r => [...r])
       : [
-          ["Параметр", "Опыт 1", "Опыт 2", "Среднее"],
-          ["Время, с", "1.20", "1.24", "1.22"],
-          ["Длина, м", "4.50", "4.52", "4.51"],
-          ["Погрешность", "±0.02", "±0.02", "±0.02"]
+          ["Заголовок 1", "Заголовок 2", "Заголовок 3"],
+          ["Ячейка 1", "Ячейка 2", "Ячейка 3"],
+          ["Ячейка 4", "Ячейка 5", "Ячейка 6"]
         ];
-    document.getElementById("table-modal-title").textContent = el ? "Редактировать таблицу" : "Вставить таблицу";
+    document.getElementById("table-modal-title").textContent = el ? "Редактировать таблицу" : "Конструктор таблицы / Импорт Excel";
     document.getElementById("table-rows-input").value = String(modalTableCells.length);
     document.getElementById("table-cols-input").value = String(modalTableCells[0]?.length || 3);
     document.getElementById("table-header-input").checked = el ? el.data?.headerRow !== false : true;
@@ -1567,15 +1909,21 @@
     document.getElementById("table-modal")?.classList.remove("hidden");
   }
 
+  function parseDelimitedGrid(text) {
+    const lines = String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim().split("\n").filter(Boolean);
+    if (!lines.length) return [];
+    const delim = lines[0].includes("\t") ? "\t" : (lines[0].includes(";") ? ";" : ",");
+    const rows = lines.slice(0, 15).map(l => l.split(delim).slice(0, 10).map(c => c.replace(/^"|"$/g, "").trim()));
+    const maxCols = Math.max(1, ...rows.map(r => r.length));
+    return rows.map(r => { while (r.length < maxCols) r.push(""); return r; });
+  }
+
   function renderTableModalGrid() {
     const rows = Math.max(1, Math.min(15, Number(document.getElementById("table-rows-input")?.value) || 3));
     const cols = Math.max(1, Math.min(10, Number(document.getElementById("table-cols-input")?.value) || 3));
     while (modalTableCells.length < rows) modalTableCells.push(new Array(cols).fill(""));
     modalTableCells.length = rows;
-    modalTableCells.forEach(r => {
-      while (r.length < cols) r.push("");
-      r.length = cols;
-    });
+    modalTableCells.forEach(r => { while (r.length < cols) r.push(""); r.length = cols; });
 
     const wrap = document.getElementById("table-editor-grid");
     if (!wrap) return;
@@ -1589,23 +1937,30 @@
       inp.addEventListener("input", () => {
         modalTableCells[Number(inp.dataset.r)][Number(inp.dataset.c)] = inp.value;
       });
+      inp.addEventListener("paste", (e) => {
+        const plain = e.clipboardData?.getData("text/plain") || "";
+        if (!plain.includes("\t") && !plain.includes("\n")) return;
+        e.preventDefault();
+        const grid = parseDelimitedGrid(plain);
+        if (!grid.length) return;
+        modalTableCells = grid;
+        document.getElementById("table-rows-input").value = String(grid.length);
+        document.getElementById("table-cols-input").value = String(grid[0].length);
+        renderTableModalGrid();
+        showToast(`Вставлена таблица ${grid.length}×${grid[0].length}`);
+      });
     });
   }
 
   function applyTableModal() {
     const headerRow = Boolean(document.getElementById("table-header-input")?.checked);
     const cells = modalTableCells.map(r => [...r]);
-    if (editingTableId) {
-      Core.updateElement(editingTableId, { data: { cells, headerRow } });
-      showToast("Таблица обновлена");
-    } else {
-      Core.addElement("table", { data: { cells, headerRow } });
-      showToast("Таблица добавлена");
-    }
+    if (editingTableId) { Core.updateElement(editingTableId, { data: { cells, headerRow } }); showToast("Таблица обновлена"); }
+    else { Core.addElement("table", { data: { cells, headerRow } }); showToast("Таблица добавлена"); }
     closeModal("table-modal");
   }
 
-  /* === Изображения (загрузка, перетаскивание, вставка Ctrl+V) === */
+  /* === Изображения (сжатие через ../shared/image.js) === */
   let pendingImageTargetId = null;
 
   function triggerImageUpload(replaceElementId = null) {
@@ -1614,59 +1969,76 @@
   }
 
   function handleImageFile(file) {
-    if (!file || !file.type.startsWith("image/")) {
-      showToast("Поддерживаются только изображения (PNG, JPEG, WebP, GIF)");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || "");
-      const img = new Image();
-      img.onload = () => {
-        const maxW = 540;
-        const maxH = 380;
-        const ratio = Math.min(1, maxW / Math.max(1, img.width), maxH / Math.max(1, img.height));
-        const w = Math.max(120, Math.round(img.width * ratio));
-        const h = Math.max(80, Math.round(img.height * ratio));
-        if (pendingImageTargetId) {
-          Core.updateElement(pendingImageTargetId, { data: { src: dataUrl, alt: file.name || "Изображение" } });
-          pendingImageTargetId = null;
-          showToast("Изображение заменено");
-        } else {
-          Core.addElement("image", {
-            x: Math.round((T.SLIDE_WIDTH - w) / 2),
-            y: Math.round((T.SLIDE_HEIGHT - h) / 2),
-            w, h,
-            data: { src: dataUrl, alt: file.name || "Изображение", caption: "" }
-          });
-          showToast("Изображение добавлено на слайд");
-        }
-      };
-      img.src = dataUrl;
-    };
-    reader.readAsDataURL(file);
+    if (!file || !file.type.startsWith("image/")) return showToast("Поддерживаются только изображения (PNG, JPEG, WebP, GIF)");
+    const compressFn = (global.SCSImage && global.SCSImage.convertImageFileToJpegDataUrl) || global.convertImageFileToJpegDataUrl;
+    const loadDataUrl = compressFn
+      ? compressFn(file, 0.86, 1600)
+      : new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onerror = () => reject(new Error("Ошибка чтения изображения"));
+          r.onload = () => resolve(String(r.result || ""));
+          r.readAsDataURL(file);
+        });
+
+    loadDataUrl
+      .then((dataUrl) => {
+        const img = new Image();
+        img.onload = () => {
+          const { slideSize } = Core.getState();
+          const maxW = Math.round(slideSize.width * 0.56);
+          const maxH = Math.round(slideSize.height * 0.68);
+          const ratio = Math.min(1, maxW / Math.max(1, img.width), maxH / Math.max(1, img.height));
+          const w = Math.max(120, Math.round(img.width * ratio));
+          const h = Math.max(80, Math.round(img.height * ratio));
+          if (pendingImageTargetId) {
+            Core.updateElement(pendingImageTargetId, { data: { src: dataUrl, alt: file.name || "Изображение" } });
+            pendingImageTargetId = null;
+            showToast("Изображение заменено");
+          } else {
+            Core.addElement("image", { w, h, data: { src: dataUrl, alt: file.name || "Изображение", caption: "" } });
+            showToast("Изображение сжато и добавлено на слайд");
+          }
+        };
+        img.src = dataUrl;
+      })
+      .catch((err) => {
+        pendingImageTargetId = null;
+        showToast(err?.message || "Ошибка загрузки изображения");
+      });
   }
 
-  function closeModal(id) {
-    document.getElementById(id)?.classList.add("hidden");
-  }
-
-  function closeAllDropdowns() {
-    document.querySelectorAll(".dropdown-menu").forEach(m => m.classList.add("hidden"));
-  }
+  function closeModal(id) { document.getElementById(id)?.classList.add("hidden"); }
+  function closeAllDropdowns() { document.querySelectorAll(".dropdown-menu").forEach(m => m.classList.add("hidden")); }
 
   function handleInsertAction(type) {
     if (type === "formula") openFormulaModal(null);
     else if (type === "graph") openGraphModal(null);
+    else if (type === "ggb-classic") global.SCSSlidesTools?.insertGeoGebraEmbed("https://www.geogebra.org/classic", "GeoGebra Classic", "geogebra-classic");
+    else if (type === "ggb-3d") global.SCSSlidesTools?.insertGeoGebraEmbed("https://www.geogebra.org/3d", "GeoGebra 3D", "geogebra-3d");
+    else if (type === "axis") global.SCSSlidesTools?.openAxisModal(null);
+    else if (type === "shapes") global.SCSSlidesTools?.openShapesModal();
+    else if (type === "symbol") global.SCSSlidesTools?.openSymbolsModal();
+    else if (type === "constructs") global.SCSSlidesTools?.openConstructsModal();
     else if (type === "table") openTableModal(null);
     else if (type === "image") triggerImageUpload(null);
-    else {
+    else if (type === "link") {
+      const url = prompt("Введите URL ссылки (https://...):", "https://");
+      if (!url || !/^https?:\/\//i.test(url.trim())) return;
+      const label = prompt("Текст ссылки:", url.trim()) || url.trim();
+      const sel = Core.getPrimarySelected();
+      if (sel && sel.type === "text" && !sel.locked) {
+        Core.updateElement(sel.id, { data: { text: `${sel.data?.text || ""}\n[${label}](${url.trim()})`.trim() } });
+      } else {
+        Core.addElement("text", { w: 480, h: 90, data: { text: `[${label}](${url.trim()})` } });
+      }
+      showToast("Ссылка добавлена");
+    } else {
       Core.addElement(type);
       showToast(`Добавлен элемент: ${elementTypeLabel(type)}`);
     }
   }
 
-  /* === AI-ассистент для презентаций (использует ../config.js -> API_URL/ai/chat) === */
+  /* === AI-ассистент === */
   async function handleAiSubmit(e) {
     e.preventDefault();
     const input = document.getElementById("ai-input");
@@ -1694,15 +2066,9 @@
     const context = `Презентация «${deck.title}» (${deck.slides.length} сл.).\n${Core.getDeckPlainText()}`.slice(0, 12000);
 
     try {
-      const { reply: replyText } = await global.SCSAiChat.ask({
-        message: text,
-        context,
-        history: aiHistory,
-        contextLimit: 12000
-      });
+      const { reply: replyText } = await global.SCSAiChat.ask({ message: text, context, history: aiHistory, contextLimit: 12000 });
       replyEl.innerHTML = global.SCSLatex ? global.SCSLatex.renderRichText(replyText) : esc(replyText).replace(/\n/g, "<br>");
 
-      // Кнопки вставки ответа AI прямо на слайд
       const acts = document.createElement("div");
       acts.className = "ai-msg-actions";
       const btnText = document.createElement("button");
@@ -1710,7 +2076,7 @@
       btnText.className = "flat-btn sm accent-outline";
       btnText.textContent = "+ На слайд";
       btnText.addEventListener("click", () => {
-        Core.addElement("text", { x: 80, y: 120, w: 800, h: 280, data: { text: replyText.slice(0, 900) } });
+        Core.addElement("text", { w: 960, h: 360, data: { text: replyText.slice(0, 900) } });
         showToast("Текст AI вставлен на слайд");
       });
       const btnSlide = document.createElement("button");
@@ -1743,7 +2109,6 @@
   /* === Горячие клавиши === */
   function bindKeyboardShortcuts() {
     document.addEventListener("keydown", (e) => {
-      // Если открыт режим показа — им управляет slides-present.js
       if (!document.getElementById("present-overlay")?.classList.contains("hidden")) return;
 
       const tag = (document.activeElement?.tagName || "").toLowerCase();
@@ -1751,106 +2116,97 @@
 
       if (e.key === "F5") {
         e.preventDefault();
-        if (global.SCSSlidesPresent) {
-          global.SCSSlidesPresent.start(e.shiftKey ? Core.getActiveSlideIndex() : 0);
-        }
+        global.SCSSlidesPresent?.start(e.shiftKey ? Core.getActiveSlideIndex() : 0);
         return;
       }
-
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); Core.saveDraft(false); return; }
+      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "f" || e.key.toLowerCase() === "h")) {
         e.preventDefault();
-        Core.saveDraft(false);
+        global.SCSSlidesTools?.openFindBar(e.key.toLowerCase() === "h");
         return;
       }
 
       if (isTyping) return;
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
-        e.preventDefault();
-        if (e.shiftKey) Core.redo();
-        else Core.undo();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
-        e.preventDefault();
-        Core.redo();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
-        e.preventDefault();
-        Core.duplicateSelectedElements();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") {
-        if (Core.copySelected() > 0) showToast("Скопировано");
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") {
-        Core.pasteClipboard();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
-        e.preventDefault();
-        Core.selectAllOnSlide();
-      } else if (e.key === "Delete" || e.key === "Backspace") {
-        if (Core.getSelectedElements().length) {
-          e.preventDefault();
-          Core.deleteSelectedElements();
-        }
-      } else if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) Core.redo(); else Core.undo(); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); Core.redo(); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") { e.preventDefault(); Core.duplicateSelectedElements(); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") { if (Core.copySelected() > 0) showToast("Скопировано"); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") { Core.pasteClipboard(); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") { e.preventDefault(); Core.selectAllOnSlide(); }
+      else if (e.key === "Delete" || e.key === "Backspace") { if (Core.getSelectedElements().length) { e.preventDefault(); Core.deleteSelectedElements(); } }
+      else if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
         const sel = Core.getSelectedElements().filter(el => !el.locked);
         if (!sel.length) return;
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
         const dx = e.key === "ArrowLeft" ? -step : (e.key === "ArrowRight" ? step : 0);
         const dy = e.key === "ArrowUp" ? -step : (e.key === "ArrowDown" ? step : 0);
-        Core.updateElementsBatch(
-          sel.map(el => ({ id: el.id, patch: { x: el.x + dx, y: el.y + dy } })),
-          { coalesceKey: `nudge-${e.key}` }
-        );
+        Core.updateElementsBatch(sel.map(el => ({ id: el.id, patch: { x: el.x + dx, y: el.y + dy } })), { coalesceKey: `nudge-${e.key}` });
       } else if (e.key === "Escape") {
         closeAllDropdowns();
+        formatPainterStyle = null;
         Core.clearSelection();
       }
     });
 
-    // Вставка изображения из буфера обмена Ctrl+V
     document.addEventListener("paste", (e) => {
       const items = e.clipboardData?.items;
       if (!items) return;
       for (const item of items) {
         if (item.type && item.type.startsWith("image/")) {
           const file = item.getAsFile();
-          if (file) {
-            e.preventDefault();
-            handleImageFile(file);
-            return;
-          }
+          if (file) { e.preventDefault(); handleImageFile(file); return; }
         }
       }
     });
   }
 
-  /* === Инициализация UI и подписок === */
+  function scheduleActiveThumbRefresh() {
+    clearTimeout(activeThumbTimer);
+    activeThumbTimer = setTimeout(() => {
+      const { deck, activeSlide, theme } = Core.getState();
+      if (!activeSlide) return;
+      const card = document.querySelector(`.slide-thumb-card[data-slide-id="${activeSlide.id}"]`);
+      if (!card) { renderFilmstrip(); return; }
+      renderSlideThumbContent(card, activeSlide, theme, deck);
+    }, 250);
+  }
+
+  /* === Инициализация UI === */
   function initUI() {
-    // Синхронизация светлой/тёмной темы интерфейса с index.html и editor.html
     document.body.classList.toggle("light", localStorage.getItem("scs-theme") === "light");
 
-    // Заполнение выпадающего списка макетов в «+ Слайд»
+    // Визуальное меню «+ Слайд ▾» с мини-картинкой для каждого макета
     const addSlideMenu = document.getElementById("add-slide-dropdown");
     if (addSlideMenu) {
-      addSlideMenu.innerHTML = T.LAYOUTS.map(l =>
-        `<button type="button" data-add-layout="${l.id}"><span>${esc(l.name)}</span></button>`
-      ).join("");
+      addSlideMenu.innerHTML = T.LAYOUTS.map(l => `
+        <button type="button" class="layout-gallery-item" data-add-layout="${l.id}" title="${esc(l.desc)}">
+          ${T.getLayoutPreviewSvg(l.id)}
+          <span class="layout-gallery-name">${esc(l.name)}</span>
+        </button>
+      `).join("");
       addSlideMenu.querySelectorAll("[data-add-layout]").forEach(btn => {
-        btn.addEventListener("click", () => {
-          Core.addSlide(btn.dataset.addLayout);
-          closeAllDropdowns();
-        });
+        btn.addEventListener("click", () => { Core.addSlide(btn.dataset.addLayout); closeAllDropdowns(); });
       });
     }
 
-    // Шапка: название и тег
+    // Вкладки ленты
+    document.querySelectorAll("#slides-ribbon-tabs .ribbon-tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeRibbonTab = btn.dataset.ribbon;
+        renderRibbon();
+      });
+    });
+
     document.getElementById("deck-title-input")?.addEventListener("input", e => Core.setTitle(e.target.value));
     document.getElementById("deck-tag-input")?.addEventListener("input", e => Core.setTag(e.target.value));
-
-    // Приватность
     document.getElementById("deck-privacy-btn")?.addEventListener("click", () => {
       const isPriv = Core.togglePrivacy();
       showToast(isPriv ? "Презентация приватная (видна только в профиле)" : "Презентация публичная (видна в недавних и архиве)");
     });
 
-    // Переключение AI и Заметок
+    // Переключение AI и Пресетов
     document.getElementById("toggle-ai-btn")?.addEventListener("click", () => {
       const ai = document.getElementById("ai-sidebar");
       const btn = document.getElementById("toggle-ai-btn");
@@ -1864,22 +2220,21 @@
       document.getElementById("toggle-ai-btn")?.classList.remove("is-active");
       applyStageScale();
     });
-    document.getElementById("toggle-notes-btn")?.addEventListener("click", () => {
-      const bar = document.getElementById("notes-bar");
-      const btn = document.getElementById("toggle-notes-btn");
-      const nextHidden = !bar.classList.contains("hidden");
-      bar.classList.toggle("hidden", nextHidden);
+    document.getElementById("toggle-presets-btn")?.addEventListener("click", () => {
+      const ps = document.getElementById("presets-sidebar");
+      const btn = document.getElementById("toggle-presets-btn");
+      const nextHidden = !ps.classList.contains("hidden");
+      ps.classList.toggle("hidden", nextHidden);
       btn.classList.toggle("is-active", !nextHidden);
+      if (!nextHidden) global.SCSSlidesTools?.renderPresetsSidebar();
+      applyStageScale();
+    });
+    document.getElementById("close-presets-btn")?.addEventListener("click", () => {
+      document.getElementById("presets-sidebar")?.classList.add("hidden");
+      document.getElementById("toggle-presets-btn")?.classList.remove("is-active");
       applyStageScale();
     });
 
-    // Заметки докладчика
-    document.getElementById("slide-notes-input")?.addEventListener("input", (e) => {
-      const slide = Core.getActiveSlide();
-      if (slide) Core.updateSlideProps(slide.id, { notes: e.target.value }, `notes-${slide.id}`);
-    });
-
-    // Кнопки выпадающих меню
     const bindDropdown = (btnId, menuId) => {
       document.getElementById(btnId)?.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -1892,18 +2247,13 @@
     bindDropdown("export-menu-btn", "export-dropdown");
     bindDropdown("save-menu-btn", "save-dropdown");
     bindDropdown("btn-add-slide-menu", "add-slide-dropdown");
+    document.addEventListener("click", (e) => { if (!e.target.closest(".dropdown-wrap")) closeAllDropdowns(); });
 
-    document.addEventListener("click", (e) => {
-      if (!e.target.closest(".dropdown-wrap")) closeAllDropdowns();
-    });
-
-    // Кнопка Сохранить
     document.getElementById("save-main-btn")?.addEventListener("click", () => {
       const rec = Core.saveToProfile(null, false, false);
       if (!rec) Core.saveDraft(false);
     });
 
-    // Действия выпадающих меню сохранения и экспорта
     document.querySelectorAll("[data-action]").forEach(btn => {
       btn.addEventListener("click", () => {
         const act = btn.dataset.action;
@@ -1913,7 +2263,7 @@
         else if (act === "save-profile-private") Core.saveToProfile(true, false, false);
         else if (act === "save-profile-new") Core.saveToProfile(null, true, false);
         else if (act === "new-deck") {
-          if (confirm("Создать новую пустую презентацию? Несохранённые в профиль изменения будут заменены.")) {
+          if (confirm("Создать новую презентацию? Несохранённые в профиль изменения будут заменены.")) {
             Core.createNewDeck();
             showToast("Создана новая презентация");
           }
@@ -1925,12 +2275,10 @@
       });
     });
 
-    // Показ презентации
     document.getElementById("start-present-btn")?.addEventListener("click", (e) => {
       global.SCSSlidesPresent?.start(e.shiftKey ? Core.getActiveSlideIndex() : 0);
     });
 
-    // Лента инструментов
     document.getElementById("btn-undo")?.addEventListener("click", () => Core.undo());
     document.getElementById("btn-redo")?.addEventListener("click", () => Core.redo());
     document.getElementById("btn-quick-add-slide")?.addEventListener("click", () => Core.addSlide("title-body"));
@@ -1942,51 +2290,40 @@
       showToast(snapEnabled ? "Магнитные направляющие включены" : "Магнитные направляющие выключены");
     });
 
-    document.getElementById("btn-zoom-in")?.addEventListener("click", () => {
-      zoomMode = Math.min(2, Number((currentScale + 0.15).toFixed(2)));
-      applyStageScale();
-    });
-    document.getElementById("btn-zoom-out")?.addEventListener("click", () => {
-      zoomMode = Math.max(0.3, Number((currentScale - 0.15).toFixed(2)));
-      applyStageScale();
-    });
-    document.getElementById("btn-zoom-fit")?.addEventListener("click", () => {
-      zoomMode = "fit";
-      applyStageScale();
-    });
+    document.getElementById("btn-zoom-in")?.addEventListener("click", () => { zoomMode = Math.min(2, Number((currentScale + 0.15).toFixed(2))); applyStageScale(); });
+    document.getElementById("btn-zoom-out")?.addEventListener("click", () => { zoomMode = Math.max(0.25, Number((currentScale - 0.15).toFixed(2))); applyStageScale(); });
+    document.getElementById("btn-zoom-fit")?.addEventListener("click", () => { zoomMode = "fit"; applyStageScale(); });
 
-    document.querySelectorAll("[data-insert]").forEach(btn => {
-      btn.addEventListener("click", () => handleInsertAction(btn.dataset.insert));
-    });
-
-    // Вкладки инспектора
     document.querySelectorAll("#inspector-tabs .inspector-tab").forEach(btn => {
-      btn.addEventListener("click", () => {
-        inspectorTab = btn.dataset.tab;
-        renderInspector();
-      });
+      btn.addEventListener("click", () => { inspectorTab = btn.dataset.tab; renderInspector(); });
     });
 
-    // Файлы изображений и JSON
-    document.getElementById("slide-image-input")?.addEventListener("change", (e) => {
+    document.getElementById("slide-image-input")?.addEventListener("change", (e) => { const f = e.target.files?.[0]; if (f) handleImageFile(f); e.target.value = ""; });
+    document.getElementById("slide-json-input")?.addEventListener("change", (e) => { const f = e.target.files?.[0]; if (f) global.SCSSlidesIO?.importJSONFile(f); e.target.value = ""; });
+    document.getElementById("table-import-csv-btn")?.addEventListener("click", () => document.getElementById("table-csv-input")?.click());
+    document.getElementById("table-csv-input")?.addEventListener("change", (e) => {
       const f = e.target.files?.[0];
-      if (f) handleImageFile(f);
-      e.target.value = "";
-    });
-    document.getElementById("slide-json-input")?.addEventListener("change", (e) => {
-      const f = e.target.files?.[0];
-      if (f) global.SCSSlidesIO?.importJSONFile(f);
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        const grid = parseDelimitedGrid(String(r.result || ""));
+        if (!grid.length) return showToast("Файл пуст");
+        modalTableCells = grid;
+        document.getElementById("table-rows-input").value = String(grid.length);
+        document.getElementById("table-cols-input").value = String(grid[0].length);
+        renderTableModalGrid();
+        showToast(`Импортирована таблица ${grid.length}×${grid[0].length}`);
+      };
+      r.readAsText(f, "utf-8");
       e.target.value = "";
     });
 
-    // Drag-and-drop файла изображения прямо на область холста
+    // Drag-and-drop изображений и формул из пресетов прямо на холст
     const vp = document.getElementById("stage-viewport");
     if (vp) {
       vp.addEventListener("dragover", (e) => {
-        if (e.dataTransfer?.types?.includes("Files")) {
-          e.preventDefault();
-          vp.classList.add("drop-active");
-        }
+        e.preventDefault();
+        vp.classList.add("drop-active");
       });
       vp.addEventListener("dragleave", () => vp.classList.remove("drop-active"));
       vp.addEventListener("drop", (e) => {
@@ -1995,27 +2332,28 @@
         if (file && file.type.startsWith("image/")) {
           e.preventDefault();
           handleImageFile(file);
+          return;
         }
+        try {
+          const raw = e.dataTransfer?.getData("text/plain") || "";
+          const data = JSON.parse(raw);
+          if (data && data.type === "scs-formula" && data.latex) {
+            e.preventDefault();
+            Core.addElement("formula", { data: { latex: data.latex, caption: "" } });
+            showToast("Формула из пресета добавлена на слайд");
+          }
+        } catch {}
       });
-      if (typeof ResizeObserver === "function") {
-        new ResizeObserver(() => applyStageScale()).observe(vp);
-      }
+      if (typeof ResizeObserver === "function") new ResizeObserver(() => applyStageScale()).observe(vp);
       window.addEventListener("resize", applyStageScale);
     }
 
-    // Модалки: закрытие
-    document.querySelectorAll("[data-close-modal]").forEach(btn => {
-      btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
-    });
-    document.querySelectorAll(".modal-backdrop").forEach(bd => {
-      bd.addEventListener("click", (e) => { if (e.target === bd) bd.classList.add("hidden"); });
-    });
+    document.querySelectorAll("[data-close-modal]").forEach(btn => btn.addEventListener("click", () => closeModal(btn.dataset.closeModal)));
+    document.querySelectorAll(".modal-backdrop").forEach(bd => bd.addEventListener("click", (e) => { if (e.target === bd) bd.classList.add("hidden"); }));
 
-    // Модалка формулы
     document.getElementById("formula-latex-input")?.addEventListener("input", updateFormulaModalPreview);
     document.getElementById("formula-modal-apply")?.addEventListener("click", applyFormulaModal);
 
-    // Модалка графика
     ["graph-expr-input", "graph-title-input", "graph-xmin-input", "graph-xmax-input", "graph-stepx-input", "graph-stepy-input", "graph-xlabel-input", "graph-ylabel-input", "graph-color-input", "graph-ticks-input"]
       .forEach(id => document.getElementById(id)?.addEventListener("input", updateGraphModalPreview));
     document.querySelectorAll("#graph-quick-chips [data-expr]").forEach(btn => {
@@ -2027,28 +2365,37 @@
     });
     document.getElementById("graph-modal-apply")?.addEventListener("click", applyGraphModal);
 
-    // Модалка таблицы
     document.getElementById("table-rows-input")?.addEventListener("input", renderTableModalGrid);
     document.getElementById("table-cols-input")?.addEventListener("input", renderTableModalGrid);
     document.getElementById("table-modal-apply")?.addEventListener("click", applyTableModal);
 
-    // AI форма
     document.getElementById("ai-form")?.addEventListener("submit", handleAiSubmit);
 
-    // Подписки на Core
     Core.on("change", (payload) => {
-      if (payload?.slideOnly) {
-        renderNotesBar();
-        return;
-      }
       renderHeaderMeta();
       renderStage();
-      renderFilmstrip();
-      renderNotesBar();
-      renderInspector();
+
+      const fastThumbReasons = ["el-move", "el-resize", "el-rotate", "el-update"];
+      if (fastThumbReasons.includes(payload?.reason)) {
+        scheduleActiveThumbRefresh();
+      } else {
+        clearTimeout(activeThumbTimer);
+        renderFilmstrip();
+      }
+
+      const focusInRibbon = Boolean(document.getElementById("slides-ribbon-content")?.contains(document.activeElement));
+      if (!(payload?.reason === "el-update" && focusInRibbon)) {
+        renderRibbon();
+      }
+
+      const focusInInspector = Boolean(document.getElementById("inspector-body")?.contains(document.activeElement));
+      if (!(payload?.reason === "el-update" && focusInInspector)) {
+        renderInspector();
+      }
     });
     Core.on("selection", () => {
       renderStage();
+      renderRibbon();
       renderInspector();
     });
     Core.on("meta", () => renderHeaderMeta());
@@ -2068,8 +2415,6 @@
     Core.on("error", (err) => showToast(err.message || "Ошибка"));
 
     bindKeyboardShortcuts();
-
-    // Старт загрузки данных
     Core.initFromStorageOrUrl();
   }
 
@@ -2077,6 +2422,7 @@
 
   global.SCSSlidesCanvas = {
     renderSlideToDom,
+    syncEmbedOverlays,
     renderGraphToCanvas,
     renderRichSlideText,
     showToast
