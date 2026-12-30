@@ -341,9 +341,11 @@
       b.addEventListener("click", () => { activeSpSymCat = Number(b.dataset.spSymCat); renderSpSymbolPalette(); });
     });
     const items = cats[activeSpSymCat]?.items || [];
-    gridEl.innerHTML = items.map(it =>
-      `<button type="button" class="symbol-btn" data-sp-tok="${esc(it.latex)}" title="${esc(it.label || it.latex)}">${esc(it.label || it.latex)}</button>`
-    ).join("");
+    gridEl.innerHTML = items.map(it => {
+      const label = Array.isArray(it) ? it[0] : (it.label || it.latex || "");
+      const latex = Array.isArray(it) ? it[1] : (it.latex || it.label || "");
+      return `<button type="button" class="symbol-btn" data-sp-tok="${esc(latex)}" title="${esc(latex)}">${esc(label)}</button>`;
+    }).join("");
     gridEl.querySelectorAll("[data-sp-tok]").forEach(b => {
       b.addEventListener("click", () => {
         const inp = document.getElementById("sp-latex-input");
@@ -1000,8 +1002,8 @@
       const latex = (document.getElementById("sp-latex-input")?.value || "").trim();
       if (!latex) return toast("Сначала введите формулу");
       Core.closePresetTab();
-      Core.addElement("formula", { data: { latex, caption: "" } });
-      toast("Формула вставлена на слайд");
+      Core.addElement("text", { data: { text: `$${latex}$` } });
+      toast("Формула вставлена на слайд как текст");
     });
     document.getElementById("sp-latex-input")?.addEventListener("input", (e) => {
       const list = Core.loadSharedPresets();
@@ -1029,17 +1031,17 @@
     document.getElementById("slides-add-pfolder-btn")?.addEventListener("click", createSharedPresetFolder);
     renderPresetsSidebar();
 
-    // Модалка подстановки переменных пресета
+    // Модалка подстановки переменных пресета (вставляем формулу как текст с LaTeX)
     document.getElementById("vars-insert-default-btn")?.addEventListener("click", () => {
-      Core.addElement("formula", { data: { latex: varsModalLatex, caption: "" } });
+      Core.addElement("text", { data: { text: `$${varsModalLatex}$` } });
       closeModal("vars-modal");
-      toast("Формула добавлена на слайд");
+      toast("Формула добавлена на слайд как текст");
     });
     document.getElementById("vars-insert-sub-btn")?.addEventListener("click", () => {
       const res = applyVarSubstitutions(varsModalLatex, varsModalSubs);
-      Core.addElement("formula", { data: { latex: res, caption: "" } });
+      Core.addElement("text", { data: { text: `$${res}$` } });
       closeModal("vars-modal");
-      toast("Формула с подстановкой добавлена на слайд");
+      toast("Формула с подстановкой добавлена на слайд как текст");
     });
 
     // Конструкции (системы, матрицы, скобки)
