@@ -479,6 +479,14 @@
             pSlide.addTable(pptxRows, { x, y, w, h, border: { type: "solid", pt: 1, color: borderHex }, valign: "middle" });
           } else if (el.type === "graph") {
             pSlide.addImage({ data: renderGraphElementToPng(el, theme), x, y, w, h, rotate });
+          } else if (el.type === "chart") {
+            try {
+              const cv = document.createElement("canvas");
+              cv.setAttribute("width", String(Math.max(240, Math.round(el.w))));
+              cv.setAttribute("height", String(Math.max(180, Math.round(el.h))));
+              global.SCSSlidesCharts?.renderChartToCanvas?.(cv, el.data, theme, 2);
+              pSlide.addImage({ data: cv.toDataURL("image/png"), x, y, w, h, rotate });
+            } catch {}
           } else if (el.type === "axis") {
             try {
               const svg = global.SCSSlidesTools?.buildAxisSvgString?.(el.data, theme) || "";

@@ -270,6 +270,7 @@
     const view = Core.getActiveView();
     const presets = Core.loadSharedPresets();
     const activePreset = view.kind === "preset" ? presets.find(p => p.id === view.presetId) : null;
+    const chartTabs = global.SCSSlidesCharts?.getOpenChartTabs?.() || [];
 
     strip.innerHTML = tabs.map(t => {
       const isAct = view.kind === "deck" && view.deckId === t.id;
@@ -278,6 +279,13 @@
         : "";
       return `<div class="pres-tab-item ${isAct ? "active" : ""}" role="tab" aria-selected="${isAct}" data-switch-tab="${esc(t.id)}" title="${esc(t.title)}">
         <span class="pres-tab-title">${esc(t.title)}</span>${closeBtn}
+      </div>`;
+    }).join("")
+    + chartTabs.map(ct => {
+      const isAct = view.kind === "chart" && view.chartTabId === ct.id;
+      return `<div class="pres-tab-item ${isAct ? "active" : ""}" role="tab" aria-selected="${isAct}" data-switch-chart-tab="${esc(ct.id)}" title="Таблица диаграммы: ${esc(ct.title)}">
+        <span class="pres-tab-title" style="color:#38bdf8;">📊 Таблица: ${esc(ct.title)}</span>
+        <button type="button" class="pres-tab-close" data-close-chart-tab="${esc(ct.id)}" title="Закрыть вкладку таблицы">×</button>
       </div>`;
     }).join("")
     + (activePreset ? `<div class="pres-tab-item active" role="tab" aria-selected="true" title="Пресет: ${esc(activePreset.name || "Пресет")}">
@@ -298,6 +306,18 @@
         Core.closeDeckTab(btn.dataset.closeTab);
       });
     });
+    strip.querySelectorAll("[data-switch-chart-tab]").forEach(el => {
+      el.addEventListener("click", (e) => {
+        if (e.target.closest("[data-close-chart-tab]")) return;
+        global.SCSSlidesCharts?.switchChartTab?.(el.dataset.switchChartTab);
+      });
+    });
+    strip.querySelectorAll("[data-close-chart-tab]").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        global.SCSSlidesCharts?.closeChartTab?.(btn.dataset.closeChartTab);
+      });
+    });
     strip.querySelector("#sp-tab-close-btn")?.addEventListener("click", () => {
       activePresetSheetId = null;
       Core.closePresetTab();
@@ -312,12 +332,18 @@
     const view = Core.getActiveView();
     const vp = document.getElementById("stage-viewport");
     const pv = document.getElementById("slides-preset-view");
+    const cv = document.getElementById("slides-chart-view");
     const isPreset = view.kind === "preset";
-    vp?.classList.toggle("hidden", isPreset);
+    const isChart = view.kind === "chart";
+    vp?.classList.toggle("hidden", isPreset || isChart);
     pv?.classList.toggle("hidden", !isPreset);
+    cv?.classList.toggle("hidden", !isChart);
     if (isPreset && view.presetId) {
       activePresetSheetId = view.presetId;
       renderPresetSheet();
+    }
+    if (isChart && view.chartTabId) {
+      global.SCSSlidesCharts?.renderChartEditorTab?.();
     }
     renderTabsStrip();
   }

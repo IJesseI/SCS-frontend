@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Fira+Code:wght@400;600&family=IBM+Plex+Mono:wght@400;600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Lato:ital,wght@0,400;0,700;1,400&family=Lora:ital,wght@0,400;0,600;1,400&family=Marck+Script&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;600;700&family=Nunito:wght@400;600;700&family=Open+Sans:ital,wght@0,400;0,600;1,400&family=Oswald:wght@400;600&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Raleway:wght@400;600;700&family=Roboto:ital,wght@0,400;0,700;1,400&family=Source+Code+Pro:wght@400;600&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&family=Ubuntu:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="../shared/latex.css?v=1" />
-  <link rel="stylesheet" href="slides.css?v=6" />
+  <link rel="stylesheet" href="slides.css?v=9" />
 </head>
 <body>
   <!-- Верхняя шапка -->
@@ -101,6 +101,7 @@
   <input type="file" id="slide-image-input" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
   <input type="file" id="slide-json-input" accept=".json,application/json" class="hidden" />
   <input type="file" id="table-csv-input" accept=".csv,.tsv,.txt" class="hidden" />
+  <input type="file" id="chart-csv-input" accept=".csv,.tsv,.txt" class="hidden" />
 
   <!-- Основная рабочая область -->
   <div class="workspace-shell">
@@ -183,6 +184,43 @@
         <div class="preset-paper-card">
           <div class="panel-title" style="margin-bottom:8px;">Формулы на этом листе (нажмите на блок, чтобы редактировать)</div>
           <div class="sp-formulas-list" id="sp-formulas-list"></div>
+        </div>
+      </section>
+
+      <!-- Вкладка таблицы построения диаграммы -->
+      <section class="chart-sheet-view hidden" id="slides-chart-view">
+        <div class="preset-sheet-header">
+          <button type="button" class="flat-btn sm" id="sc-back-btn" title="Вернуться к слайдам">← К слайдам</button>
+          <input type="text" id="sc-title-input" class="insp-input" style="max-width:240px;font-weight:600;" placeholder="Название диаграммы..." />
+          <select id="sc-type-select" class="insp-select" style="max-width:230px;"></select>
+          <label class="sc-chk-lbl"><input type="checkbox" id="sc-legend-chk" checked /> Легенда</label>
+          <label class="sc-chk-lbl"><input type="checkbox" id="sc-values-chk" checked /> Подписи</label>
+          <label class="sc-chk-lbl"><input type="checkbox" id="sc-grid-chk" checked /> Сетка</label>
+          <div style="margin-left:auto;display:flex;gap:6px;">
+            <button type="button" class="flat-btn sm" id="sc-reset-btn" title="Вернуть исходные данные">Сбросить</button>
+            <button type="button" class="flat-btn sm primary" id="sc-apply-slide-btn">Вставить на слайд</button>
+          </div>
+        </div>
+
+        <div class="chart-editor-grid">
+          <div class="preset-composer-card chart-table-pane">
+            <div class="preset-composer-top">
+              <span class="panel-title">Таблица данных диаграммы (поддерживает Ctrl+V из Excel)</span>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="flat-btn sm accent-outline" id="sc-add-col-btn">+ Столбец</button>
+                <button type="button" class="flat-btn sm accent-outline" id="sc-add-row-btn">+ Строка</button>
+              </div>
+            </div>
+            <div class="sc-table-hint">Нажмите на бейдж роли у столбца или строки, чтобы изменить, какой это элемент диаграммы.</div>
+            <div class="sc-table-wrap" id="sc-table-wrap"></div>
+          </div>
+
+          <div class="preset-composer-card chart-preview-pane">
+            <div class="preset-composer-top">
+              <span class="panel-title">Живой предпросмотр диаграммы</span>
+            </div>
+            <canvas id="sc-live-canvas" class="sc-live-canvas" width="680" height="420"></canvas>
+          </div>
         </div>
       </section>
 
@@ -313,6 +351,61 @@
         <button type="button" class="construct-card" data-construct-latex="\left| x \right|"><div class="construct-title">Модуль | |</div><div class="construct-preview" data-latex="\left| x \right|"></div></button>
         <button type="button" class="construct-card" data-construct-latex="\left\| x \right\|"><div class="construct-title">Норма ‖ ‖</div><div class="construct-preview" data-latex="\left\| x \right\|"></div></button>
         <button type="button" class="construct-card" data-construct-latex="\left\langle x, y \right\rangle"><div class="construct-title">Скалярное ⟨ , ⟩</div><div class="construct-preview" data-latex="\left\langle x, y \right\rangle"></div></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модалка выбора источника для построения диаграммы -->
+  <div class="modal-backdrop hidden" id="chart-source-modal">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h2>Построение диаграммы — выберите способ</h2>
+        <button type="button" class="icon-close" data-close-modal="chart-source-modal">&times;</button>
+      </div>
+      <div class="chart-src-grid">
+        <div class="chart-src-card">
+          <div class="chart-src-title">1. Построить внутри сайта (вкладка таблицы)</div>
+          <div class="chart-src-desc">Создастся отдельная вкладка-таблица в верхней полосе, где можно редактировать данные, добавлять столбцы и строки с выбором их роли на диаграмме и сразу видеть предпросмотр.</div>
+          <button type="button" class="flat-btn primary" id="chart-src-inapp-btn" style="margin-top:auto;">Создать вкладку таблицы</button>
+        </div>
+
+        <div class="chart-src-card">
+          <div class="chart-src-title">2. Построить по таблице</div>
+          <div class="chart-src-desc">Используйте существующую таблицу со слайда, файл CSV/TSV или вставьте скопированную таблицу из Excel.</div>
+          <div class="insp-row">
+            <select id="chart-src-table-select" class="insp-select"></select>
+            <button type="button" class="flat-btn accent-outline" id="chart-src-from-slide-btn">По таблице со слайда</button>
+          </div>
+          <div id="chart-src-no-tables" class="hidden" style="font-size:11.5px;color:var(--text-muted);">На текущем слайде пока нет таблиц — можно импортировать CSV или вставить данные из Excel ниже.</div>
+          <div class="insp-row" style="margin-top:4px;">
+            <button type="button" class="flat-btn sm" id="chart-src-csv-btn">Загрузить .csv / .tsv</button>
+          </div>
+          <textarea id="chart-src-paste-input" class="insp-textarea" style="min-height:66px;font-family:'JetBrains Mono',monospace;font-size:11.5px;" placeholder="Или вставьте сюда таблицу из Excel (Ctrl+V)..."></textarea>
+          <button type="button" class="flat-btn sm accent-outline" id="chart-src-from-paste-btn">Построить из вставленного текста</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="flat-btn" data-close-modal="chart-source-modal">Отмена</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модалка выбора роли при добавлении столбца / строки диаграммы -->
+  <div class="modal-backdrop hidden" id="chart-role-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="chart-role-title">Какой это элемент диаграммы?</h2>
+        <button type="button" class="icon-close" data-close-modal="chart-role-modal">&times;</button>
+      </div>
+      <div class="chart-role-options" id="chart-role-options"></div>
+      <div class="insp-grid-2">
+        <label class="insp-field"><span>Название</span><input type="text" id="chart-role-name" class="insp-input" placeholder="Название..." /></label>
+        <label class="insp-field" id="chart-role-color-wrap"><span>Цвет ряда</span><input type="color" id="chart-role-color" class="insp-color" value="#6366f1" /></label>
+      </div>
+      <label class="insp-field" id="chart-role-default-wrap"><span>Начальное значение (необязательно)</span><input type="text" id="chart-role-default" class="insp-input" placeholder="Например: 30" /></label>
+      <div class="modal-footer">
+        <button type="button" class="flat-btn" data-close-modal="chart-role-modal">Отмена</button>
+        <button type="button" class="flat-btn primary" id="chart-role-apply-btn">Добавить</button>
       </div>
     </div>
   </div>
@@ -653,11 +746,12 @@
   <script src="../shared/image.js?v=1"></script>
 
   <!-- Модули презентаций -->
-  <script src="slides-themes.js?v=4"></script>
-  <script src="slides-core.js?v=3"></script>
-  <script src="slides-tools.js?v=5"></script>
-  <script src="slides-canvas.js?v=9"></script>
-  <script src="slides-io.js?v=3"></script>
+  <script src="slides-themes.js?v=5"></script>
+  <script src="slides-core.js?v=4"></script>
+  <script src="slides-tools.js?v=6"></script>
+  <script src="slides-charts.js?v=2"></script>
+  <script src="slides-canvas.js?v=10"></script>
+  <script src="slides-io.js?v=4"></script>
   <script src="slides-present.js?v=4"></script>
 </body>
 </html>

@@ -9,7 +9,7 @@
   const STORAGE_PRESETS_KEY = "scs-editor-presets-v1";
   const STORAGE_PRESET_FOLDERS_KEY = "scs-preset-folders-v1";
   const MAX_HISTORY = 60;
-  const ALLOWED_TYPES = new Set(["text", "formula", "graph", "embed", "axis", "image", "shape", "table", "code"]);
+  const ALLOWED_TYPES = new Set(["text", "formula", "graph", "chart", "embed", "axis", "image", "shape", "table", "code"]);
 
   const listeners = new Map();
   let deck = null;
@@ -870,6 +870,20 @@
     emit("tabs", { activeDeckId: deck.id, tabs: getOpenTabs() });
   }
 
+  function openChartTab(chartTabId) {
+    if (!chartTabId) return;
+    activeView = { kind: "chart", chartTabId };
+    emit("view", activeView);
+    emit("tabs", { activeDeckId: deck?.id, tabs: getOpenTabs() });
+  }
+
+  function closeChartTab() {
+    if (!deck) return;
+    activeView = { kind: "deck", deckId: deck.id };
+    emit("view", activeView);
+    emit("tabs", { activeDeckId: deck.id, tabs: getOpenTabs() });
+  }
+
   function scheduleDraftSave() {
     clearTimeout(draftSaveTimer);
     draftSaveTimer = setTimeout(() => {
@@ -1045,6 +1059,8 @@
     closeDeckTab,
     openPresetTab,
     closePresetTab,
+    openChartTab,
+    closeChartTab,
     on,
     off,
     emit,
