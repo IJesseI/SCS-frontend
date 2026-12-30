@@ -2308,9 +2308,13 @@
             const hasPageBreak = Array.from(child.getElementsByTagName("*")).some(
               b => xmlLocalName(b) === "br" && (b.getAttribute("w:type") || b.getAttribute("type")) === "page"
             );
-            if (hasPageBreak) {
+            const pbbEl = pPr && xmlChildByName(pPr, "pagebreakbefore");
+            const hasPageBreakBefore = Boolean(
+              pbbEl && !/^(0|false)$/i.test(pbbEl.getAttribute("w:val") || pbbEl.getAttribute("val") || "true")
+            );
+            if (hasPageBreak || (hasPageBreakBefore && (curPage().html.trim() || curPage().footnotes.length))) {
               closeAllLists();
-              pagesData.push({ html: "", landscape: false, footnotes: [] });
+              pagesData.push({ html: "", landscape: false, hardBreak: true, footnotes: [] });
             }
 
             const pStyleId = xmlValAttr(pPr && xmlChildByName(pPr, "pstyle"), "");
@@ -2352,7 +2356,7 @@
               const pgSz = xmlChildByName(pSectPr, "pgsz");
               const orient = (pgSz?.getAttribute("w:orient") || pgSz?.getAttribute("orient") || "").toLowerCase();
               if (orient === "landscape") curPage().landscape = true;
-              pagesData.push({ html: "", landscape: false, footnotes: [] });
+              pagesData.push({ html: "", landscape: false, hardBreak: true, footnotes: [] });
             }
           } else if (cln === "tbl") {
             closeAllLists();
@@ -2529,8 +2533,9 @@
         const stack = document.getElementById("pages-stack");
         if (stack) {
           stack.innerHTML = "";
-          pagesData.forEach(pg => {
+          pagesData.forEach((pg, pgIdx) => {
             const sh = createPageElement(pg.html);
+            if (pg.hardBreak && pgIdx > 0) sh.dataset.scsHardBreak = "1";
             if (pg.landscape) sh.closest(".page-frame")?.classList.add("page-landscape");
             if (typeof renderLatexToHtml === "function") {
               sh.querySelectorAll(".doc-math[data-latex]").forEach(span => {
@@ -2589,10 +2594,16 @@
             if (typeof refreshPageNumbers === "function") refreshPageNumbers();
             if (typeof window.refreshRulers === "function") window.refreshRulers();
           };
-          requestAnimationFrame(() => setTimeout(rerunReflow, 120));
-          if (document.fonts && document.fonts.ready) {
-            document.fonts.ready.then(() => setTimeout(rerunReflow, 60));
-          }
+          const importedImgs = Array.from(document.querySelectorAll("#pages-stack img"));
+          const waitImgs = importedImgs.length
+            ? Promise.all(importedImgs.map(img => (
+                img.complete
+                  ? Promise.resolve()
+                  : new Promise(res => { img.addEventListener("load", res, { once: true }); img.addEventListener("error", res, { once: true }); })
+              ).then(() => (img.decode ? img.decode().catch(() => {}) : undefined))))
+            : Promise.resolve();
+          const waitFonts = document.fonts && document.fonts.ready ? document.fonts.ready.catch(() => {}) : Promise.resolve();
+          Promise.all([waitImgs, waitFonts]).then(() => requestAnimationFrame(() => setTimeout(rerunReflow, 80)));
         }
         if (typeof window.refreshOutlinePanel === "function") window.refreshOutlinePanel();
         if (typeof window.renumberAcademicObjects === "function") window.renumberAcademicObjects();
