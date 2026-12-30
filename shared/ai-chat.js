@@ -1,6 +1,6 @@
 /* SCS Shared — Единый клиент AI-чата (для editor.html и presentations/slides.html) */
 (function (global) {
-  function getApiUrl() {
+function getApiUrl() {
     return (global.SCS_CONFIG && global.SCS_CONFIG.API_URL) || "http://aeagbohztksdqiqzuzrpsp3a.147.45.75.150.sslip.io";
   }
 
