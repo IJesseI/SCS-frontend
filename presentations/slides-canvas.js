@@ -834,10 +834,10 @@
             ${(T.ELEMENT_ANIMATIONS || []).map(a => `<option value="${esc(a.id)}" ${anim.type === a.id ? "selected" : ""}>${esc(a.label)}</option>`).join("")}
           </select>
         </label>
-        <select id="rib-anim-trigger" class="ribbon-select" style="max-width:130px;" title="Способ запуска" ${dis}>
-          <option value="click" ${anim.trigger === "click" ? "selected" : ""}>По клику</option>
-          <option value="with-prev" ${anim.trigger === "with-prev" ? "selected" : ""}>С предыдущим</option>
-          <option value="after-prev" ${anim.trigger === "after-prev" ? "selected" : ""}>После пред.</option>
+        <select id="rib-anim-trigger" class="ribbon-select" style="max-width:146px;" title="Способ запуска анимации" ${dis}>
+          <option value="click" ${anim.trigger === "click" ? "selected" : ""}>По щелчку</option>
+          <option value="with-prev" ${anim.trigger === "with-prev" ? "selected" : ""}>С предыдущей</option>
+          <option value="after-prev" ${anim.trigger === "after-prev" ? "selected" : ""}>После предыдущей</option>
         </select>
         <label class="ribbon-field" title="Порядок шага"><span>№:</span><input type="number" id="rib-anim-order" class="ribbon-num" style="width:48px;" min="1" max="99" value="${anim.order || 1}" ${dis} /></label>
         <label class="ribbon-field" title="Длительность (сек)"><span>Сек:</span><input type="number" id="rib-anim-dur" class="ribbon-num" style="width:54px;" min="0.1" max="3" step="0.05" value="${Number(anim.duration ?? 0.45).toFixed(2)}" ${dis} /></label>
@@ -1274,6 +1274,161 @@
     else renderElementInspector(body, el, theme);
   }
 
+  /* === Переход «Трансформация» (PowerPoint Morph): сопоставление и плавная интерполяция объектов === */
+  function matchMorphElements(prevSlide, nextSlide) {
+    const prevEls = prevSlide?.elements || [];
+    const nextEls = nextSlide?.elements || [];
+    const usedPrev = new Set();
+    const matched = new Map(); // nextEl.id -> prevEl
+
+    // 1. Точное совпадение по morphKey / id (автоматически работает после «Дублировать слайд»!)
+    for (const ne of nextEls) {
+      const nKey = ne.morphKey || ne.id;
+      const hit = prevEls.find(pe => !usedPrev.has(pe.id) && (pe.morphKey === nKey || pe.id === nKey || pe.morphKey === ne.id));
+      if (hit) {
+        usedPrev.add(hit.id);
+        matched.set(ne.id, hit);
+      }
+    }
+
+    // 2. Сопоставление по типу и роли/содержимому (если слайды созданы отдельно)
+    const contentSig = (e) => {
+      if (e.type === "text") return e.data?.role ? `role:${e.data.role}` : `txt:${(e.data?.text || "").trim().slice(0, 60)}`;
+      if (e.type === "formula") return `fml:${(e.data?.latex || "").trim()}`;
+      if (e.type === "shape") return `shp:${e.data?.shapeKind || "rect"}:${(e.data?.label || "").trim()}`;
+      if (e.type === "image") return `img:${(e.data?.src || "").slice(0, 80)}`;
+      if (e.type === "graph") return `grp:${e.data?.expr || ""}`;
+      if (e.type === "chart") return `cht:${e.data?.title || ""}`;
+      return "";
+    };
+
+    for (const ne of nextEls) {
+      if (matched.has(ne.id)) continue;
+      const sig = contentSig(ne);
+      if (!sig) continue;
+      const hit = prevEls.find(pe => !usedPrev.has(pe.id) && pe.type === ne.type && contentSig(pe) === sig);
+      if (hit) {
+        usedPrev.add(hit.id);
+        matched.set(ne.id, hit);
+      }
+    }
+
+    const unmatchedPrev = prevEls.filter(pe => !usedPrev.has(pe.id));
+    return { matched, unmatchedPrev };
+  }
+
+  function runMorphTransition(surface, prevSlide, nextSlide, theme, durationSec = 0.75) {
+    if (!surface || !prevSlide || !nextSlide) return false;
+    const dur = Math.max(0.25, Math.min(2.5, Number(durationSec) || 0.75));
+    const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
+    const { matched, unmatchedPrev } = matchMorphElements(prevSlide, nextSlide);
+
+    // 1. Плавный кроссфейд фона предыдущего слайда
+    const prevBg = prevSlide.background || theme.bgGradient || theme.bg;
+    const nextBg = nextSlide.background || theme.bgGradient || theme.bg;
+    const ghostLayer = document.createElement("div");
+    ghostLayer.className = "morph-ghost-layer";
+
+    if (prevBg !== nextBg) {
+      const bgGhost = document.createElement("div");
+      bgGhost.className = "morph-bg-ghost";
+      bgGhost.style.background = prevBg;
+      bgGhost.style.transition = `opacity ${dur}s ease`;
+      surface.insertBefore(bgGhost, surface.firstChild);
+      ghostLayer._bgGhost = bgGhost;
+    }
+
+    // 2. Уходящие элементы (которые были только на предыдущем слайде) плавно исчезают
+    if (unmatchedPrev.length) {
+      const tempSlide = { ...prevSlide, background: "transparent", elements: unmatchedPrev };
+      const tempDom = renderSlideToDom(tempSlide, theme, { interactive: false, size: Core.getSlideSize(prevSlide), graphDpr: 1, thumb: true });
+      Array.from(tempDom.querySelectorAll(".slide-el")).forEach(gNode => {
+        gNode.style.transition = `opacity ${(dur * 0.65).toFixed(2)}s ease`;
+        ghostLayer.appendChild(gNode);
+      });
+      surface.appendChild(ghostLayer);
+    }
+
+    // 3. Совпавшие и новые элементы — ставим начальный кадр (предыдущее состояние)
+    const animTargets = [];
+    for (const ne of nextSlide.elements || []) {
+      const node = surface.querySelector(`.slide-el[data-el-id="${ne.id}"]`);
+      if (!node || node.classList.contains("el-anim-waiting")) continue;
+
+      const pe = matched.get(ne.id);
+      if (pe) {
+        const targetState = {
+          left: `${ne.x}px`,
+          top: `${ne.y}px`,
+          width: `${ne.w}px`,
+          height: `${ne.h}px`,
+          opacity: String(ne.opacity ?? 1),
+          transform: `rotate(${ne.rotation || 0}deg)`,
+          fontSize: ne.type === "text" ? `${Number(ne.style?.fontSize || 28)}px` : null,
+          color: ne.type === "text" ? T.resolveThemeColor(ne.style?.color, theme, theme.text) : null,
+          bg: ne.type === "text" ? T.resolveThemeColor(ne.style?.bgColor, theme, "transparent") : null
+        };
+
+        node.style.transition = "none";
+        node.style.left = `${pe.x}px`;
+        node.style.top = `${pe.y}px`;
+        node.style.width = `${pe.w}px`;
+        node.style.height = `${pe.h}px`;
+        node.style.opacity = String(pe.opacity ?? 1);
+        node.style.transform = `rotate(${pe.rotation || 0}deg)`;
+        if (pe.type === "text" && ne.type === "text") {
+          node.style.fontSize = `${Number(pe.style?.fontSize || 28)}px`;
+          node.style.color = T.resolveThemeColor(pe.style?.color, theme, theme.text);
+          node.style.background = T.resolveThemeColor(pe.style?.bgColor, theme, "transparent");
+        }
+        animTargets.push({ node, targetState, isNew: false });
+      } else {
+        const targetOp = String(ne.opacity ?? 1);
+        node.style.transition = "none";
+        node.style.opacity = "0";
+        animTargets.push({ node, targetState: { opacity: targetOp }, isNew: true });
+      }
+    }
+
+    // 4. Форсируем layout и запускаем плавную трансформацию к новому кадру
+    void surface.offsetWidth;
+
+    const transStr = `left ${dur}s ${ease}, top ${dur}s ${ease}, width ${dur}s ${ease}, height ${dur}s ${ease}, transform ${dur}s ${ease}, opacity ${dur}s ease, font-size ${dur}s ${ease}, color ${dur}s ease, background-color ${dur}s ease`;
+    for (const item of animTargets) {
+      if (item.isNew) {
+        item.node.style.transition = `opacity ${(dur * 0.78).toFixed(2)}s ease ${(dur * 0.14).toFixed(2)}s`;
+        item.node.style.opacity = item.targetState.opacity;
+      } else {
+        item.node.style.transition = transStr;
+        item.node.style.left = item.targetState.left;
+        item.node.style.top = item.targetState.top;
+        item.node.style.width = item.targetState.width;
+        item.node.style.height = item.targetState.height;
+        item.node.style.opacity = item.targetState.opacity;
+        item.node.style.transform = item.targetState.transform;
+        if (item.targetState.fontSize) item.node.style.fontSize = item.targetState.fontSize;
+        if (item.targetState.color) item.node.style.color = item.targetState.color;
+        if (item.targetState.bg !== null && item.targetState.bg !== undefined) item.node.style.background = item.targetState.bg;
+      }
+    }
+
+    if (ghostLayer._bgGhost) ghostLayer._bgGhost.style.opacity = "0";
+    ghostLayer.querySelectorAll(".slide-el").forEach(g => { g.style.opacity = "0"; });
+
+    setTimeout(() => {
+      ghostLayer.remove();
+      ghostLayer._bgGhost?.remove();
+      for (const item of animTargets) {
+        item.node.style.transition = "";
+        if (!item.isNew && item.targetState.transform === "rotate(0deg)") {
+          item.node.style.transform = "";
+        }
+      }
+    }, Math.round(dur * 1000) + 120);
+
+    return true;
+  }
+
   function previewSlideTransition(transitionId, durationSec = 0.45) {
     const box = document.getElementById("stage-scale-box");
     if (!box) return;
@@ -1281,6 +1436,19 @@
     const trClasses = ["anim-fade", "anim-slide", "anim-slide-left", "anim-slide-right", "anim-slide-up", "anim-push-left", "anim-zoom", "anim-zoom-out", "anim-wipe", "anim-flip"];
     box.classList.remove(...trClasses);
     if (tr === "none") return;
+
+    if (tr === "morph") {
+      const { deck, activeSlide, theme } = Core.getState();
+      const idx = Core.getActiveSlideIndex();
+      const surface = box.querySelector(".slide-surface");
+      if (idx > 0 && deck?.slides?.[idx - 1] && surface) {
+        runMorphTransition(surface, deck.slides[idx - 1], activeSlide, theme, Math.max(0.55, durationSec));
+      } else {
+        showToast("Для «Трансформации» продублируйте слайд и сдвиньте/измените объекты на 2-м слайде");
+      }
+      return;
+    }
+
     box.style.setProperty("--tr-dur", `${durationSec}s`);
     void box.offsetWidth;
     box.classList.add(`anim-${tr}`);
@@ -1389,7 +1557,7 @@
         </div>
         ${animatedEls.length ? animatedEls.map(e => {
           const meta = T.getElementAnimationMeta?.(e.animation.type);
-          const trigLbl = e.animation.trigger === "with-prev" ? "вместе" : (e.animation.trigger === "after-prev" ? "после" : "клик");
+          const trigLbl = e.animation.trigger === "with-prev" ? "с предыдущей" : (e.animation.trigger === "after-prev" ? "после предыдущей" : "по щелчку");
           return `
             <div class="anim-order-row" data-anim-el="${esc(e.id)}">
               <span class="anim-order-num kind-${meta?.kind || "entrance"}">${e.animation.order || 1}</span>
@@ -1706,9 +1874,9 @@
           <label class="insp-field">
             <span>Запуск</span>
             <select class="insp-select" id="insp-anim-trigger">
-              <option value="click" ${(el.animation?.trigger || "click") === "click" ? "selected" : ""}>По клику</option>
-              <option value="with-prev" ${el.animation?.trigger === "with-prev" ? "selected" : ""}>С предыдущим</option>
-              <option value="after-prev" ${el.animation?.trigger === "after-prev" ? "selected" : ""}>После пред.</option>
+              <option value="click" ${(el.animation?.trigger || "click") === "click" ? "selected" : ""}>По щелчку</option>
+              <option value="with-prev" ${el.animation?.trigger === "with-prev" ? "selected" : ""}>С предыдущей</option>
+              <option value="after-prev" ${el.animation?.trigger === "after-prev" ? "selected" : ""}>После предыдущей</option>
             </select>
           </label>
           <label class="insp-field"><span>Порядок №</span><input type="number" class="insp-input" id="insp-anim-order" min="1" max="99" value="${el.animation?.order || 1}" /></label>
@@ -2854,6 +3022,7 @@
   global.SCSSlidesCanvas = {
     renderSlideToDom,
     syncEmbedOverlays,
+    runMorphTransition,
     renderGraphToCanvas,
     renderRichSlideText,
     showToast

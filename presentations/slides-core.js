@@ -99,6 +99,7 @@
     const maxH = Math.max(T.SLIDE_HEIGHT, slideSize?.height || T.SLIDE_HEIGHT);
     const el = {
       id: typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : makeId("el"),
+      morphKey: typeof raw.morphKey === "string" && raw.morphKey.trim() ? raw.morphKey.trim() : (typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : null),
       type,
       x: clamp(raw.x !== undefined ? raw.x : def.x, -600, maxW + 400),
       y: clamp(raw.y !== undefined ? raw.y : def.y, -400, maxH + 300),
@@ -401,7 +402,11 @@
     pushHistory();
     const copy = clone(deck.slides[idx]);
     copy.id = makeId("slide");
-    copy.elements = copy.elements.map(e => ({ ...e, id: makeId("el") }));
+    copy.elements = copy.elements.map(e => ({
+      ...e,
+      morphKey: e.morphKey || e.id,
+      id: makeId("el")
+    }));
     deck.slides.splice(idx + 1, 0, copy);
     deck.activeSlideId = copy.id;
     selectedIds = [];
@@ -523,6 +528,7 @@
       ...overrides,
       zIndex: nextZIndex(slide)
     });
+    if (!el.morphKey) el.morphKey = el.id;
     // Если координаты не заданы явно — центрируем в пределах фактического размера слайда
     if (overrides.x === undefined) el.x = Math.max(20, Math.round((sw - Math.min(el.w, sw - 40)) / 2));
     if (overrides.y === undefined) el.y = Math.max(20, Math.round((sh - Math.min(el.h, sh - 40)) / 2));
