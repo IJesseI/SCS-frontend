@@ -2128,8 +2128,8 @@
 
       if (isTyping) return;
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) Core.redo(); else Core.undo(); }
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); Core.redo(); }
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyZ") { e.preventDefault(); if (e.shiftKey) Core.redo(); else Core.undo(); }
+      else if ((e.ctrlKey || e.metaKey) && (e.code === "KeyR" || e.code === "KeyY")) { e.preventDefault(); Core.redo(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") { e.preventDefault(); Core.duplicateSelectedElements(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") { if (Core.copySelected() > 0) showToast("Скопировано"); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") { Core.pasteClipboard(); }

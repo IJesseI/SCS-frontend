@@ -179,8 +179,15 @@
       pushHistorySnapshot(true);
       document.execCommand("insertText", false, plain);
       shiftPastePending = false;
-      if (typeof checkPageOverflowAndCreateNext === "function") checkPageOverflowAndCreateNext(sheet);
-      scheduleHistorySnapshot();
+      requestAnimationFrame(() => {
+        if (typeof window.reflowAllPagesForCurrentSize === "function") {
+          window.reflowAllPagesForCurrentSize();
+        } else if (typeof checkPageOverflowAndCreateNext === "function") {
+          checkPageOverflowAndCreateNext(sheet);
+        }
+        if (typeof updateStats === "function") updateStats();
+        scheduleHistorySnapshot();
+      });
       return;
     }
     e.preventDefault();
@@ -192,7 +199,11 @@
       document.execCommand("insertText", false, plain);
     }
     setTimeout(() => {
-      if (typeof checkPageOverflowAndCreateNext === "function") checkPageOverflowAndCreateNext(sheet);
+      if (typeof window.reflowAllPagesForCurrentSize === "function") {
+        window.reflowAllPagesForCurrentSize();
+      } else if (typeof checkPageOverflowAndCreateNext === "function") {
+        checkPageOverflowAndCreateNext(sheet);
+      }
       if (typeof updateStats === "function") updateStats();
       if (typeof saveDocumentDraft === "function") saveDocumentDraft(true);
       scheduleHistorySnapshot();
@@ -220,13 +231,13 @@
       return;
     }
 
-    // Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z внутри редактора
+    // Ctrl+Z / Ctrl+R / Ctrl+Y / Ctrl+Shift+Z внутри редактора (работает на любой раскладке)
     if (mod && !inInput && e.code === "KeyZ" && !e.shiftKey) {
       e.preventDefault();
       window.scsUndo();
       return;
     }
-    if (mod && !inInput && (e.code === "KeyY" || (e.code === "KeyZ" && e.shiftKey))) {
+    if (mod && !inInput && (e.code === "KeyR" || e.code === "KeyY" || (e.code === "KeyZ" && e.shiftKey))) {
       e.preventDefault();
       window.scsRedo();
       return;
