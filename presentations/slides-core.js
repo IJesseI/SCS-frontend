@@ -112,6 +112,15 @@
       data: { ...def.data, ...(raw.data && typeof raw.data === "object" ? raw.data : {}) }
     };
 
+    const rawAnim = raw.animation && typeof raw.animation === "object" ? raw.animation : null;
+    el.animation = {
+      type: rawAnim && T.isValidElementAnimation?.(rawAnim.type) ? rawAnim.type : "none",
+      trigger: rawAnim && ["click", "with-prev", "after-prev"].includes(rawAnim.trigger) ? rawAnim.trigger : "click",
+      order: rawAnim ? Math.max(1, Math.min(99, Math.round(Number(rawAnim.order) || 1))) : 1,
+      duration: rawAnim ? clamp(rawAnim.duration ?? 0.45, 0.1, 3.0) : 0.45,
+      delay: rawAnim ? clamp(rawAnim.delay ?? 0, 0, 5.0) : 0
+    };
+
     if (type === "image") el.data.src = sanitizeImageUrl(el.data.src);
     if (type === "embed") el.data.url = sanitizeEmbedUrl(el.data.url) || "https://www.geogebra.org/classic";
     if (type === "table") {
@@ -145,7 +154,8 @@
       width: customW,
       height: customH,
       background: raw && typeof raw.background === "string" && raw.background.trim() ? raw.background.trim() : null,
-      transition: raw && ["none", "fade", "slide", "zoom"].includes(raw.transition) ? raw.transition : "fade",
+      transition: raw && T.isValidSlideTransition?.(raw.transition) ? T.normalizeSlideTransition(raw.transition) : "fade",
+      transitionDuration: raw && Number.isFinite(Number(raw.transitionDuration)) ? clamp(raw.transitionDuration, 0.15, 2.0) : 0.45,
       elements
     };
   }
@@ -187,7 +197,8 @@
       width: null,
       height: null,
       background: null,
-      transition: "fade",
+      transition: deck?.defaultTransition || "fade",
+      transitionDuration: deck?.defaultTransitionDuration || 0.45,
       elements: T.createElementsForLayout(layoutId || "title-body", theme, makeId, slideSize)
     };
   }
@@ -442,9 +453,37 @@
     if (!slide) return;
     pushHistory(coalesceKey);
     if (patch.background !== undefined) slide.background = patch.background || null;
-    if (patch.transition !== undefined) slide.transition = patch.transition;
+    if (patch.transition !== undefined) slide.transition = T.normalizeSlideTransition ? T.normalizeSlideTransition(patch.transition) : patch.transition;
+    if (patch.transitionDuration !== undefined) slide.transitionDuration = clamp(patch.transitionDuration, 0.15, 2.0);
     scheduleDraftSave();
     emit("change", { reason: "slide-props" });
+  }
+
+  function applyTransitionToAllSlides(transition, duration) {
+    if (!deck) return;
+    pushHistory();
+    const tr = T.normalizeSlideTransition ? T.normalizeSlideTransition(transition) : (transition || "fade");
+    const dur = clamp(duration ?? 0.45, 0.15, 2.0);
+    deck.defaultTransition = tr;
+    deck.defaultTransitionDuration = dur;
+    deck.slides.forEach(s => {
+      s.transition = tr;
+      s.transitionDuration = dur;
+    });
+    scheduleDraftSave();
+    emit("change", { reason: "slide-props" });
+  }
+
+  function getNextAnimationOrder(slideInput = null) {
+    const slide = slideInput || getActiveSlide();
+    if (!slide) return 1;
+    let maxOrd = 0;
+    for (const e of slide.elements || []) {
+      if (e.animation && e.animation.type && e.animation.type !== "none") {
+        maxOrd = Math.max(maxOrd, Number(e.animation.order) || 1);
+      }
+    }
+    return maxOrd + 1;
   }
 
   function selectElements(ids) {
@@ -508,6 +547,12 @@
     }
     if (patch.style) el.style = { ...el.style, ...patch.style };
     if (patch.data) el.data = { ...el.data, ...patch.data };
+    if (patch.animation) {
+      el.animation = {
+        ...(el.animation || { type: "none", trigger: "click", order: 1, duration: 0.45, delay: 0 }),
+        ...patch.animation
+      };
+    }
 
     scheduleDraftSave();
     if (!opts.silent) emit("change", { reason: opts.reason || "el-update", elementId: el.id });
@@ -1087,6 +1132,8 @@
     moveSlide,
     applyLayoutToActiveSlide,
     updateSlideProps,
+    applyTransitionToAllSlides,
+    getNextAnimationOrder,
     selectElements,
     toggleSelectElement,
     clearSelection,
