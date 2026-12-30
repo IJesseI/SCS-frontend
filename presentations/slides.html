@@ -317,6 +317,81 @@
     </div>
   </div>
 
+  <!-- Модалка колонтитулов и нумерации (как в editor.html) -->
+  <div class="modal-backdrop hidden" id="slides-hf-modal">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h2>Колонтитулы и нумерация слайдов</h2>
+        <button type="button" class="icon-close" data-close-modal="slides-hf-modal">&times;</button>
+      </div>
+
+      <div class="insp-section">
+        <div class="insp-row" style="justify-content:space-between;">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;cursor:pointer;">
+            <input type="checkbox" id="shf-hdr-enabled" /> Верхний колонтитул
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
+            <input type="checkbox" id="shf-hdr-line" /> Разделительная линия
+          </label>
+        </div>
+        <div class="insp-grid-3">
+          <input type="text" id="shf-hdr-left" class="insp-input" placeholder="Слева" />
+          <input type="text" id="shf-hdr-center" class="insp-input" placeholder="По центру" />
+          <input type="text" id="shf-hdr-right" class="insp-input" placeholder="Справа" />
+        </div>
+      </div>
+
+      <div class="insp-section">
+        <div class="insp-row" style="justify-content:space-between;">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;cursor:pointer;">
+            <input type="checkbox" id="shf-ftr-enabled" /> Нижний колонтитул
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
+            <input type="checkbox" id="shf-ftr-line" /> Разделительная линия
+          </label>
+        </div>
+        <div class="insp-grid-3">
+          <input type="text" id="shf-ftr-left" class="insp-input" placeholder="Слева" />
+          <input type="text" id="shf-ftr-center" class="insp-input" placeholder="По центру" />
+          <input type="text" id="shf-ftr-right" class="insp-input" placeholder="Справа" />
+        </div>
+      </div>
+
+      <div class="insp-section">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;cursor:pointer;">
+          <input type="checkbox" id="shf-num-enabled" /> Показывать нумерацию слайдов
+        </label>
+        <div class="insp-grid-2">
+          <label class="insp-field"><span>Формат нумерации</span>
+            <select id="shf-num-format" class="insp-select">
+              <option value="n">1</option>
+              <option value="n-of-total">1 / 5</option>
+              <option value="slide-n">Слайд 1</option>
+              <option value="slide-n-of-total">Слайд 1 из 5</option>
+              <option value="page-n">Стр. 1</option>
+            </select>
+          </label>
+          <label class="insp-field"><span>Положение</span>
+            <select id="shf-num-pos" class="insp-select">
+              <option value="bottom-right">Справа внизу</option>
+              <option value="bottom-center">По центру внизу</option>
+              <option value="bottom-left">Слева внизу</option>
+              <option value="top-right">Справа вверху</option>
+            </select>
+          </label>
+        </div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
+          <input type="checkbox" id="shf-hide-first" /> Не показывать колонтитулы и номер на 1-м слайде
+        </label>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="flat-btn" data-close-modal="slides-hf-modal">Отмена</button>
+        <button type="button" class="flat-btn primary" id="shf-apply-btn">Применить</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Модалка редактора формул LaTeX -->
   <div class="modal-backdrop hidden" id="formula-modal">
     <div class="modal-card wide">
@@ -581,7 +656,7 @@
   <script src="slides-themes.js?v=4"></script>
   <script src="slides-core.js?v=3"></script>
   <script src="slides-tools.js?v=5"></script>
-  <script src="slides-canvas.js?v=8"></script>
+  <script src="slides-canvas.js?v=9"></script>
   <script src="slides-io.js?v=3"></script>
   <script src="slides-present.js?v=4"></script>
 </body>

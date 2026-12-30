@@ -416,25 +416,56 @@
     }
 
       const { deck } = Core.getState();
-      if (deck && (deck.headerText || deck.footerText || deck.showSlideNumbers)) {
+      if (deck) {
         const sIdx = deck.slides.findIndex(s => s.id === slide.id);
         const total = deck.slides.length;
-        if (deck.headerText) {
+        const hf = deck.hfConfig || {
+          headerEnabled: Boolean(deck.headerText),
+          headerLine: false,
+          headerLeft: deck.headerText || "",
+          headerCenter: "",
+          headerRight: "",
+          footerEnabled: Boolean(deck.footerText),
+          footerLine: false,
+          footerLeft: deck.footerText || "",
+          footerCenter: "",
+          footerRight: "",
+          hideOnFirst: false
+        };
+        const hiddenOnThisSlide = Boolean(hf.hideOnFirst && sIdx === 0);
+        const mutedCol = theme.muted || theme.text;
+        const lineCol = theme.border || "rgba(148,163,184,0.3)";
+
+        if (!hiddenOnThisSlide && hf.headerEnabled && (hf.headerLeft || hf.headerCenter || hf.headerRight)) {
           const hdr = document.createElement("div");
-          hdr.style.cssText = `position:absolute;top:12px;left:36px;right:36px;font-size:13px;opacity:0.65;color:${theme.muted || theme.text};pointer-events:none;z-index:2;`;
-          hdr.textContent = deck.headerText;
+          hdr.style.cssText = `position:absolute;top:12px;left:36px;right:36px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:center;font-size:13px;opacity:0.72;color:${mutedCol};pointer-events:none;z-index:2;${hf.headerLine ? `padding-bottom:6px;border-bottom:1px solid ${lineCol};` : ""}`;
+          hdr.innerHTML = `<span style="text-align:left;">${esc(hf.headerLeft || "")}</span><span style="text-align:center;">${esc(hf.headerCenter || "")}</span><span style="text-align:right;">${esc(hf.headerRight || "")}</span>`;
           surface.appendChild(hdr);
         }
-        if (deck.footerText) {
+
+        if (!hiddenOnThisSlide && hf.footerEnabled && (hf.footerLeft || hf.footerCenter || hf.footerRight)) {
           const ftr = document.createElement("div");
-          ftr.style.cssText = `position:absolute;bottom:12px;left:36px;right:120px;font-size:13px;opacity:0.65;color:${theme.muted || theme.text};pointer-events:none;z-index:2;`;
-          ftr.textContent = deck.footerText;
+          ftr.style.cssText = `position:absolute;bottom:12px;left:36px;right:36px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:center;font-size:13px;opacity:0.72;color:${mutedCol};pointer-events:none;z-index:2;${hf.footerLine ? `padding-top:6px;border-top:1px solid ${lineCol};` : ""}`;
+          ftr.innerHTML = `<span style="text-align:left;">${esc(hf.footerLeft || "")}</span><span style="text-align:center;">${esc(hf.footerCenter || "")}</span><span style="text-align:right;">${esc(hf.footerRight || "")}</span>`;
           surface.appendChild(ftr);
         }
-        if (deck.showSlideNumbers && sIdx >= 0) {
+
+        if (!hiddenOnThisSlide && deck.showSlideNumbers && sIdx >= 0) {
+          const n = sIdx + 1;
+          const fmt = deck.slideNumberFormat || "n-of-total";
+          const txt = fmt === "n" ? `${n}`
+            : fmt === "slide-n" ? `Слайд ${n}`
+            : fmt === "slide-n-of-total" ? `Слайд ${n} из ${total}`
+            : fmt === "page-n" ? `Стр. ${n}`
+            : `${n} / ${total}`;
+          const pos = deck.slideNumberPos || "bottom-right";
+          const posCss = pos === "bottom-left" ? "bottom:12px;left:36px;"
+            : pos === "bottom-center" ? "bottom:12px;left:50%;transform:translateX(-50%);"
+            : pos === "top-right" ? "top:12px;right:36px;"
+            : "bottom:12px;right:36px;";
           const num = document.createElement("div");
-          num.style.cssText = `position:absolute;bottom:12px;right:36px;font-size:13px;font-weight:600;opacity:0.7;color:${theme.muted || theme.text};pointer-events:none;z-index:2;`;
-          num.textContent = `${sIdx + 1} / ${total}`;
+          num.style.cssText = `position:absolute;${posCss}font-size:13px;font-weight:600;opacity:0.78;color:${mutedCol};pointer-events:none;z-index:3;`;
+          num.textContent = txt;
           surface.appendChild(num);
         }
       }
@@ -2037,6 +2068,74 @@
   function closeModal(id) { document.getElementById(id)?.classList.add("hidden"); }
   function closeAllDropdowns() { document.querySelectorAll(".dropdown-menu").forEach(m => m.classList.add("hidden")); }
 
+  function openSlidesHfModal() {
+    const { deck } = Core.getState();
+    if (!deck) return;
+    const hf = deck.hfConfig || {
+      headerEnabled: Boolean(deck.headerText),
+      headerLine: false,
+      headerLeft: deck.headerText || "",
+      headerCenter: "",
+      headerRight: "",
+      footerEnabled: Boolean(deck.footerText),
+      footerLine: false,
+      footerLeft: deck.footerText || "",
+      footerCenter: "",
+      footerRight: "",
+      hideOnFirst: false
+    };
+    const set = (id, v, chk = false) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (chk) el.checked = Boolean(v);
+      else el.value = v || "";
+    };
+    set("shf-hdr-enabled", hf.headerEnabled, true);
+    set("shf-hdr-line", hf.headerLine, true);
+    set("shf-hdr-left", hf.headerLeft);
+    set("shf-hdr-center", hf.headerCenter);
+    set("shf-hdr-right", hf.headerRight);
+    set("shf-ftr-enabled", hf.footerEnabled, true);
+    set("shf-ftr-line", hf.footerLine, true);
+    set("shf-ftr-left", hf.footerLeft);
+    set("shf-ftr-center", hf.footerCenter);
+    set("shf-ftr-right", hf.footerRight);
+    set("shf-num-enabled", deck.showSlideNumbers, true);
+    set("shf-num-format", deck.slideNumberFormat || "n-of-total");
+    set("shf-num-pos", deck.slideNumberPos || "bottom-right");
+    set("shf-hide-first", hf.hideOnFirst, true);
+
+    const modal = document.getElementById("slides-hf-modal");
+    modal?.classList.remove("hidden");
+
+    const applyBtn = document.getElementById("shf-apply-btn");
+    if (applyBtn) {
+      applyBtn.onclick = () => {
+        Core.pushHistory();
+        deck.hfConfig = {
+          headerEnabled: Boolean(document.getElementById("shf-hdr-enabled")?.checked),
+          headerLine: Boolean(document.getElementById("shf-hdr-line")?.checked),
+          headerLeft: (document.getElementById("shf-hdr-left")?.value || "").trim(),
+          headerCenter: (document.getElementById("shf-hdr-center")?.value || "").trim(),
+          headerRight: (document.getElementById("shf-hdr-right")?.value || "").trim(),
+          footerEnabled: Boolean(document.getElementById("shf-ftr-enabled")?.checked),
+          footerLine: Boolean(document.getElementById("shf-ftr-line")?.checked),
+          footerLeft: (document.getElementById("shf-ftr-left")?.value || "").trim(),
+          footerCenter: (document.getElementById("shf-ftr-center")?.value || "").trim(),
+          footerRight: (document.getElementById("shf-ftr-right")?.value || "").trim(),
+          hideOnFirst: Boolean(document.getElementById("shf-hide-first")?.checked)
+        };
+        deck.showSlideNumbers = Boolean(document.getElementById("shf-num-enabled")?.checked);
+        deck.slideNumberFormat = document.getElementById("shf-num-format")?.value || "n-of-total";
+        deck.slideNumberPos = document.getElementById("shf-num-pos")?.value || "bottom-right";
+        Core.saveDraft(true);
+        Core.emit("change", { reason: "hf-update" });
+        modal?.classList.add("hidden");
+        showToast("Колонтитулы и нумерация сохранены");
+      };
+    }
+  }
+
   function handleInsertAction(type) {
     if (type === "formula") openFormulaModal(null);
     else if (type === "graph") openGraphModal(null);
@@ -2048,27 +2147,8 @@
     else if (type === "constructs") global.SCSSlidesTools?.openConstructsModal();
     else if (type === "table") openTableModal(null);
     else if (type === "image") triggerImageUpload(null);
-    else if (type === "hf") {
-      const { deck } = Core.getState();
-      if (!deck) return;
-      const hdr = prompt("Верхний колонтитул (оставьте пустым, чтобы убрать):", deck.headerText || "");
-      if (hdr === null) return;
-      const ftr = prompt("Нижний колонтитул (оставьте пустым, чтобы убрать):", deck.footerText || "");
-      if (ftr === null) return;
-      Core.pushHistory();
-      deck.headerText = hdr.trim();
-      deck.footerText = ftr.trim();
-      Core.saveDraft(true);
-      Core.emit("change", { reason: "hf-update" });
-      showToast("Колонтитулы обновлены");
-    } else if (type === "numbering") {
-      const { deck } = Core.getState();
-      if (!deck) return;
-      Core.pushHistory();
-      deck.showSlideNumbers = !deck.showSlideNumbers;
-      Core.saveDraft(true);
-      Core.emit("change", { reason: "numbering-toggle" });
-      showToast(deck.showSlideNumbers ? "Нумерация слайдов включена" : "Нумерация слайдов выключена");
+    else if (type === "hf" || type === "numbering") {
+      openSlidesHfModal();
     }
     else if (type === "link") {
       const url = prompt("Введите URL ссылки (https://...):", "https://");
