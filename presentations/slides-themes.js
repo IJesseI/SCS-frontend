@@ -644,10 +644,10 @@
           style: {
             fontSize: 38,
             color: null,
-            bgColor: "surface",
-            borderColor: "accent",
-            borderWidth: 1,
-            padding: 20,
+            bgColor: "transparent",
+            borderColor: "transparent",
+            borderWidth: 0,
+            padding: 8,
             textAlign: "center"
           },
           data: {
@@ -1008,7 +1008,7 @@
           }),
           mk("formula", {
             x: 150, y: 176, w: 980, h: 204, zIndex: 2,
-            style: { fontSize: 44, bgColor: "surface", borderColor: "accent", borderWidth: 2, padding: 24 },
+            style: { fontSize: 44, bgColor: "transparent", borderColor: "transparent", borderWidth: 0, padding: 12 },
             data: { latex: "a^2 + b^2 = c^2", caption: "Подпись" }
           }),
           mk("text", {
