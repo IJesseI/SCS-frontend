@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SCS Platform — Редактор презентаций</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Lora:ital,wght@0,400;0,600;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;600;700&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Roboto:ital,wght@0,400;0,700;1,400&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="slides.css?v=1" />
+</head>
+<body>
+  <!-- Верхняя шапка -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="flat-btn ghost" href="../index.html">← Главная</a>
+      <a class="flat-btn ghost" href="../index.html#profile">Профиль</a>
+      <a class="flat-btn ghost" href="../editor.html">Документ</a>
+      <span class="topbar-divider"></span>
+      <input type="text" id="deck-title-input" class="deck-title-input" placeholder="Название презентации..." />
+      <input type="text" id="deck-tag-input" class="deck-tag-input" placeholder="+ тег" />
+    </div>
+
+    <div class="topbar-right">
+      <button type="button" class="flat-btn ghost" id="deck-privacy-btn" title="Переключить видимость в профиле">Публичная</button>
+      <button type="button" class="flat-btn ghost" id="toggle-ai-btn" title="Показать или скрыть AI-ассистента">AI</button>
+      <button type="button" class="flat-btn ghost is-active" id="toggle-notes-btn" title="Показать или скрыть заметки докладчика">Заметки</button>
+
+      <!-- Экспорт / Импорт -->
+      <div class="dropdown-wrap">
+        <button type="button" class="flat-btn ghost" id="export-menu-btn">Экспорт ▾</button>
+        <div class="dropdown-menu hidden" id="export-dropdown">
+          <button type="button" data-action="export-pptx"><span>Скачать PowerPoint (.pptx)</span><span class="menu-kbd">PptxGenJS</span></button>
+          <button type="button" data-action="export-pdf"><span>Печать / Экспорт PDF</span><span class="menu-kbd">16:9</span></button>
+          <button type="button" data-action="export-png"><span>Текущий слайд (.png)</span><span class="menu-kbd">2× PNG</span></button>
+          <div class="menu-sep"></div>
+          <button type="button" data-action="export-json"><span>Сохранить бэкап (.json)</span><span class="menu-kbd">JSON</span></button>
+          <button type="button" data-action="import-json"><span>Импортировать (.json)</span><span class="menu-kbd">Открыть</span></button>
+        </div>
+      </div>
+
+      <!-- Запуск показа -->
+      <button type="button" class="flat-btn accent-outline" id="start-present-btn" title="Запустить показ (F5 — сначала, Shift+F5 — с текущего)">▶ Показ</button>
+
+      <!-- Сохранить -->
+      <div class="dropdown-wrap">
+        <button type="button" class="flat-btn primary" id="save-main-btn">Сохранить</button>
+        <button type="button" class="flat-btn primary split-arrow" id="save-menu-btn" title="Варианты сохранения">▾</button>
+        <div class="dropdown-menu hidden" id="save-dropdown">
+          <button type="button" data-action="save-draft"><span>Сохранить черновик</span><span class="menu-kbd">Ctrl+S</span></button>
+          <button type="button" data-action="save-profile-public"><span>В профиль (публично)</span></button>
+          <button type="button" data-action="save-profile-private"><span>В профиль (приватно)</span></button>
+          <button type="button" data-action="save-profile-new"><span>Сохранить как новую</span></button>
+          <div class="menu-sep"></div>
+          <button type="button" class="danger-item" data-action="new-deck"><span>Новая презентация</span></button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Панель инструментов и вставки -->
+  <div class="toolbar-strip">
+    <div class="toolbar-group">
+      <button type="button" class="tool-btn" id="btn-undo" title="Отменить (Ctrl+Z)" disabled>↶</button>
+      <button type="button" class="tool-btn" id="btn-redo" title="Повторить (Ctrl+Y)" disabled>↷</button>
+
+      <span class="toolbar-sep"></span>
+
+      <div class="dropdown-wrap">
+        <button type="button" class="tool-btn" id="btn-add-slide-menu" title="Добавить слайд с выбранным макетом">+ Слайд ▾</button>
+        <div class="dropdown-menu left-align hidden" id="add-slide-dropdown"></div>
+      </div>
+
+      <span class="toolbar-sep"></span>
+
+      <button type="button" class="tool-btn" data-insert="text" title="Добавить текстовый блок (поддерживает $LaTeX$)">T Текст</button>
+      <button type="button" class="tool-btn" data-insert="formula" title="Вставить формулу LaTeX">∑ Формула</button>
+      <button type="button" class="tool-btn" data-insert="graph" title="Построить график функции y = f(x)">📈 График</button>
+      <button type="button" class="tool-btn" data-insert="table" title="Вставить таблицу">▦ Таблица</button>
+      <button type="button" class="tool-btn" data-insert="shape" title="Вставить фигуру или стрелку">◇ Фигура</button>
+      <button type="button" class="tool-btn" data-insert="image" title="Загрузить изображение (или перетащите на холст)">🖼 Фото</button>
+      <button type="button" class="tool-btn" data-insert="code" title="Вставить блок кода">&lt;/&gt; Код</button>
+    </div>
+
+    <div class="toolbar-group">
+      <button type="button" class="tool-btn" id="btn-dup-el" title="Дублировать выделение (Ctrl+D)" disabled>Дублировать</button>
+      <button type="button" class="tool-btn" id="btn-del-el" title="Удалить выделение (Del)" disabled>Удалить</button>
+
+      <span class="toolbar-sep"></span>
+
+      <button type="button" class="tool-btn active" id="btn-snap-toggle" title="Включить/выключить магнитные направляющие">Магнит</button>
+      <button type="button" class="tool-btn" id="btn-zoom-out" title="Уменьшить масштаб">−</button>
+      <span class="zoom-label" id="zoom-label">Авто</span>
+      <button type="button" class="tool-btn" id="btn-zoom-in" title="Увеличить масштаб">+</button>
+      <button type="button" class="tool-btn" id="btn-zoom-fit" title="Вписать слайд в окно">По экрану</button>
+    </div>
+  </div>
+
+  <!-- Скрытые input для загрузки файлов -->
+  <input type="file" id="slide-image-input" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
+  <input type="file" id="slide-json-input" accept=".json,application/json" class="hidden" />
+
+  <!-- Основная рабочая область -->
+  <div class="workspace-shell">
+    <!-- Левая лента слайдов -->
+    <aside class="slides-sidebar">
+      <div class="panel-header">
+        <span class="panel-title" id="slides-count-title">Слайды (0)</span>
+        <button type="button" class="flat-btn sm primary" id="btn-quick-add-slide" title="Добавить слайд">+ Слайд</button>
+      </div>
+      <div class="slides-list" id="slides-list"></div>
+    </aside>
+
+    <!-- AI-ассистент (скрыт по умолчанию, открывается кнопкой AI в шапке) -->
+    <aside class="ai-sidebar hidden" id="ai-sidebar">
+      <div class="panel-header">
+        <span class="panel-title">AI-ассистент</span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span class="ai-badge">Gemini</span>
+          <button type="button" class="flat-btn sm ghost" id="close-ai-btn">×</button>
+        </div>
+      </div>
+      <div class="ai-messages" id="ai-messages">
+        <div class="ai-msg assistant">
+          Помогу составить структуру презентации, тезисы для слайдов, заметки докладчика и формулы LaTeX. Ответ можно вставить на холст в один клик.
+        </div>
+      </div>
+      <form class="ai-input-wrap" id="ai-form">
+        <input type="text" id="ai-input" class="ai-input" placeholder="Спросить AI о слайдах..." autocomplete="off" />
+        <button type="submit" class="flat-btn primary" id="ai-send-btn">→</button>
+      </form>
+    </aside>
+
+    <!-- Центральный холст 16:9 -->
+    <main class="stage-column">
+      <div class="stage-viewport" id="stage-viewport">
+        <div class="stage-scale-box" id="stage-scale-box"></div>
+      </div>
+
+      <!-- Заметки докладчика -->
+      <div class="notes-bar" id="notes-bar">
+        <div class="notes-bar-head">
+          <span>Заметки докладчика (текущий слайд)</span>
+          <span id="notes-slide-badge">Слайд 1</span>
+        </div>
+        <textarea id="slide-notes-input" class="notes-textarea" placeholder="Добавьте заметки к выступлению — они отображаются в режиме показа и экспортируются в PPTX..."></textarea>
+      </div>
+
+      <!-- Статус-бар -->
+      <div class="stage-statusbar">
+        <div class="status-group">
+          <span id="status-slide-info">Слайд 1 / 1</span>
+          <span id="status-selection-info">Выделите элемент или дважды кликните для редактирования</span>
+        </div>
+        <div class="status-group">
+          <span id="status-save-info">Черновик сохранён</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- Правая панель инспектора -->
+    <aside class="inspector-sidebar">
+      <div class="inspector-tabs" id="inspector-tabs">
+        <button type="button" class="inspector-tab active" data-tab="props">Свойства</button>
+        <button type="button" class="inspector-tab" data-tab="layouts">Макет</button>
+        <button type="button" class="inspector-tab" data-tab="themes">Темы</button>
+        <button type="button" class="inspector-tab" data-tab="layers">Слои</button>
+      </div>
+      <div class="inspector-body" id="inspector-body"></div>
+    </aside>
+  </div>
+
+  <!-- Модалка редактора формул LaTeX -->
+  <div class="modal-backdrop hidden" id="formula-modal">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h2 id="formula-modal-title">Редактор формулы (LaTeX)</h2>
+        <button type="button" class="icon-close" data-close-modal="formula-modal">&times;</button>
+      </div>
+
+      <label class="insp-field">
+        <span>Код LaTeX</span>
+        <input type="text" id="formula-latex-input" class="insp-input" style="font-family:'JetBrains Mono',monospace;font-size:13.5px;padding:8px 10px;" placeholder="Например: E = mc^{2} + \frac{p^2}{2m}" autocomplete="off" />
+      </label>
+
+      <div class="formula-preview-box" id="formula-preview-box"></div>
+
+      <div>
+        <div class="symbol-tabs" id="formula-symbol-tabs"></div>
+        <div class="symbol-grid" id="formula-symbol-grid"></div>
+      </div>
+
+      <div class="insp-grid-2">
+        <label class="insp-field">
+          <span>Подпись под формулой (необязательно)</span>
+          <input type="text" id="formula-caption-input" class="insp-input" placeholder="Например: Уравнение (1)" />
+        </label>
+        <label class="insp-field">
+          <span>Размер шрифта (px)</span>
+          <input type="number" id="formula-size-input" class="insp-input" value="30" min="14" max="72" />
+        </label>
+      </div>
+
+      <div class="insp-field">
+        <span>Сохранённые пресеты из текстового редактора</span>
+        <div class="shared-presets-box" id="formula-shared-presets"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="flat-btn" data-close-modal="formula-modal">Отмена</button>
+        <button type="button" class="flat-btn primary" id="formula-modal-apply">Применить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модалка редактора графика функции -->
+  <div class="modal-backdrop hidden" id="graph-modal">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h2 id="graph-modal-title">Конструктор графика y = f(x)</h2>
+        <button type="button" class="icon-close" data-close-modal="graph-modal">&times;</button>
+      </div>
+
+      <div class="insp-grid-2">
+        <label class="insp-field">
+          <span>Формула y = f(x) (LaTeX или обычная запись)</span>
+          <input type="text" id="graph-expr-input" class="insp-input" style="font-family:'JetBrains Mono',monospace;" value="\sin(x) + 0.3*x" autocomplete="off" />
+        </label>
+        <label class="insp-field">
+          <span>Заголовок графика</span>
+          <input type="text" id="graph-title-input" class="insp-input" value="y = sin(x) + 0.3x" />
+        </label>
+      </div>
+
+      <div class="graph-quick-chips" id="graph-quick-chips">
+        <button type="button" class="flat-btn sm" data-expr="\sin(x)">sin(x)</button>
+        <button type="button" class="flat-btn sm" data-expr="\sin(x) + 0.3*x">sin(x) + 0.3x</button>
+        <button type="button" class="flat-btn sm" data-expr="0.25*x^{2} - 2">0.25x² − 2</button>
+        <button type="button" class="flat-btn sm" data-expr="\exp(-x^{2})">e^(−x²)</button>
+        <button type="button" class="flat-btn sm" data-expr="\frac{\sin(x)}{x}">sin(x)/x</button>
+        <button type="button" class="flat-btn sm" data-expr="\ln(|x| + 1)">ln(|x| + 1)</button>
+      </div>
+
+      <div class="insp-grid-4">
+        <label class="insp-field"><span>x от</span><input type="number" id="graph-xmin-input" class="insp-input" value="-8" step="1" /></label>
+        <label class="insp-field"><span>x до</span><input type="number" id="graph-xmax-input" class="insp-input" value="8" step="1" /></label>
+        <label class="insp-field"><span>Шаг X</span><input type="number" id="graph-stepx-input" class="insp-input" value="2" min="0.1" step="0.5" /></label>
+        <label class="insp-field"><span>Шаг Y</span><input type="number" id="graph-stepy-input" class="insp-input" value="1" min="0.1" step="0.5" /></label>
+      </div>
+
+      <div class="insp-grid-4">
+        <label class="insp-field"><span>Ось X</span><input type="text" id="graph-xlabel-input" class="insp-input" value="x" /></label>
+        <label class="insp-field"><span>Ось Y</span><input type="text" id="graph-ylabel-input" class="insp-input" value="y" /></label>
+        <label class="insp-field"><span>Цвет линии</span><input type="color" id="graph-color-input" class="insp-color" value="#818cf8" /></label>
+        <label class="insp-field" style="justify-content:flex-end;">
+          <span style="display:flex;align-items:center;gap:6px;padding-bottom:6px;cursor:pointer;">
+            <input type="checkbox" id="graph-ticks-input" checked /> Деления осей
+          </span>
+        </label>
+      </div>
+
+      <canvas id="graph-modal-canvas" class="graph-modal-canvas" width="760" height="240"></canvas>
+
+      <div class="modal-footer">
+        <button type="button" class="flat-btn" data-close-modal="graph-modal">Отмена</button>
+        <button type="button" class="flat-btn primary" id="graph-modal-apply">Применить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модалка конструктора таблицы -->
+  <div class="modal-backdrop hidden" id="table-modal">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h2 id="table-modal-title">Конструктор таблицы</h2>
+        <button type="button" class="icon-close" data-close-modal="table-modal">&times;</button>
+      </div>
+      <div class="insp-row" style="flex-wrap:wrap;gap:12px;">
+        <label class="insp-field" style="width:90px;"><span>Строк</span><input type="number" id="table-rows-input" class="insp-input" value="4" min="1" max="15" /></label>
+        <label class="insp-field" style="width:90px;"><span>Столбцов</span><input type="number" id="table-cols-input" class="insp-input" value="4" min="1" max="10" /></label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;margin-top:12px;cursor:pointer;">
+          <input type="checkbox" id="table-header-input" checked /> Строка заголовков
+        </label>
+      </div>
+      <div class="table-editor-grid" id="table-editor-grid"></div>
+      <div class="modal-footer">
+        <button type="button" class="flat-btn" data-close-modal="table-modal">Отмена</button>
+        <button type="button" class="flat-btn primary" id="table-modal-apply">Вставить таблицу</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Полноэкранный режим показа -->
+  <div class="present-overlay hidden" id="present-overlay">
+    <div class="present-stage-wrap" id="present-stage-wrap">
+      <div class="present-slide-slot" id="present-slide-slot"></div>
+      <div class="present-blackout hidden" id="present-blackout">Чёрный экран · Нажмите B или кликните для возврата</div>
+      <div class="present-grid-overlay hidden" id="present-grid-overlay"></div>
+    </div>
+    <div class="present-notes-drawer hidden" id="present-notes-drawer">
+      <div class="present-notes-label">Заметки докладчика</div>
+      <div id="present-notes-text"></div>
+    </div>
+    <div class="present-hud">
+      <div class="present-hud-group">
+        <button type="button" class="flat-btn sm" id="present-prev-btn">← Назад</button>
+        <span class="present-counter" id="present-counter">1 / 1</span>
+        <button type="button" class="flat-btn sm" id="present-next-btn">Вперёд →</button>
+        <span class="present-timer" id="present-timer">00:00</span>
+      </div>
+      <div class="present-hud-group">
+        <button type="button" class="flat-btn sm ghost" id="present-grid-btn" title="Обзор всех слайдов (G)">Сетка (G)</button>
+        <button type="button" class="flat-btn sm ghost" id="present-notes-btn" title="Заметки докладчика (N)">Заметки (N)</button>
+        <button type="button" class="flat-btn sm ghost" id="present-window-btn" title="Открыть окно докладчика">Окно докладчика</button>
+        <button type="button" class="flat-btn sm ghost" id="present-laser-btn" title="Лазерная указка (L)">Указка (L)</button>
+        <button type="button" class="flat-btn sm ghost" id="present-black-btn" title="Чёрный экран (B)">Экран (B)</button>
+        <button type="button" class="flat-btn sm danger" id="present-exit-btn" title="Выход (Esc)">Выйти (Esc)</button>
+      </div>
+    </div>
+    <div class="present-laser-dot hidden" id="present-laser-dot"></div>
+  </div>
+
+  <!-- Скрытый контейнер для печати / экспорта PDF -->
+  <div id="slides-print-root"></div>
+
+  <!-- Уведомления -->
+  <div class="toast" id="toast"></div>
+
+  <!-- Общие скрипты из корня SCS-frontend (относительные пути, без дублирования) -->
+  <script src="../config.js?v=1"></script>
+  <script src="../math-eval.js?v=1"></script>
+  <script src="../latex.js?v=10"></script>
+
+  <!-- Модули презентаций -->
+  <script src="slides-themes.js?v=1"></script>
+  <script src="slides-core.js?v=1"></script>
+  <script src="slides-canvas.js?v=1"></script>
+  <script src="slides-io.js?v=1"></script>
+  <script src="slides-present.js?v=1"></script>
+</body>
+</html>
