@@ -239,7 +239,12 @@
         .el-graph-header { padding:6px 10px 4px;font-size:14px;font-weight:600; }
         .el-embed-bar { padding:5px 10px;background:#0f172a;color:#e2e8f0;font-size:12px;font-weight:600; }
         .el-image-box { width:100%;height:100%;display:flex;flex-direction:column; }
-        .el-image-box img { width:100%;flex:1;min-height:0; }
+        .el-image-clip-wrap { width:100%;flex:1;min-height:0;overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center; }
+        .el-image-clip-wrap img { width:100%;height:100%;display:block; }
+        .el-image-clip-wrap.el-image-frame-polaroid { background:#ffffff;padding:10px 10px 26px 10px;border:1px solid rgba(15,23,42,0.18); }
+        .slide-master-bar-top, .slide-master-bar-bottom { position:absolute;left:0;right:0;z-index:1; }
+        .slide-master-bar-top { top:0; } .slide-master-bar-bottom { bottom:0; }
+        .slide-master-logo { position:absolute;z-index:4;object-fit:contain;max-height:22%; }
         .el-shape-box { width:100%;height:100%;position:relative;display:flex;align-items:center;justify-content:center; }
         .el-shape-svg { position:absolute;inset:0;width:100%;height:100%; }
         .el-shape-label { position:relative;z-index:1;padding:6px 12px;width:100%;text-align:center; }
@@ -386,9 +391,42 @@
         "star-8": pptx.ShapeType.star8
       };
 
-      for (const slide of deck.slides) {
+      const master = deck.master && deck.master.enabled ? deck.master : null;
+
+      for (let sIdx = 0; sIdx < deck.slides.length; sIdx++) {
+        const slide = deck.slides[sIdx];
+        const sz = Core.getSlideSize(slide, deck);
         const pSlide = pptx.addSlide();
         pSlide.background = { color: hexClean(slide.background || theme.bg, "0F172A") };
+
+        // Экспорт декоративных полос и логотипа Мастера слайдов
+        if (master && !(master.hideOnFirst && sIdx === 0)) {
+          if (master.topBarHeight > 0) {
+            pSlide.addShape(pptx.ShapeType.rect, {
+              x: 0, y: 0, w: pxToIn(sz.width), h: pxToIn(master.topBarHeight),
+              fill: toPptxFill(theme.accent, "6366F1")
+            });
+          }
+          if (master.bottomBarHeight > 0) {
+            pSlide.addShape(pptx.ShapeType.rect, {
+              x: 0, y: pxToIn(sz.height - master.bottomBarHeight), w: pxToIn(sz.width), h: pxToIn(master.bottomBarHeight),
+              fill: toPptxFill(theme.accent, "6366F1")
+            });
+          }
+          if (master.logoSrc && master.logoSrc.startsWith("data:image/")) {
+            const lwPx = master.logoWidth || 110;
+            const lhPx = Math.round(lwPx * 0.5);
+            const padX = 28;
+            const padTop = Math.max(20, (master.topBarHeight || 0) + 14);
+            const padBot = Math.max(20, (master.bottomBarHeight || 0) + 14);
+            let lx = sz.width - padX - lwPx;
+            let ly = padTop;
+            if (master.logoPos === "top-left") { lx = padX; ly = padTop; }
+            else if (master.logoPos === "bottom-left") { lx = padX; ly = sz.height - padBot - lhPx; }
+            else if (master.logoPos === "bottom-right") { lx = sz.width - padX - lwPx; ly = sz.height - padBot - lhPx; }
+            pSlide.addImage({ data: master.logoSrc, x: pxToIn(lx), y: pxToIn(ly), w: pxToIn(lwPx), h: pxToIn(lhPx), sizing: { type: "contain", w: pxToIn(lwPx), h: pxToIn(lhPx) } });
+          }
+        }
 
         const sorted = [...(slide.elements || [])].sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0));
 
@@ -431,7 +469,7 @@
             const strokeTok = T.resolveThemeColor(st.strokeColor, theme, theme.accent);
             const nativeShape = nativeShapeMap[kind];
 
-            if (nativeShape) {
+            if (nativeShape && !st.gradEnabled) {
               const shapeOpts = {
                 x, y, w, h, rotate,
                 fill: fillTok !== "transparent" ? toPptxFill(fillTok, "6366F1") : undefined,
@@ -451,9 +489,12 @@
                 pSlide.addShape(nativeShape, shapeOpts);
               }
             } else {
-              // Сложные векторные фигуры (щит, цилиндр, рамка, кольцо, облачко мысли и т.д.) -> чёткий 2× PNG
+              // Сложные векторные фигуры и градиентные заливки -> чёткий 2× PNG
               try {
-                const svg = T.buildShapeSvg(kind, el.w, el.h, fillTok, strokeTok, Number(st.strokeWidth ?? 2));
+                const gradOpts = st.gradEnabled
+                  ? { enabled: true, id: el.id, color1: fillTok === "transparent" ? theme.accent : fillTok, color2: st.gradColor2 || theme.accent, angle: Number(st.gradAngle ?? 135) }
+                  : null;
+                const svg = T.buildShapeSvg(kind, el.w, el.h, fillTok, strokeTok, Number(st.strokeWidth ?? 2), gradOpts);
                 const png = await svgStringToPng(svg, Math.max(40, Math.round(el.w)), Math.max(24, Math.round(el.h)), 2);
                 pSlide.addImage({ data: png, x, y, w, h, rotate });
               } catch {}
@@ -541,9 +582,754 @@
     }
   }
 
+  /* === 5. Автономный импорт PowerPoint (.pptx -> SCS Presentations) === */
+  const EMU_PER_PX = 9525;
+
+  const PPTX_PRST_MAP = {
+    rect: "rect",
+    roundRect: "rounded",
+    snip1Rect: "rounded",
+    round2SameRect: "rounded",
+    round1Rect: "rounded",
+    ellipse: "ellipse",
+    triangle: "triangle",
+    rtTriangle: "right-triangle",
+    diamond: "diamond",
+    flowChartDecision: "flow-decision",
+    flowChartProcess: "flow-process",
+    flowChartInputOutput: "flow-data",
+    parallelogram: "parallelogram",
+    trapezoid: "trapezoid",
+    pentagon: "pentagon",
+    homePlate: "chevron",
+    hexagon: "hexagon",
+    octagon: "octagon",
+    plus: "cross",
+    pie: "semicircle",
+    frame: "frame",
+    donut: "ring",
+    line: "line",
+    straightConnector1: "line",
+    rightArrow: "arrow",
+    leftArrow: "arrow-left",
+    upArrow: "arrow-up",
+    downArrow: "arrow-down",
+    leftRightArrow: "double-arrow",
+    chevron: "chevron",
+    bentArrow: "elbow-arrow",
+    can: "cylinder",
+    flowChartMagneticDisk: "cylinder",
+    flowChartDocument: "document",
+    cloud: "cloud",
+    star4: "star-4",
+    star5: "star-5",
+    star6: "star-6",
+    star8: "star-8",
+    wedgeRectCallout: "callout",
+    wedgeRoundRectCallout: "callout-round",
+    cloudCallout: "callout-cloud",
+    ribbon: "ribbon",
+    ribbon2: "ribbon",
+    heart: "heart",
+    shield: "shield"
+  };
+
+  async function unzipPptx(arrayBuffer) {
+    const view = new DataView(arrayBuffer);
+    const bytes = new Uint8Array(arrayBuffer);
+    let eocd = -1;
+    for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
+      if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd === -1) throw new Error("Файл не является корректным ZIP / .pptx архивом");
+
+    const count = view.getUint16(eocd + 10, true);
+    let cd = view.getUint32(eocd + 16, true);
+    const dec = new TextDecoder("utf-8");
+    const entries = new Map();
+
+    for (let i = 0; i < count; i++) {
+      if (cd + 46 > bytes.length || view.getUint32(cd, true) !== 0x02014b50) break;
+      const method = view.getUint16(cd + 10, true);
+      const compSize = view.getUint32(cd + 20, true);
+      const nameLen = view.getUint16(cd + 28, true);
+      const extraLen = view.getUint16(cd + 30, true);
+      const commentLen = view.getUint16(cd + 32, true);
+      const lhOff = view.getUint32(cd + 42, true);
+      const name = dec.decode(bytes.subarray(cd + 46, cd + 46 + nameLen)).replace(/\\/g, "/");
+      cd += 46 + nameLen + extraLen + commentLen;
+
+      const isMedia = name.startsWith("ppt/media/");
+      const wantXml =
+        name === "ppt/presentation.xml" ||
+        name === "ppt/_rels/presentation.xml.rels" ||
+        /^ppt\/slides\/slide\d+\.xml$/i.test(name) ||
+        /^ppt\/slides\/_rels\/slide\d+\.xml\.rels$/i.test(name) ||
+        /^ppt\/theme\/theme\d*\.xml$/i.test(name) ||
+        /^ppt\/slideMasters\/slideMaster\d*\.xml$/i.test(name);
+
+      if (!isMedia && !wantXml) continue;
+
+      const lNameLen = view.getUint16(lhOff + 26, true);
+      const lExtraLen = view.getUint16(lhOff + 28, true);
+      const start = lhOff + 30 + lNameLen + lExtraLen;
+      const slice = bytes.subarray(start, start + compSize);
+      let raw;
+      if (method === 0) {
+        raw = slice;
+      } else if (method === 8) {
+        const ds = new DecompressionStream("deflate-raw");
+        const w = ds.writable.getWriter();
+        w.write(slice);
+        w.close();
+        raw = new Uint8Array(await new Response(ds.readable).arrayBuffer());
+      } else {
+        continue;
+      }
+      entries.set(name, isMedia ? raw : dec.decode(raw));
+    }
+    return entries;
+  }
+
+  function xmlParse(str) {
+    if (!str) return null;
+    try {
+      const doc = new DOMParser().parseFromString(str, "application/xml");
+      if (doc.querySelector("parsererror")) return null;
+      return doc;
+    } catch {
+      return null;
+    }
+  }
+
+  function xmlChildren(node, localName) {
+    if (!node || !node.childNodes) return [];
+    const target = localName ? localName.toLowerCase() : null;
+    const out = [];
+    for (let i = 0; i < node.childNodes.length; i++) {
+      const ch = node.childNodes[i];
+      if (ch.nodeType !== 1) continue;
+      if (!target || (ch.localName || ch.nodeName || "").toLowerCase() === target) out.push(ch);
+    }
+    return out;
+  }
+
+  function xmlChild(node, localName) {
+    return xmlChildren(node, localName)[0] || null;
+  }
+
+  function xmlDescendant(node, localName) {
+    if (!node) return null;
+    const target = localName.toLowerCase();
+    const all = node.getElementsByTagName("*");
+    for (let i = 0; i < all.length; i++) {
+      if ((all[i].localName || "").toLowerCase() === target) return all[i];
+    }
+    return null;
+  }
+
+  function xmlDescendants(node, localName) {
+    if (!node) return [];
+    const target = localName.toLowerCase();
+    const all = node.getElementsByTagName("*");
+    const out = [];
+    for (let i = 0; i < all.length; i++) {
+      if ((all[i].localName || "").toLowerCase() === target) out.push(all[i]);
+    }
+    return out;
+  }
+
+  function xmlAttrLocal(node, localName) {
+    if (!node || !node.attributes) return "";
+    const target = localName.toLowerCase();
+    for (let i = 0; i < node.attributes.length; i++) {
+      const a = node.attributes[i];
+      if ((a.localName || a.name || "").toLowerCase() === target) return a.value || "";
+    }
+    return "";
+  }
+
+  function resolveZipRelPath(baseDir, target) {
+    const clean = String(target || "").replace(/\\/g, "/");
+    if (clean.startsWith("/")) return clean.slice(1);
+    const parts = (baseDir ? baseDir.split("/").filter(Boolean) : []).concat(clean.split("/"));
+    const stack = [];
+    for (const p of parts) {
+      if (!p || p === ".") continue;
+      if (p === "..") stack.pop();
+      else stack.push(p);
+    }
+    return stack.join("/");
+  }
+
+  function parseRelsMap(relsStr, baseDir) {
+    const map = new Map();
+    const doc = xmlParse(relsStr);
+    if (!doc) return map;
+    for (const rel of xmlDescendants(doc, "relationship")) {
+      const id = rel.getAttribute("Id") || "";
+      const target = rel.getAttribute("Target") || "";
+      if (id && target) map.set(id, resolveZipRelPath(baseDir, target));
+    }
+    return map;
+  }
+
+  function parseThemeColors(themeStr) {
+    const defaults = {
+      dk1: "#0f172a", tx1: "#0f172a",
+      lt1: "#ffffff", bg1: "#ffffff",
+      dk2: "#334155", tx2: "#334155",
+      lt2: "#f1f5f9", bg2: "#f1f5f9",
+      accent1: "#6366f1", accent2: "#ec4899", accent3: "#10b981",
+      accent4: "#f59e0b", accent5: "#3b82f6", accent6: "#8b5cf6"
+    };
+    const doc = xmlParse(themeStr);
+    const clrScheme = doc ? xmlDescendant(doc, "clrscheme") : null;
+    if (!clrScheme) return defaults;
+    for (const child of xmlChildren(clrScheme)) {
+      const name = (child.localName || "").toLowerCase();
+      const srgb = xmlChild(child, "srgbclr");
+      const sys = xmlChild(child, "sysclr");
+      const val = srgb?.getAttribute("val") || sys?.getAttribute("lastClr") || "";
+      if (/^[0-9a-fA-F]{6}$/.test(val)) {
+        defaults[name] = `#${val.toLowerCase()}`;
+      }
+    }
+    defaults.tx1 = defaults.dk1;
+    defaults.bg1 = defaults.lt1;
+    defaults.tx2 = defaults.dk2;
+    defaults.bg2 = defaults.lt2;
+    return defaults;
+  }
+
+  function parseDrawingColor(container, scheme) {
+    if (!container) return null;
+    const srgb = xmlChild(container, "srgbclr");
+    const schemeClr = xmlChild(container, "schemeclr");
+    const clrNode = srgb || schemeClr;
+    if (!clrNode) return null;
+
+    let hex = null;
+    if (srgb) {
+      const v = (srgb.getAttribute("val") || "").trim();
+      if (/^[0-9a-fA-F]{6}$/.test(v)) hex = `#${v.toLowerCase()}`;
+    } else if (schemeClr) {
+      const key = (schemeClr.getAttribute("val") || "").toLowerCase();
+      hex = scheme[key] || null;
+    }
+    if (!hex) return null;
+
+    const alphaNode = xmlChild(clrNode, "alpha");
+    if (alphaNode) {
+      const aVal = parseInt(alphaNode.getAttribute("val") || "100000", 10);
+      if (Number.isFinite(aVal) && aVal < 100000) {
+        const alpha = Math.max(0, Math.min(1, aVal / 100000));
+        const r = parseInt(hex.slice(1, 3), 16);
+        const g = parseInt(hex.slice(3, 5), 16);
+        const b = parseInt(hex.slice(5, 7), 16);
+        return `rgba(${r},${g},${b},${alpha.toFixed(2)})`;
+      }
+    }
+    return hex;
+  }
+
+  function parseFillInfo(container, scheme) {
+    if (!container) return null;
+    if (xmlChild(container, "nofill")) return { kind: "none" };
+    const solid = xmlChild(container, "solidfill");
+    if (solid) {
+      const c = parseDrawingColor(solid, scheme);
+      if (c) return { kind: "solid", color: c };
+    }
+    const grad = xmlChild(container, "gradfill");
+    if (grad) {
+      const gsLst = xmlChild(grad, "gslst");
+      const stops = xmlChildren(gsLst, "gs").map(gs => parseDrawingColor(gs, scheme)).filter(Boolean);
+      const lin = xmlChild(grad, "lin");
+      const rawAng = lin ? parseInt(lin.getAttribute("ang") || "0", 10) / 60000 : 45;
+      const cssAngle = Math.round((rawAng + 90) % 360);
+      if (stops.length >= 2) {
+        return { kind: "grad", color1: stops[0], color2: stops[stops.length - 1], angle: cssAngle };
+      }
+      if (stops.length === 1) return { kind: "solid", color: stops[0] };
+    }
+    return null;
+  }
+
+  function isBrightColor(colorStr) {
+    const m = String(colorStr || "").match(/^#([0-9a-fA-F]{6})$/);
+    if (!m) return false;
+    const r = parseInt(m[1].slice(0, 2), 16);
+    const g = parseInt(m[1].slice(2, 4), 16);
+    const b = parseInt(m[1].slice(4, 6), 16);
+    return (0.299 * r + 0.587 * g + 0.114 * b) > 150;
+  }
+
+  function readXfrm(node) {
+    const xfrm = xmlChild(node, "xfrm");
+    if (!xfrm) return null;
+    const off = xmlChild(xfrm, "off");
+    const ext = xmlChild(xfrm, "ext");
+    const chOff = xmlChild(xfrm, "choff");
+    const chExt = xmlChild(xfrm, "chext");
+    const rotAttr = parseInt(xfrm.getAttribute("rot") || "0", 10);
+    return {
+      x: off ? (parseInt(off.getAttribute("x") || "0", 10) || 0) : 0,
+      y: off ? (parseInt(off.getAttribute("y") || "0", 10) || 0) : 0,
+      w: ext ? (parseInt(ext.getAttribute("cx") || "0", 10) || 0) : 0,
+      h: ext ? (parseInt(ext.getAttribute("cy") || "0", 10) || 0) : 0,
+      chX: chOff ? (parseInt(chOff.getAttribute("x") || "0", 10) || 0) : 0,
+      chY: chOff ? (parseInt(chOff.getAttribute("y") || "0", 10) || 0) : 0,
+      chW: chExt ? (parseInt(chExt.getAttribute("cx") || "0", 10) || 0) : 0,
+      chH: chExt ? (parseInt(chExt.getAttribute("cy") || "0", 10) || 0) : 0,
+      rot: Number.isFinite(rotAttr) ? Math.round(rotAttr / 60000) : 0
+    };
+  }
+
+  function mapEmuBox(xf, ctx) {
+    const pxX = ((xf.x - ctx.chX) * ctx.sx + ctx.offX) / EMU_PER_PX;
+    const pxY = ((xf.y - ctx.chY) * ctx.sy + ctx.offY) / EMU_PER_PX;
+    const pxW = (xf.w * ctx.sx) / EMU_PER_PX;
+    const pxH = (xf.h * ctx.sy) / EMU_PER_PX;
+    return {
+      x: Math.round(pxX),
+      y: Math.round(pxY),
+      w: Math.max(24, Math.round(pxW)),
+      h: Math.max(8, Math.round(pxH)),
+      rotation: ((xf.rot + (ctx.rot || 0)) % 360)
+    };
+  }
+
+  async function mediaBytesToDataUrl(bytes, path) {
+    const ext = (path.split(".").pop() || "png").toLowerCase();
+    const mimeMap = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml" };
+    const mime = mimeMap[ext];
+    if (!mime) return "";
+
+    const blob = new Blob([bytes], { type: mime });
+    // Сжимаем крупные растровые картинки, чтобы импорт не переполнял localStorage
+    if (mime !== "image/svg+xml" && bytes.length > 260 * 1024 && global.SCSImage?.convertImageFileToJpegDataUrl) {
+      try {
+        return await global.SCSImage.convertImageFileToJpegDataUrl(blob, 0.84, 1400);
+      } catch {}
+    }
+
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => resolve("");
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function extractTxBodyInfo(txBody, scheme) {
+    if (!txBody) return { text: "", style: {} };
+    const paras = xmlChildren(txBody, "p");
+    const lines = [];
+    let firstStyle = null;
+    let firstAlign = null;
+
+    for (const p of paras) {
+      const pPr = xmlChild(p, "ppr");
+      if (pPr && !firstAlign) {
+        const algn = pPr.getAttribute("algn") || "";
+        if (algn === "ctr") firstAlign = "center";
+        else if (algn === "r") firstAlign = "right";
+        else if (algn === "just") firstAlign = "justify";
+        else if (algn === "l") firstAlign = "left";
+      }
+      const hasBullet = Boolean(pPr && !xmlChild(pPr, "bunone") && (xmlChild(pPr, "buchar") || xmlChild(pPr, "buautonum")));
+      let line = "";
+      for (const ch of xmlChildren(p)) {
+        const ln = (ch.localName || "").toLowerCase();
+        if (ln === "r" || ln === "fld") {
+          const tNode = xmlChild(ch, "t");
+          const txt = tNode ? (tNode.textContent || "") : "";
+          line += txt;
+          if (!firstStyle && txt.trim()) {
+            const rPr = xmlChild(ch, "rpr");
+            if (rPr) {
+              const szRaw = parseInt(rPr.getAttribute("sz") || "0", 10);
+              const col = parseDrawingColor(xmlChild(rPr, "solidfill"), scheme);
+              const latin = xmlChild(rPr, "latin");
+              const face = latin?.getAttribute("typeface") || "";
+              const u = rPr.getAttribute("u") || "";
+              const strike = rPr.getAttribute("strike") || "";
+              firstStyle = {
+                fontSize: szRaw >= 600 ? Math.max(12, Math.min(140, Math.round((szRaw / 100) * 1.333))) : null,
+                fontWeight: rPr.getAttribute("b") === "1" ? 700 : 400,
+                fontStyle: rPr.getAttribute("i") === "1" ? "italic" : "normal",
+                textDecoration: (u && u !== "none") ? "underline" : ((strike && strike !== "noStrike") ? "line-through" : "none"),
+                color: col || null,
+                fontFamily: (face && !face.startsWith("+")) ? `${face}, Inter, system-ui, sans-serif` : null
+              };
+            }
+          }
+        } else if (ln === "br") {
+          line += "\n";
+        }
+      }
+      if (hasBullet && line.trim()) lines.push(`- ${line}`);
+      else lines.push(line);
+    }
+
+    const text = lines.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd();
+    const style = { ...(firstStyle || {}) };
+    if (firstAlign) style.textAlign = firstAlign;
+    return { text, style };
+  }
+
+  async function parseSpTreeNodes(spTree, ctx, groupId, slideRels, entries, scheme, defaultTextColor, outElements, zCounter) {
+    const children = xmlChildren(spTree);
+    for (const node of children) {
+      const ln = (node.localName || "").toLowerCase();
+
+      if (ln === "grpsp") {
+        const grpSpPr = xmlChild(node, "grpsppr");
+        const gxf = readXfrm(grpSpPr);
+        let childCtx = ctx;
+        if (gxf && gxf.w > 0 && gxf.h > 0) {
+          const chW = gxf.chW > 0 ? gxf.chW : gxf.w;
+          const chH = gxf.chH > 0 ? gxf.chH : gxf.h;
+          const parentOffX = (gxf.x - ctx.chX) * ctx.sx + ctx.offX;
+          const parentOffY = (gxf.y - ctx.chY) * ctx.sy + ctx.offY;
+          childCtx = {
+            offX: parentOffX,
+            offY: parentOffY,
+            chX: gxf.chX,
+            chY: gxf.chY,
+            sx: ctx.sx * (gxf.w / chW),
+            sy: ctx.sy * (gxf.h / chH),
+            rot: (ctx.rot || 0) + (gxf.rot || 0)
+          };
+        }
+        const nextGroupId = groupId || Core.makeId("grp");
+        await parseSpTreeNodes(node, childCtx, nextGroupId, slideRels, entries, scheme, defaultTextColor, outElements, zCounter);
+        continue;
+      }
+
+      if (ln === "sp") {
+        const spPr = xmlChild(node, "sppr");
+        const xf = readXfrm(spPr);
+        if (!xf || (xf.w <= 0 && xf.h <= 0)) continue;
+        const box = mapEmuBox(xf, ctx);
+
+        const nvSpPr = xmlChild(node, "nvsppr");
+        const cNvSpPr = xmlChild(nvSpPr, "cnvsppr");
+        const nvPr = xmlChild(nvSpPr, "nvpr");
+        const ph = xmlChild(nvPr, "ph");
+        const phType = (ph?.getAttribute("type") || "").toLowerCase();
+        const isTxBox = cNvSpPr?.getAttribute("txBox") === "1";
+
+        const prstGeom = xmlChild(spPr, "prstgeom");
+        const prst = prstGeom?.getAttribute("prst") || "rect";
+        const fillInfo = parseFillInfo(spPr, scheme);
+        const lnNode = xmlChild(spPr, "ln");
+        const lnFill = lnNode ? parseFillInfo(lnNode, scheme) : null;
+        const lnWidthPx = lnNode && lnNode.getAttribute("w") ? Math.max(1, Math.round(parseInt(lnNode.getAttribute("w"), 10) / EMU_PER_PX)) : 0;
+        const hasVisibleFill = Boolean(fillInfo && fillInfo.kind !== "none");
+        const hasVisibleStroke = Boolean(lnFill && lnFill.kind !== "none");
+
+        const txBody = xmlChild(node, "txbody");
+        const tx = extractTxBodyInfo(txBody, scheme);
+        const hasText = Boolean(tx.text && tx.text.trim());
+
+        const isPlainTextBox = isTxBox || (ph && !hasVisibleFill && !hasVisibleStroke) || (hasText && prst === "rect" && !hasVisibleFill && !hasVisibleStroke);
+
+        if (isPlainTextBox) {
+          if (!hasText && !hasVisibleFill && !hasVisibleStroke) continue;
+          const role = (phType === "title" || phType === "ctrtitle") ? "title"
+            : (phType === "subtitle" ? "subtitle" : "body");
+          const fallbackSize = role === "title" ? 44 : (role === "subtitle" ? 26 : 24);
+          const style = {
+            fontFamily: tx.style.fontFamily || "Inter, system-ui, sans-serif",
+            fontSize: tx.style.fontSize || fallbackSize,
+            fontWeight: tx.style.fontWeight || (role === "title" ? 700 : 400),
+            fontStyle: tx.style.fontStyle || "normal",
+            textDecoration: tx.style.textDecoration || "none",
+            textAlign: tx.style.textAlign || (phType === "ctrtitle" ? "center" : "left"),
+            lineHeight: 1.3,
+            color: tx.style.color || defaultTextColor,
+            bgColor: fillInfo?.kind === "solid" ? fillInfo.color : (fillInfo?.kind === "grad" ? fillInfo.color1 : "transparent"),
+            borderColor: hasVisibleStroke ? (lnFill.color || lnFill.color1 || "#64748b") : "transparent",
+            borderWidth: hasVisibleStroke ? (lnWidthPx || 1) : 0,
+            padding: 8
+          };
+          if (fillInfo?.kind === "grad") {
+            style.gradEnabled = true;
+            style.gradColor2 = fillInfo.color2;
+            style.gradAngle = fillInfo.angle;
+          }
+          outElements.push({
+            id: Core.makeId("el"),
+            groupId: groupId || null,
+            type: "text",
+            x: box.x, y: box.y, w: box.w, h: Math.max(24, box.h),
+            rotation: box.rotation,
+            zIndex: ++zCounter.val,
+            opacity: 1,
+            locked: false,
+            style,
+            data: { text: tx.text || "", role }
+          });
+        } else if (hasVisibleFill || hasVisibleStroke || hasText || prst !== "rect") {
+          const shapeKind = PPTX_PRST_MAP[prst] || "rect";
+          const fillColor = fillInfo?.kind === "solid" ? fillInfo.color : (fillInfo?.kind === "grad" ? fillInfo.color1 : "transparent");
+          const strokeColor = hasVisibleStroke ? (lnFill.color || lnFill.color1 || "#6366f1") : (hasVisibleFill ? "transparent" : "#6366f1");
+          const style = {
+            fillColor,
+            strokeColor,
+            strokeWidth: hasVisibleStroke ? (lnWidthPx || 2) : (hasVisibleFill ? 0 : 2),
+            color: tx.style.color || defaultTextColor,
+            fontSize: tx.style.fontSize || 22,
+            fontWeight: tx.style.fontWeight || 600
+          };
+          if (fillInfo?.kind === "grad") {
+            style.gradEnabled = true;
+            style.gradColor2 = fillInfo.color2;
+            style.gradAngle = fillInfo.angle;
+          }
+          outElements.push({
+            id: Core.makeId("el"),
+            groupId: groupId || null,
+            type: "shape",
+            x: box.x, y: box.y, w: box.w, h: Math.max(12, box.h),
+            rotation: box.rotation,
+            zIndex: ++zCounter.val,
+            opacity: 1,
+            locked: false,
+            style,
+            data: { shapeKind, label: tx.text || "" }
+          });
+        }
+        continue;
+      }
+
+      if (ln === "cxnsp") {
+        const spPr = xmlChild(node, "sppr");
+        const xf = readXfrm(spPr);
+        if (!xf) continue;
+        const box = mapEmuBox(xf, ctx);
+        const lnNode = xmlChild(spPr, "ln");
+        const lnFill = lnNode ? parseFillInfo(lnNode, scheme) : null;
+        const tailEnd = lnNode ? xmlChild(lnNode, "tailend") : null;
+        const hasArrow = Boolean(tailEnd && tailEnd.getAttribute("type") && tailEnd.getAttribute("type") !== "none");
+        outElements.push({
+          id: Core.makeId("el"),
+          groupId: groupId || null,
+          type: "shape",
+          x: box.x, y: box.y, w: Math.max(36, box.w), h: Math.max(16, box.h),
+          rotation: box.rotation,
+          zIndex: ++zCounter.val,
+          opacity: 1,
+          locked: false,
+          style: {
+            fillColor: "transparent",
+            strokeColor: lnFill?.color || "#6366f1",
+            strokeWidth: Math.max(2, lnNode?.getAttribute("w") ? Math.round(parseInt(lnNode.getAttribute("w"), 10) / EMU_PER_PX) : 2),
+            color: defaultTextColor, fontSize: 18, fontWeight: 600
+          },
+          data: { shapeKind: hasArrow ? "arrow" : "line", label: "" }
+        });
+        continue;
+      }
+
+      if (ln === "pic") {
+        const spPr = xmlChild(node, "sppr");
+        const xf = readXfrm(spPr);
+        if (!xf || xf.w <= 0 || xf.h <= 0) continue;
+        const box = mapEmuBox(xf, ctx);
+        const blip = xmlDescendant(node, "blip");
+        const rId = xmlAttrLocal(blip, "embed");
+        const mediaPath = rId ? slideRels.get(rId) : "";
+        const bytes = mediaPath ? entries.get(mediaPath) : null;
+        if (!bytes) continue;
+        const dataUrl = await mediaBytesToDataUrl(bytes, mediaPath);
+        if (!dataUrl) continue;
+
+        const prst = xmlChild(spPr, "prstgeom")?.getAttribute("prst") || "";
+        let clipShape = "none";
+        if (prst === "ellipse") clipShape = Math.abs(box.w - box.h) <= Math.max(box.w, box.h) * 0.12 ? "circle" : "ellipse";
+        else if (prst === "roundRect") clipShape = "rounded";
+        else if (prst === "diamond") clipShape = "diamond";
+        else if (prst === "hexagon") clipShape = "hexagon";
+        else if (prst === "star5") clipShape = "star";
+        else if (prst === "triangle") clipShape = "triangle";
+
+        outElements.push({
+          id: Core.makeId("el"),
+          groupId: groupId || null,
+          type: "image",
+          x: box.x, y: box.y, w: box.w, h: Math.max(24, box.h),
+          rotation: box.rotation,
+          zIndex: ++zCounter.val,
+          opacity: 1,
+          locked: false,
+          style: { objectFit: clipShape !== "none" ? "cover" : "contain", clipShape, borderWidth: 0, bgColor: "transparent" },
+          data: { src: dataUrl, alt: mediaPath.split("/").pop() || "Изображение", caption: "" }
+        });
+        continue;
+      }
+
+      if (ln === "graphicframe") {
+        const tbl = xmlDescendant(node, "tbl");
+        if (!tbl) continue;
+        const xf = readXfrm(node);
+        const box = xf ? mapEmuBox(xf, ctx) : { x: 80, y: 140, w: 800, h: 320, rotation: 0 };
+        const rows = xmlChildren(tbl, "tr").map(tr =>
+          xmlChildren(tr, "tc").map(tc => {
+            const txBody = xmlChild(tc, "txbody");
+            return extractTxBodyInfo(txBody, scheme).text;
+          })
+        ).filter(r => r.length > 0);
+        if (!rows.length) continue;
+
+        outElements.push({
+          id: Core.makeId("el"),
+          groupId: groupId || null,
+          type: "table",
+          x: box.x, y: box.y, w: Math.max(180, box.w), h: Math.max(80, box.h),
+          rotation: box.rotation,
+          zIndex: ++zCounter.val,
+          opacity: 1,
+          locked: false,
+          style: { fontSize: 18, color: defaultTextColor, borderColor: "border", headerBg: "accentSoft" },
+          data: { cells: rows, headerRow: true }
+        });
+      }
+    }
+  }
+
+  async function importPPTXFile(file) {
+    if (!file) return;
+    toast(`Импорт PowerPoint: ${file.name}...`);
+    try {
+      const buf = await file.arrayBuffer();
+      const entries = await unzipPptx(buf);
+
+      const presDoc = xmlParse(entries.get("ppt/presentation.xml"));
+      if (!presDoc) throw new Error("Не найден ppt/presentation.xml внутри .pptx");
+
+      const sldSz = xmlDescendant(presDoc, "sldsz");
+      const rawW = sldSz ? Math.round((parseInt(sldSz.getAttribute("cx") || "12192000", 10) || 12192000) / EMU_PER_PX) : T.SLIDE_WIDTH;
+      const rawH = sldSz ? Math.round((parseInt(sldSz.getAttribute("cy") || "6858000", 10) || 6858000) / EMU_PER_PX) : T.SLIDE_HEIGHT;
+      const deckW = Math.max(320, Math.min(3840, rawW));
+      const deckH = Math.max(240, Math.min(2160, rawH));
+
+      const presRels = parseRelsMap(entries.get("ppt/_rels/presentation.xml.rels"), "ppt");
+      const themeEntry = Array.from(entries.keys()).find(k => /^ppt\/theme\/theme\d*\.xml$/i.test(k));
+      const scheme = parseThemeColors(themeEntry ? entries.get(themeEntry) : "");
+
+      // Собираем упорядоченный список путей к слайдам
+      let slidePaths = [];
+      const sldIdLst = xmlDescendant(presDoc, "sldidlst");
+      if (sldIdLst) {
+        for (const sldId of xmlChildren(sldIdLst, "sldid")) {
+          const rId = xmlAttrLocal(sldId, "id");
+          const target = rId ? presRels.get(rId) : "";
+          if (target && entries.has(target)) slidePaths.push(target);
+        }
+      }
+      if (!slidePaths.length) {
+        slidePaths = Array.from(entries.keys())
+          .filter(k => /^ppt\/slides\/slide\d+\.xml$/i.test(k))
+          .sort((a, b) => {
+            const na = parseInt(a.match(/(\d+)\.xml$/)?.[1] || "0", 10);
+            const nb = parseInt(b.match(/(\d+)\.xml$/)?.[1] || "0", 10);
+            return na - nb;
+          });
+      }
+      if (!slidePaths.length) throw new Error("В файле .pptx не найдены слайды");
+
+      // Проверяем фон мастера (если есть)
+      const masterEntry = Array.from(entries.keys()).find(k => /^ppt\/slideMasters\/slideMaster\d*\.xml$/i.test(k));
+      let masterBg = null;
+      if (masterEntry) {
+        const mDoc = xmlParse(entries.get(masterEntry));
+        const mBgPr = xmlDescendant(mDoc, "bgpr");
+        const mFill = parseFillInfo(mBgPr, scheme);
+        if (mFill?.kind === "solid") masterBg = mFill.color;
+        else if (mFill?.kind === "grad") masterBg = `linear-gradient(${mFill.angle}deg, ${mFill.color1}, ${mFill.color2})`;
+      }
+
+      const slides = [];
+      let totalElements = 0;
+      let firstBgBright = true;
+
+      for (let i = 0; i < slidePaths.length; i++) {
+        const sPath = slidePaths[i];
+        const sDoc = xmlParse(entries.get(sPath));
+        if (!sDoc) continue;
+
+        const fileName = sPath.split("/").pop();
+        const relsPath = `ppt/slides/_rels/${fileName}.rels`;
+        const slideRels = parseRelsMap(entries.get(relsPath), "ppt/slides");
+
+        const cSld = xmlDescendant(sDoc, "csld");
+        const bgNode = xmlChild(cSld, "bg");
+        const bgPr = bgNode ? xmlChild(bgNode, "bgpr") : null;
+        const bgFill = parseFillInfo(bgPr, scheme);
+        let slideBg = masterBg || "#ffffff";
+        if (bgFill?.kind === "solid") slideBg = bgFill.color;
+        else if (bgFill?.kind === "grad") slideBg = `linear-gradient(${bgFill.angle}deg, ${bgFill.color1}, ${bgFill.color2})`;
+        else if (bgNode) {
+          const bgRef = xmlChild(bgNode, "bgref");
+          const refCol = parseDrawingColor(bgRef, scheme);
+          if (refCol) slideBg = refCol;
+        }
+
+        const isLight = bgFill?.kind === "grad" ? isBrightColor(bgFill.color1) : isBrightColor(slideBg);
+        if (i === 0) firstBgBright = isLight;
+        const defaultTextColor = isLight ? "#0f172a" : "#f1f5f9";
+
+        const spTree = xmlChild(cSld, "sptree");
+        const elements = [];
+        const zCounter = { val: 0 };
+        if (spTree) {
+          const rootCtx = { offX: 0, offY: 0, chX: 0, chY: 0, sx: 1, sy: 1, rot: 0 };
+          await parseSpTreeNodes(spTree, rootCtx, null, slideRels, entries, scheme, defaultTextColor, elements, zCounter);
+        }
+
+        totalElements += elements.length;
+        slides.push({
+          id: Core.makeId("slide"),
+          layout: "blank",
+          width: null,
+          height: null,
+          background: slideBg,
+          transition: "fade",
+          transitionDuration: 0.45,
+          elements
+        });
+      }
+
+      if (!slides.length) throw new Error("Не удалось прочитать содержимое слайдов .pptx");
+
+      const cleanTitle = String(file.name || "Импортированная презентация").replace(/\.pptx$/i, "");
+      const importedDeck = {
+        version: 1,
+        id: Core.makeId("pres"),
+        title: cleanTitle,
+        tag: "PPTX",
+        themeId: firstBgBright ? "clean-light" : "scs-dark",
+        width: deckW,
+        height: deckH,
+        activeSlideId: slides[0].id,
+        slides
+      };
+
+      Core.loadDeck(importedDeck, { resetHistory: false });
+      toast(`Импортирован ${file.name} (слайдов: ${slides.length}, объектов: ${totalElements})`);
+    } catch (err) {
+      console.error("[SCSSlidesIO] PPTX import error:", err);
+      toast(`Ошибка импорта PPTX: ${err.message || "неизвестная ошибка"}`);
+    }
+  }
+
   global.SCSSlidesIO = {
     exportJSON,
     importJSONFile,
+    importPPTXFile,
     exportPDF,
     exportPPTX,
     exportCurrentSlidePNG

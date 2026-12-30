@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Fira+Code:wght@400;600&family=IBM+Plex+Mono:wght@400;600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Lato:ital,wght@0,400;0,700;1,400&family=Lora:ital,wght@0,400;0,600;1,400&family=Marck+Script&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;600;700&family=Nunito:wght@400;600;700&family=Open+Sans:ital,wght@0,400;0,600;1,400&family=Oswald:wght@400;600&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Raleway:wght@400;600;700&family=Roboto:ital,wght@0,400;0,700;1,400&family=Source+Code+Pro:wght@400;600&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&family=Ubuntu:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="../shared/latex.css?v=1" />
-  <link rel="stylesheet" href="slides.css?v=11" />
+  <link rel="stylesheet" href="slides.css?v=12" />
 </head>
 <body>
   <!-- Верхняя шапка -->
@@ -38,6 +38,7 @@
           <button type="button" data-action="export-pdf"><span>Печать / Экспорт PDF</span><span class="menu-kbd">PDF</span></button>
           <button type="button" data-action="export-png"><span>Текущий слайд (.png)</span><span class="menu-kbd">2× PNG</span></button>
           <div class="menu-sep"></div>
+          <button type="button" data-action="import-pptx"><span>Импортировать PowerPoint (.pptx)</span><span class="menu-kbd">PPTX</span></button>
           <button type="button" data-action="export-json"><span>Сохранить бэкап (.json)</span><span class="menu-kbd">JSON</span></button>
           <button type="button" data-action="import-json"><span>Импортировать (.json)</span><span class="menu-kbd">Открыть</span></button>
         </div>
@@ -101,6 +102,8 @@
   <!-- Скрытые input для загрузки файлов -->
   <input type="file" id="slide-image-input" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
   <input type="file" id="slide-json-input" accept=".json,application/json" class="hidden" />
+  <input type="file" id="slide-pptx-input" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" class="hidden" />
+  <input type="file" id="master-logo-input" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="hidden" />
   <input type="file" id="table-csv-input" accept=".csv,.tsv,.txt" class="hidden" />
   <input type="file" id="chart-csv-input" accept=".csv,.tsv,.txt" class="hidden" />
 
@@ -486,6 +489,92 @@
     </div>
   </div>
 
+  <!-- Модалка Мастера слайдов (Slide Master) -->
+  <div class="modal-backdrop hidden" id="slide-master-modal">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h2>Мастер слайдов (единый шаблон для всех слайдов)</h2>
+        <button type="button" class="icon-close" data-close-modal="slide-master-modal">&times;</button>
+      </div>
+
+      <div class="insp-section">
+        <div class="insp-sec-title">Шрифты и акцент презентации</div>
+        <div class="insp-grid-2">
+          <label class="insp-field">
+            <span>Шрифт заголовков</span>
+            <select id="sm-heading-font" class="insp-select"></select>
+          </label>
+          <label class="insp-field">
+            <span>Основной шрифт</span>
+            <select id="sm-body-font" class="insp-select"></select>
+          </label>
+        </div>
+        <div class="insp-grid-2">
+          <div class="insp-field">
+            <span>Акцентный цвет</span>
+            <div class="color-picker-row">
+              <input type="color" id="sm-accent-color" class="insp-color" value="#6366f1" />
+              <button type="button" class="flat-btn sm eyedropper-btn" id="sm-accent-dropper" title="Пипетка цвета">💧</button>
+              <button type="button" class="flat-btn sm" id="sm-accent-reset" title="Вернуть цвет темы">Сброс</button>
+            </div>
+          </div>
+          <div class="insp-field">
+            <span>Фон всех слайдов</span>
+            <div class="color-picker-row">
+              <input type="color" id="sm-bg-color" class="insp-color" value="#0f172a" />
+              <button type="button" class="flat-btn sm eyedropper-btn" id="sm-bg-dropper" title="Пипетка цвета">💧</button>
+              <button type="button" class="flat-btn sm" id="sm-bg-reset" title="Вернуть фон темы">Сброс</button>
+            </div>
+          </div>
+        </div>
+        <div class="insp-row" style="gap:10px;flex-wrap:wrap;margin-top:4px;">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
+            <input type="checkbox" id="sm-bg-grad-enabled" /> Градиентный фон
+          </label>
+          <label class="insp-field" style="width:120px;"><span>Цвет 2</span><input type="color" id="sm-bg-color2" class="insp-color" value="#1e1b4b" /></label>
+          <label class="insp-field" style="width:92px;"><span>Угол (°)</span><input type="number" id="sm-bg-angle" class="insp-input" min="0" max="360" value="135" /></label>
+        </div>
+      </div>
+
+      <div class="insp-section">
+        <div class="insp-sec-title">Логотип и декоративные полосы</div>
+        <div class="insp-row" style="gap:8px;flex-wrap:wrap;align-items:center;">
+          <button type="button" class="flat-btn sm accent-outline" id="sm-logo-upload-btn">Загрузить логотип...</button>
+          <button type="button" class="flat-btn sm danger" id="sm-logo-remove-btn">Убрать логотип</button>
+          <div id="sm-logo-preview" class="master-logo-preview">Нет логотипа</div>
+        </div>
+        <div class="insp-grid-3" style="margin-top:4px;">
+          <label class="insp-field">
+            <span>Положение логотипа</span>
+            <select id="sm-logo-pos" class="insp-select">
+              <option value="top-right">Справа вверху</option>
+              <option value="top-left">Слева вверху</option>
+              <option value="bottom-right">Справа внизу</option>
+              <option value="bottom-left">Слева внизу</option>
+            </select>
+          </label>
+          <label class="insp-field"><span>Ширина (px)</span><input type="number" id="sm-logo-width" class="insp-input" min="32" max="360" value="110" /></label>
+          <label class="insp-field"><span>Прозрачность (%)</span><input type="number" id="sm-logo-opacity" class="insp-input" min="10" max="100" value="90" /></label>
+        </div>
+        <div class="insp-grid-2" style="margin-top:4px;">
+          <label class="insp-field"><span>Верхняя полоса (px, 0 = нет)</span><input type="number" id="sm-top-bar" class="insp-input" min="0" max="28" value="0" /></label>
+          <label class="insp-field"><span>Нижняя полоса (px, 0 = нет)</span><input type="number" id="sm-bottom-bar" class="insp-input" min="0" max="28" value="0" /></label>
+        </div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;margin-top:4px;">
+          <input type="checkbox" id="sm-hide-first" /> Скрыть логотип и полосы на 1-м (титульном) слайде
+        </label>
+      </div>
+
+      <div class="modal-footer" style="justify-content:space-between;">
+        <button type="button" class="flat-btn danger" id="sm-reset-all-btn">Сбросить мастер</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="flat-btn" data-close-modal="slide-master-modal">Отмена</button>
+          <button type="button" class="flat-btn primary" id="sm-apply-btn">Применить ко всем слайдам</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Модалка редактора формул LaTeX -->
   <div class="modal-backdrop hidden" id="formula-modal">
     <div class="modal-card wide">
@@ -747,12 +836,12 @@
   <script src="../shared/image.js?v=1"></script>
 
   <!-- Модули презентаций -->
-  <script src="slides-themes.js?v=7"></script>
-  <script src="slides-core.js?v=6"></script>
+  <script src="slides-themes.js?v=8"></script>
+  <script src="slides-core.js?v=7"></script>
   <script src="slides-tools.js?v=6"></script>
   <script src="slides-charts.js?v=2"></script>
-  <script src="slides-canvas.js?v=12"></script>
-  <script src="slides-io.js?v=4"></script>
+  <script src="slides-canvas.js?v=13"></script>
+  <script src="slides-io.js?v=5"></script>
   <script src="slides-present.js?v=6"></script>
 </body>
 </html>
