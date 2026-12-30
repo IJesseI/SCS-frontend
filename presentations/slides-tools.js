@@ -778,6 +778,29 @@
     document.getElementById("axis-modal")?.classList.remove("hidden");
   }
 
+  function clientToAxisValue(svg, clientX, st) {
+    const min = st.useBounds !== false && Number.isFinite(Number(st.min)) ? Number(st.min) : 0;
+    const max = st.useBounds !== false && Number.isFinite(Number(st.max)) && Number(st.max) > min ? Number(st.max) : min + 10;
+    let svgX = 36;
+    try {
+      const pt = svg.createSVGPoint();
+      pt.x = clientX;
+      pt.y = 0;
+      const ctm = svg.getScreenCTM();
+      if (ctm) {
+        svgX = pt.matrixTransform(ctm.inverse()).x;
+      } else {
+        const rect = svg.getBoundingClientRect();
+        svgX = ((clientX - rect.left) / rect.width) * 560;
+      }
+    } catch {
+      const rect = svg.getBoundingClientRect();
+      svgX = ((clientX - rect.left) / rect.width) * 560;
+    }
+    const raw = min + ((svgX - 36) / (560 - 80)) * (max - min);
+    return Math.round(Math.max(min, Math.min(max, raw)) * 100) / 100;
+  }
+
   function renderAxisModalPreview() {
     const wrap = document.getElementById("axis-preview-wrap");
     if (!wrap || !axisState) return;
@@ -793,12 +816,7 @@
         e.preventDefault();
         return;
       }
-      const rect = svg.getBoundingClientRect();
-      const svgX = ((e.clientX - rect.left) / rect.width) * 560;
-      const min = axisState.useBounds ? Number(axisState.min) : 0;
-      const max = axisState.useBounds ? Number(axisState.max) : 10;
-      const raw = min + ((svgX - 36) / (560 - 80)) * (max - min);
-      const x = Math.round(Math.max(min, Math.min(max, raw)) * 100) / 100;
+      const x = clientToAxisValue(svg, e.clientX, axisState);
       axisState.points.push({ id: Core.makeId("pt"), x, type: "filled", top: "", bottom: String(x), left: "", right: "" });
       renderAxisModalPreview();
       renderAxisModalPoints();
@@ -1144,14 +1162,9 @@
       if (!axisDragPointId || !axisState) return;
       const svg = document.getElementById("slides-axis-preview-svg");
       if (!svg) return;
-      const rect = svg.getBoundingClientRect();
-      const svgX = ((e.clientX - rect.left) / rect.width) * 560;
-      const min = axisState.useBounds ? Number(axisState.min) : 0;
-      const max = axisState.useBounds ? Number(axisState.max) : 10;
-      const raw = min + ((svgX - 36) / (560 - 80)) * (max - min);
       const pt = axisState.points.find(p => p.id === axisDragPointId);
       if (pt) {
-        pt.x = Math.round(Math.max(min, Math.min(max, raw)) * 100) / 100;
+        pt.x = clientToAxisValue(svg, e.clientX, axisState);
         renderAxisModalPreview();
       }
     });
