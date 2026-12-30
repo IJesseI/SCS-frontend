@@ -1,7 +1,8 @@
-/* SCS Presentations — Полноэкранный режим показа (без заметок, с поддержкой произвольных размеров слайдов) */
+/* SCS Presentations — Полноэкранный режим показа (10 переходов слайдов + пошаговые анимации объектов по клику, без заметок) */
 (function (global) {
   const Core = global.SCSSlidesCore;
   const Canvas = global.SCSSlidesCanvas;
+  const T = global.SCSSlidesThemes;
 
   let active = false;
   let slideIdx = 0;
@@ -12,12 +13,153 @@
   let timerInterval = null;
   let enteredFullscreen = false;
 
+  // Пошаговые группы анимаций текущего слайда
+  let animStepGroups = []; // [ [ { el, kind, type, trigger, duration, delay } ], ... ]
+  let animStepCursor = 0;  // сколько групп уже проиграно (0 .. animStepGroups.length)
+  let autoTimers = [];
+
   function pad2(n) { return String(Math.floor(n)).padStart(2, "0"); }
+
+  function clearAutoTimers() {
+    autoTimers.forEach(t => clearTimeout(t));
+    autoTimers = [];
+  }
 
   function updateTimerDisplay() {
     const elapsedSec = Math.max(0, Math.floor((Date.now() - startTime) / 1000));
     const el = document.getElementById("present-timer");
     if (el) el.textContent = `${pad2(elapsedSec / 60)}:${pad2(elapsedSec % 60)}`;
+  }
+
+  function buildAnimationStepGroups(slide) {
+    const animated = (slide?.elements || [])
+      .filter(e => e.animation && e.animation.type && e.animation.type !== "none")
+      .sort((a, b) => (a.animation.order || 1) - (b.animation.order || 1) || (a.zIndex || 0) - (b.zIndex || 0));
+
+    const groups = [];
+    for (const el of animated) {
+      const meta = T?.getElementAnimationMeta?.(el.animation.type) || { kind: "entrance" };
+      const item = {
+        el,
+        kind: meta.kind || "entrance",
+        type: el.animation.type,
+        trigger: el.animation.trigger || "click",
+        duration: Number(el.animation.duration ?? 0.45),
+        delay: Number(el.animation.delay ?? 0)
+      };
+      if (groups.length === 0) {
+        groups.push({ auto: item.trigger !== "click", items: [item] });
+      } else if (item.trigger === "with-prev" || item.trigger === "after-prev") {
+        groups[groups.length - 1].items.push(item);
+      } else {
+        groups.push({ auto: false, items: [item] });
+      }
+    }
+    return groups;
+  }
+
+  function setEmbedOverlayVisible(elId, visible) {
+    const slot = document.getElementById("present-slide-slot");
+    const fr = slot?.querySelector(`.stage-embed-layer iframe[data-embed-id="${elId}"]`);
+    if (fr) fr.style.visibility = visible ? "visible" : "hidden";
+  }
+
+  function applyInitialAnimationStates(revealAll = false) {
+    const slot = document.getElementById("present-slide-slot");
+    if (!slot) return;
+    const allAnimClasses = (T?.ELEMENT_ANIMATIONS || []).map(a => `el-anim-${a.id}`);
+
+    for (const group of animStepGroups) {
+      for (const item of group.items) {
+        const node = slot.querySelector(`.slide-el[data-el-id="${item.el.id}"]`);
+        if (!node) continue;
+        node.classList.remove("el-anim-waiting", "el-anim-exited", ...allAnimClasses);
+        if (item.kind === "entrance") {
+          if (!revealAll) {
+            node.classList.add("el-anim-waiting");
+            if (item.el.type === "embed") setEmbedOverlayVisible(item.el.id, false);
+          } else if (item.el.type === "embed") {
+            setEmbedOverlayVisible(item.el.id, true);
+          }
+        } else if (item.kind === "exit" && revealAll) {
+          node.classList.add("el-anim-exited");
+          if (item.el.type === "embed") setEmbedOverlayVisible(item.el.id, false);
+        }
+      }
+    }
+    animStepCursor = revealAll ? animStepGroups.length : 0;
+  }
+
+  function playAnimationGroup(group) {
+    const slot = document.getElementById("present-slide-slot");
+    if (!slot || !group) return;
+    const allAnimClasses = (T?.ELEMENT_ANIMATIONS || []).map(a => `el-anim-${a.id}`);
+
+    let chainDelaySec = 0;
+    group.items.forEach((item, idx) => {
+      const node = slot.querySelector(`.slide-el[data-el-id="${item.el.id}"]`);
+      if (!node) return;
+
+      let startDelay = item.delay;
+      if (idx > 0 && item.trigger === "after-prev") {
+        startDelay = chainDelaySec + item.delay;
+      }
+
+      node.classList.remove("el-anim-waiting", "el-anim-exited", ...allAnimClasses);
+      node.style.setProperty("--anim-dur", `${item.duration}s`);
+      node.style.setProperty("--anim-delay", `${startDelay}s`);
+      void node.offsetWidth;
+      node.classList.add(`el-anim-${item.type}`);
+
+      if (item.el.type === "embed") {
+        const tm = setTimeout(() => {
+          setEmbedOverlayVisible(item.el.id, item.kind !== "exit");
+        }, Math.round((item.kind === "exit" ? (startDelay + item.duration) : startDelay) * 1000));
+        autoTimers.push(tm);
+      }
+
+      if (item.kind === "exit") {
+        const tm = setTimeout(() => {
+          node.classList.remove(`el-anim-${item.type}`);
+          node.classList.add("el-anim-exited");
+        }, Math.round((startDelay + item.duration) * 1000) + 40);
+        autoTimers.push(tm);
+      }
+
+      chainDelaySec = Math.max(chainDelaySec, startDelay + item.duration);
+    });
+  }
+
+  function revertAnimationGroup(group) {
+    const slot = document.getElementById("present-slide-slot");
+    if (!slot || !group) return;
+    const allAnimClasses = (T?.ELEMENT_ANIMATIONS || []).map(a => `el-anim-${a.id}`);
+
+    for (const item of group.items) {
+      const node = slot.querySelector(`.slide-el[data-el-id="${item.el.id}"]`);
+      if (!node) continue;
+      node.classList.remove(...allAnimClasses, "el-anim-exited", "el-anim-waiting");
+      if (item.kind === "entrance") {
+        node.classList.add("el-anim-waiting");
+        if (item.el.type === "embed") setEmbedOverlayVisible(item.el.id, false);
+      } else if (item.kind === "exit") {
+        if (item.el.type === "embed") setEmbedOverlayVisible(item.el.id, true);
+      }
+    }
+  }
+
+  function updatePresentHud() {
+    const { deck } = Core.getState();
+    if (!deck) return;
+    const counter = document.getElementById("present-counter");
+    if (counter) {
+      const stepInfo = animStepGroups.length > 0 ? ` · шаг ${animStepCursor}/${animStepGroups.length}` : "";
+      counter.textContent = `${slideIdx + 1} / ${deck.slides.length}${stepInfo}`;
+    }
+    const prevBtn = document.getElementById("present-prev-btn");
+    const nextBtn = document.getElementById("present-next-btn");
+    if (prevBtn) prevBtn.disabled = slideIdx === 0 && animStepCursor === 0;
+    if (nextBtn) nextBtn.disabled = slideIdx >= deck.slides.length - 1 && animStepCursor >= animStepGroups.length;
   }
 
   function scaleCurrentPresentedSlide() {
@@ -40,32 +182,46 @@
     }
   }
 
-  function renderCurrentSlide(animate = true) {
+  function renderCurrentSlide(animate = true, revealAll = false) {
+    clearAutoTimers();
     const { deck, theme } = Core.getState();
     if (!deck || !deck.slides.length) return;
     slideIdx = Math.max(0, Math.min(deck.slides.length - 1, slideIdx));
     const slide = deck.slides[slideIdx];
     const sz = Core.getSlideSize(slide, deck);
+    const tr = T?.normalizeSlideTransition ? T.normalizeSlideTransition(slide.transition) : (slide.transition || "fade");
+    const trDur = Number(slide.transitionDuration ?? 0.45);
+
+    animStepGroups = buildAnimationStepGroups(slide);
 
     const slot = document.getElementById("present-slide-slot");
     if (slot) {
       slot.className = "present-slide-slot";
+      slot.style.setProperty("--tr-dur", `${trDur}s`);
       slot.innerHTML = "";
       slot.appendChild(Canvas.renderSlideToDom(slide, theme, { interactive: false, size: sz, graphDpr: 2, externalEmbeds: true }));
-      if (animate && slide.transition && slide.transition !== "none") {
-        void slot.offsetWidth;
-        slot.classList.add(`anim-${slide.transition}`);
-      }
       scaleCurrentPresentedSlide();
+      applyInitialAnimationStates(revealAll);
+
+      if (animate && tr && tr !== "none") {
+        void slot.offsetWidth;
+        slot.classList.add(`anim-${tr}`);
+      }
+
+      // Если первая группа анимаций настроена на автозапуск (с предыдущим / после пред.), запускаем её сразу
+      if (!revealAll && animStepGroups.length > 0 && animStepGroups[0].auto) {
+        const delayMs = animate && tr !== "none" ? Math.round(trDur * 1000 * 0.6) : 60;
+        const tm = setTimeout(() => {
+          if (!active) return;
+          playAnimationGroup(animStepGroups[0]);
+          animStepCursor = 1;
+          updatePresentHud();
+        }, delayMs);
+        autoTimers.push(tm);
+      }
     }
 
-    const counter = document.getElementById("present-counter");
-    if (counter) counter.textContent = `${slideIdx + 1} / ${deck.slides.length}`;
-
-    const prevBtn = document.getElementById("present-prev-btn");
-    const nextBtn = document.getElementById("present-next-btn");
-    if (prevBtn) prevBtn.disabled = slideIdx === 0;
-    if (nextBtn) nextBtn.disabled = slideIdx >= deck.slides.length - 1;
+    updatePresentHud();
   }
 
   function renderGridOverview() {
@@ -95,22 +251,35 @@
     });
   }
 
-  function goTo(index) {
+  function goTo(index, revealAll = false) {
     const { deck } = Core.getState();
     if (!deck) return;
     const clamped = Math.max(0, Math.min(deck.slides.length - 1, index));
-    if (clamped === slideIdx && active) { renderCurrentSlide(false); return; }
+    if (clamped === slideIdx && active) { renderCurrentSlide(false, revealAll); return; }
     slideIdx = clamped;
-    renderCurrentSlide(true);
+    renderCurrentSlide(true, revealAll);
   }
 
   function next() {
+    if (animStepCursor < animStepGroups.length) {
+      playAnimationGroup(animStepGroups[animStepCursor]);
+      animStepCursor++;
+      updatePresentHud();
+      return;
+    }
     const { deck } = Core.getState();
-    if (deck && slideIdx < deck.slides.length - 1) goTo(slideIdx + 1);
+    if (deck && slideIdx < deck.slides.length - 1) goTo(slideIdx + 1, false);
   }
 
   function prev() {
-    if (slideIdx > 0) goTo(slideIdx - 1);
+    if (animStepCursor > 0) {
+      clearAutoTimers();
+      animStepCursor--;
+      revertAnimationGroup(animStepGroups[animStepCursor]);
+      updatePresentHud();
+      return;
+    }
+    if (slideIdx > 0) goTo(slideIdx - 1, true);
   }
 
   function toggleBlackout(force) {
@@ -147,11 +316,11 @@
     } else if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace"].includes(e.key)) {
       e.preventDefault();
       if (!gridOpen) prev();
-    } else if (e.key === "Home") { e.preventDefault(); goTo(0); }
+    } else if (e.key === "Home") { e.preventDefault(); goTo(0, false); }
     else if (e.key === "End") {
       e.preventDefault();
       const { deck } = Core.getState();
-      if (deck) goTo(deck.slides.length - 1);
+      if (deck) goTo(deck.slides.length - 1, false);
     } else if (e.key.toLowerCase() === "b") toggleBlackout();
     else if (e.key.toLowerCase() === "l") toggleLaser();
     else if (e.key.toLowerCase() === "g") toggleGrid();
@@ -186,7 +355,7 @@
     toggleGrid(false);
     toggleLaser(false);
 
-    renderCurrentSlide(false);
+    renderCurrentSlide(false, false);
     updateTimerDisplay();
     clearInterval(timerInterval);
     timerInterval = setInterval(updateTimerDisplay, 1000);
@@ -208,6 +377,7 @@
     if (!active) return;
     active = false;
     enteredFullscreen = false;
+    clearAutoTimers();
     clearInterval(timerInterval);
     timerInterval = null;
     window.removeEventListener("keydown", onPresentKeyDown);

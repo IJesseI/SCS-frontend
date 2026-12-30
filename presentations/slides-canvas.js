@@ -118,7 +118,19 @@
       node.style.height = `${el.h}px`;
       node.style.zIndex = String(el.zIndex || 1);
       node.style.opacity = String(el.opacity ?? 1);
+      node.style.setProperty("--el-op", String(el.opacity ?? 1));
+      node.style.setProperty("--el-rot", `${el.rotation || 0}deg`);
       if (el.rotation) node.style.transform = `rotate(${el.rotation}deg)`;
+
+      // Номер шага анимации на холсте (только в режиме редактора)
+      if (interactive && el.animation && el.animation.type && el.animation.type !== "none") {
+        const meta = T.getElementAnimationMeta?.(el.animation.type);
+        const badge = document.createElement("div");
+        badge.className = `el-anim-badge kind-${meta?.kind || "entrance"}`;
+        badge.textContent = String(el.animation.order || 1);
+        badge.title = `Анимация #${el.animation.order || 1}: ${meta?.label || el.animation.type}`;
+        node.appendChild(badge);
+      }
 
       const st = el.style || {};
 
@@ -808,6 +820,86 @@
       return;
     }
 
+    if (activeRibbonTab === "anim") {
+      const { activeSlide } = Core.getState();
+      const anim = sel?.animation || { type: "none", trigger: "click", order: 1, duration: 0.45, delay: 0 };
+      const curTr = T.normalizeSlideTransition ? T.normalizeSlideTransition(activeSlide?.transition) : (activeSlide?.transition || "fade");
+      const curTrDur = Number(activeSlide?.transitionDuration ?? 0.45).toFixed(2);
+      const dis = sel ? "" : "disabled";
+
+      content.innerHTML = `
+        <label class="ribbon-field" title="${sel ? "Эффект анимации выделенного объекта" : "Выделите объект на слайде"}">
+          <span>Эффект:</span>
+          <select id="rib-anim-type" class="ribbon-select" style="max-width:168px;" ${dis}>
+            ${(T.ELEMENT_ANIMATIONS || []).map(a => `<option value="${esc(a.id)}" ${anim.type === a.id ? "selected" : ""}>${esc(a.label)}</option>`).join("")}
+          </select>
+        </label>
+        <select id="rib-anim-trigger" class="ribbon-select" style="max-width:130px;" title="Способ запуска" ${dis}>
+          <option value="click" ${anim.trigger === "click" ? "selected" : ""}>По клику</option>
+          <option value="with-prev" ${anim.trigger === "with-prev" ? "selected" : ""}>С предыдущим</option>
+          <option value="after-prev" ${anim.trigger === "after-prev" ? "selected" : ""}>После пред.</option>
+        </select>
+        <label class="ribbon-field" title="Порядок шага"><span>№:</span><input type="number" id="rib-anim-order" class="ribbon-num" style="width:48px;" min="1" max="99" value="${anim.order || 1}" ${dis} /></label>
+        <label class="ribbon-field" title="Длительность (сек)"><span>Сек:</span><input type="number" id="rib-anim-dur" class="ribbon-num" style="width:54px;" min="0.1" max="3" step="0.05" value="${Number(anim.duration ?? 0.45).toFixed(2)}" ${dis} /></label>
+        <label class="ribbon-field" title="Задержка (сек)"><span>Зад.:</span><input type="number" id="rib-anim-delay" class="ribbon-num" style="width:52px;" min="0" max="5" step="0.1" value="${Number(anim.delay ?? 0).toFixed(1)}" ${dis} /></label>
+        <button type="button" class="tool-btn accent-tool" id="rib-anim-preview-one" title="Проиграть анимацию выделенного объекта" ${dis}>▶ Тест</button>
+        <button type="button" class="tool-btn" id="rib-anim-preview-all" title="Проиграть все анимации на текущем слайде">▶ Слайд</button>
+        <span class="toolbar-sep"></span>
+        <label class="ribbon-field"><span>Переход:</span>
+          <select id="rib-tr-type" class="ribbon-select" style="max-width:155px;">
+            ${(T.SLIDE_TRANSITIONS || []).map(tr => `<option value="${esc(tr.id)}" ${curTr === tr.id ? "selected" : ""}>${esc(tr.label)}</option>`).join("")}
+          </select>
+        </label>
+        <input type="number" id="rib-tr-dur" class="ribbon-num" style="width:52px;" min="0.15" max="2" step="0.05" value="${curTrDur}" title="Длительность перехода (сек)" />
+        <button type="button" class="tool-btn" id="rib-tr-preview" title="Проверить переход слайда">▶</button>
+        <button type="button" class="tool-btn" id="rib-tr-all" title="Применить этот переход ко всем слайдам">Ко всем</button>
+      `;
+
+      const updateAnim = (patch) => {
+        const cur = Core.getPrimarySelected();
+        if (!cur) return showToast("Сначала выделите объект на слайде");
+        const prevType = cur.animation?.type || "none";
+        if (patch.type && patch.type !== "none" && prevType === "none" && patch.order === undefined) {
+          patch.order = Core.getNextAnimationOrder();
+        }
+        Core.updateElement(cur.id, { animation: patch }, { coalesceKey: `anim-${cur.id}` });
+        if (patch.type && patch.type !== "none") {
+          setTimeout(() => previewElementAnimation(cur.id), 30);
+        }
+      };
+
+      content.querySelector("#rib-anim-type")?.addEventListener("change", (e) => updateAnim({ type: e.target.value }));
+      content.querySelector("#rib-anim-trigger")?.addEventListener("change", (e) => updateAnim({ trigger: e.target.value }));
+      content.querySelector("#rib-anim-order")?.addEventListener("change", (e) => updateAnim({ order: Math.max(1, Math.min(99, parseInt(e.target.value, 10) || 1)) }));
+      content.querySelector("#rib-anim-dur")?.addEventListener("change", (e) => updateAnim({ duration: Math.max(0.1, Math.min(3, parseFloat(e.target.value) || 0.45)) }));
+      content.querySelector("#rib-anim-delay")?.addEventListener("change", (e) => updateAnim({ delay: Math.max(0, Math.min(5, parseFloat(e.target.value) || 0)) }));
+      content.querySelector("#rib-anim-preview-one")?.addEventListener("click", () => {
+        const cur = Core.getPrimarySelected();
+        if (cur) previewElementAnimation(cur.id);
+      });
+      content.querySelector("#rib-anim-preview-all")?.addEventListener("click", () => previewAllSlideAnimations());
+
+      content.querySelector("#rib-tr-type")?.addEventListener("change", (e) => {
+        Core.updateSlideProps(activeSlide?.id, { transition: e.target.value });
+        setTimeout(() => previewSlideTransition(e.target.value, parseFloat(content.querySelector("#rib-tr-dur")?.value) || 0.45), 20);
+      });
+      content.querySelector("#rib-tr-dur")?.addEventListener("change", (e) => {
+        Core.updateSlideProps(activeSlide?.id, { transitionDuration: Math.max(0.15, Math.min(2, parseFloat(e.target.value) || 0.45)) });
+      });
+      content.querySelector("#rib-tr-preview")?.addEventListener("click", () => {
+        const tr = content.querySelector("#rib-tr-type")?.value || "fade";
+        const dur = parseFloat(content.querySelector("#rib-tr-dur")?.value) || 0.45;
+        previewSlideTransition(tr, dur);
+      });
+      content.querySelector("#rib-tr-all")?.addEventListener("click", () => {
+        const tr = content.querySelector("#rib-tr-type")?.value || "fade";
+        const dur = parseFloat(content.querySelector("#rib-tr-dur")?.value) || 0.45;
+        Core.applyTransitionToAllSlides(tr, dur);
+        showToast("Переход применён ко всем слайдам");
+      });
+      return;
+    }
+
     // Вкладка «Слайд и размер»
     const matchingPreset = T.SLIDE_SIZE_PRESETS.find(p => p.width === slideSize.width && p.height === slideSize.height);
     content.innerHTML = `
@@ -1182,11 +1274,68 @@
     else renderElementInspector(body, el, theme);
   }
 
+  function previewSlideTransition(transitionId, durationSec = 0.45) {
+    const box = document.getElementById("stage-scale-box");
+    if (!box) return;
+    const tr = T.normalizeSlideTransition ? T.normalizeSlideTransition(transitionId) : (transitionId || "fade");
+    const trClasses = ["anim-fade", "anim-slide", "anim-slide-left", "anim-slide-right", "anim-slide-up", "anim-push-left", "anim-zoom", "anim-zoom-out", "anim-wipe", "anim-flip"];
+    box.classList.remove(...trClasses);
+    if (tr === "none") return;
+    box.style.setProperty("--tr-dur", `${durationSec}s`);
+    void box.offsetWidth;
+    box.classList.add(`anim-${tr}`);
+    setTimeout(() => box.classList.remove(`anim-${tr}`), Math.round(durationSec * 1000) + 150);
+  }
+
+  function previewElementAnimation(elId) {
+    const el = Core.getElementById(elId);
+    const node = document.querySelector(`#stage-scale-box .slide-el[data-el-id="${elId}"]`);
+    if (!el || !node) return;
+    const type = el.animation?.type || "none";
+    if (type === "none") return showToast("Выберите эффект анимации для объекта");
+    const allAnimClasses = (T.ELEMENT_ANIMATIONS || []).map(a => `el-anim-${a.id}`);
+    node.classList.remove(...allAnimClasses);
+    const dur = Number(el.animation?.duration ?? 0.45);
+    const delay = Number(el.animation?.delay ?? 0);
+    node.style.setProperty("--anim-dur", `${dur}s`);
+    node.style.setProperty("--anim-delay", `${delay}s`);
+    void node.offsetWidth;
+    node.classList.add(`el-anim-${type}`);
+    setTimeout(() => node.classList.remove(`el-anim-${type}`), Math.round((dur + delay) * 1000) + 250);
+  }
+
+  function previewAllSlideAnimations() {
+    const slide = Core.getActiveSlide();
+    if (!slide) return;
+    const animated = (slide.elements || [])
+      .filter(e => e.animation && e.animation.type && e.animation.type !== "none")
+      .sort((a, b) => (a.animation.order || 1) - (b.animation.order || 1) || (a.zIndex || 0) - (b.zIndex || 0));
+    if (!animated.length) return showToast("На этом слайде пока нет анимаций объектов");
+
+    let offsetMs = 0;
+    animated.forEach((el, idx) => {
+      const trig = el.animation.trigger || "click";
+      const durMs = Math.round((Number(el.animation.duration ?? 0.45)) * 1000);
+      const delMs = Math.round((Number(el.animation.delay ?? 0)) * 1000);
+      if (idx > 0 && trig !== "with-prev") {
+        offsetMs += 160;
+      }
+      const startAt = offsetMs;
+      setTimeout(() => previewElementAnimation(el.id), startAt);
+      if (trig !== "with-prev") offsetMs = startAt + durMs + delMs;
+    });
+  }
+
   function renderSlideInspector(body, slide, theme, slideSize) {
     const customBg = slide.background || theme.bg;
     const matchPreset = T.SLIDE_SIZE_PRESETS.find(p => p.width === slideSize.width && p.height === slideSize.height);
     const cmW = ((slideSize.width / 96) * 2.54).toFixed(1);
     const cmH = ((slideSize.height / 96) * 2.54).toFixed(1);
+    const curTr = T.normalizeSlideTransition ? T.normalizeSlideTransition(slide.transition) : (slide.transition || "fade");
+    const curTrDur = Number(slide.transitionDuration ?? 0.45).toFixed(2);
+    const animatedEls = (slide.elements || [])
+      .filter(e => e.animation && e.animation.type && e.animation.type !== "none")
+      .sort((a, b) => (a.animation.order || 1) - (b.animation.order || 1) || (a.zIndex || 0) - (b.zIndex || 0));
 
     body.innerHTML = `
       <div class="insp-section">
@@ -1210,16 +1359,18 @@
       </div>
 
       <div class="insp-section">
-        <div class="insp-sec-title">Оформление слайда</div>
+        <div class="insp-sec-title">Переход и фон слайда</div>
         <label class="insp-field">
           <span>Переход при показе</span>
           <select class="insp-select" id="insp-slide-transition">
-            <option value="fade" ${slide.transition === "fade" ? "selected" : ""}>Плавное появление</option>
-            <option value="slide" ${slide.transition === "slide" ? "selected" : ""}>Сдвиг</option>
-            <option value="zoom" ${slide.transition === "zoom" ? "selected" : ""}>Масштаб</option>
-            <option value="none" ${slide.transition === "none" ? "selected" : ""}>Без перехода</option>
+            ${(T.SLIDE_TRANSITIONS || []).map(tr => `<option value="${esc(tr.id)}" ${curTr === tr.id ? "selected" : ""}>${esc(tr.label)}</option>`).join("")}
           </select>
         </label>
+        <div class="insp-grid-3">
+          <label class="insp-field"><span>Сек</span><input type="number" class="insp-input" id="insp-slide-tr-dur" min="0.15" max="2" step="0.05" value="${curTrDur}" /></label>
+          <div class="insp-field" style="justify-content:flex-end;"><button type="button" class="flat-btn sm" id="insp-tr-test">▶ Тест</button></div>
+          <div class="insp-field" style="justify-content:flex-end;"><button type="button" class="flat-btn sm" id="insp-tr-all">Ко всем</button></div>
+        </div>
         <div class="insp-grid-2">
           <label class="insp-field">
             <span>Фон слайда</span>
@@ -1229,6 +1380,27 @@
             <button type="button" class="flat-btn sm" id="insp-slide-bg-reset">Фон темы</button>
           </div>
         </div>
+      </div>
+
+      <div class="insp-section">
+        <div class="insp-row" style="justify-content:space-between;">
+          <div class="insp-sec-title">Анимации на слайде (${animatedEls.length})</div>
+          ${animatedEls.length ? `<button type="button" class="flat-btn sm accent-outline" id="insp-anim-play-all">▶ Слайд</button>` : ""}
+        </div>
+        ${animatedEls.length ? animatedEls.map(e => {
+          const meta = T.getElementAnimationMeta?.(e.animation.type);
+          const trigLbl = e.animation.trigger === "with-prev" ? "вместе" : (e.animation.trigger === "after-prev" ? "после" : "клик");
+          return `
+            <div class="anim-order-row" data-anim-el="${esc(e.id)}">
+              <span class="anim-order-num kind-${meta?.kind || "entrance"}">${e.animation.order || 1}</span>
+              <div style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;">${esc(elementPreviewTitle(e))}</div>
+                <div style="font-size:10px;color:var(--text-muted);">${esc(meta?.label || e.animation.type)} · ${trigLbl}</div>
+              </div>
+              <button type="button" class="thumb-mini-btn danger" data-anim-clear="${esc(e.id)}" title="Убрать анимацию">×</button>
+            </div>
+          `;
+        }).join("") : `<div style="font-size:11.5px;color:var(--text-muted);">Выделите любой объект на слайде и задайте анимацию во вкладке «Анимации» или в инспекторе.</div>`}
       </div>
 
       <div class="insp-section">
@@ -1244,8 +1416,8 @@
         <div class="insp-grid-2">
           <button type="button" class="flat-btn sm" data-quick-add="text">+ Текст</button>
           <button type="button" class="flat-btn sm" data-quick-add="shapes">+ Фигуры (40+)</button>
+          <button type="button" class="flat-btn sm" data-quick-add="chart">+ Диаграмма</button>
           <button type="button" class="flat-btn sm" data-quick-add="formula">+ Формула</button>
-          <button type="button" class="flat-btn sm" data-quick-add="graph">+ График / GGB</button>
         </div>
       </div>
     `;
@@ -1275,6 +1447,32 @@
 
     body.querySelector("#insp-slide-transition")?.addEventListener("change", (e) => {
       Core.updateSlideProps(slide.id, { transition: e.target.value });
+      setTimeout(() => previewSlideTransition(e.target.value, Number(slide.transitionDuration ?? 0.45)), 20);
+    });
+    body.querySelector("#insp-slide-tr-dur")?.addEventListener("change", (e) => {
+      Core.updateSlideProps(slide.id, { transitionDuration: Math.max(0.15, Math.min(2, parseFloat(e.target.value) || 0.45)) });
+    });
+    body.querySelector("#insp-tr-test")?.addEventListener("click", () => {
+      previewSlideTransition(body.querySelector("#insp-slide-transition")?.value || "fade", parseFloat(body.querySelector("#insp-slide-tr-dur")?.value) || 0.45);
+    });
+    body.querySelector("#insp-tr-all")?.addEventListener("click", () => {
+      const tr = body.querySelector("#insp-slide-transition")?.value || "fade";
+      const dur = parseFloat(body.querySelector("#insp-slide-tr-dur")?.value) || 0.45;
+      Core.applyTransitionToAllSlides(tr, dur);
+      showToast("Переход применён ко всем слайдам");
+    });
+    body.querySelector("#insp-anim-play-all")?.addEventListener("click", () => previewAllSlideAnimations());
+    body.querySelectorAll("[data-anim-el]").forEach(row => {
+      row.addEventListener("click", (e) => {
+        if (e.target.closest("[data-anim-clear]")) return;
+        Core.selectElements([row.dataset.animEl]);
+      });
+    });
+    body.querySelectorAll("[data-anim-clear]").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        Core.updateElement(btn.dataset.animClear, { animation: { type: "none" } });
+      });
     });
     body.querySelector("#insp-slide-bg")?.addEventListener("input", (e) => {
       Core.updateSlideProps(slide.id, { background: e.target.value }, "slide-bg");
@@ -1494,6 +1692,34 @@
       </div>
 
       <div class="insp-section">
+        <div class="insp-row" style="justify-content:space-between;">
+          <div class="insp-sec-title">Анимация объекта</div>
+          <button type="button" class="flat-btn sm accent-outline" id="insp-anim-test">▶ Тест</button>
+        </div>
+        <label class="insp-field">
+          <span>Эффект</span>
+          <select class="insp-select" id="insp-anim-type">
+            ${(T.ELEMENT_ANIMATIONS || []).map(a => `<option value="${esc(a.id)}" ${(el.animation?.type || "none") === a.id ? "selected" : ""}>${esc(a.label)}</option>`).join("")}
+          </select>
+        </label>
+        <div class="insp-grid-2">
+          <label class="insp-field">
+            <span>Запуск</span>
+            <select class="insp-select" id="insp-anim-trigger">
+              <option value="click" ${(el.animation?.trigger || "click") === "click" ? "selected" : ""}>По клику</option>
+              <option value="with-prev" ${el.animation?.trigger === "with-prev" ? "selected" : ""}>С предыдущим</option>
+              <option value="after-prev" ${el.animation?.trigger === "after-prev" ? "selected" : ""}>После пред.</option>
+            </select>
+          </label>
+          <label class="insp-field"><span>Порядок №</span><input type="number" class="insp-input" id="insp-anim-order" min="1" max="99" value="${el.animation?.order || 1}" /></label>
+        </div>
+        <div class="insp-grid-2">
+          <label class="insp-field"><span>Длит. (с)</span><input type="number" class="insp-input" id="insp-anim-dur" min="0.1" max="3" step="0.05" value="${Number(el.animation?.duration ?? 0.45).toFixed(2)}" /></label>
+          <label class="insp-field"><span>Задержка (с)</span><input type="number" class="insp-input" id="insp-anim-delay" min="0" max="5" step="0.1" value="${Number(el.animation?.delay ?? 0).toFixed(1)}" /></label>
+        </div>
+      </div>
+
+      <div class="insp-section">
         <div class="insp-sec-title">Слои и блокировка</div>
         <div class="insp-grid-2">
           <button type="button" class="flat-btn sm" id="insp-z-front">На передний</button>
@@ -1519,6 +1745,18 @@
 
     body.querySelectorAll("[data-align]").forEach(btn => btn.addEventListener("click", () => Core.alignSelected(btn.dataset.align)));
     body.querySelector("#insp-z-front")?.addEventListener("click", () => Core.bringToFront(el.id));
+    body.querySelector("#insp-anim-type")?.addEventListener("change", (e) => {
+      const prevType = el.animation?.type || "none";
+      const patch = { type: e.target.value };
+      if (e.target.value !== "none" && prevType === "none") patch.order = Core.getNextAnimationOrder();
+      Core.updateElement(el.id, { animation: patch });
+      if (e.target.value !== "none") setTimeout(() => previewElementAnimation(el.id), 30);
+    });
+    body.querySelector("#insp-anim-trigger")?.addEventListener("change", (e) => Core.updateElement(el.id, { animation: { trigger: e.target.value } }));
+    body.querySelector("#insp-anim-order")?.addEventListener("change", (e) => Core.updateElement(el.id, { animation: { order: Math.max(1, Math.min(99, parseInt(e.target.value, 10) || 1)) } }));
+    body.querySelector("#insp-anim-dur")?.addEventListener("change", (e) => Core.updateElement(el.id, { animation: { duration: Math.max(0.1, Math.min(3, parseFloat(e.target.value) || 0.45)) } }));
+    body.querySelector("#insp-anim-delay")?.addEventListener("change", (e) => Core.updateElement(el.id, { animation: { delay: Math.max(0, Math.min(5, parseFloat(e.target.value) || 0)) } }));
+    body.querySelector("#insp-anim-test")?.addEventListener("click", () => previewElementAnimation(el.id));
     body.querySelector("#insp-z-back")?.addEventListener("click", () => Core.sendToBack(el.id));
     body.querySelector("#insp-lock")?.addEventListener("click", () => Core.updateElement(el.id, { locked: !el.locked }));
     body.querySelector("#insp-delete")?.addEventListener("click", () => Core.deleteSelectedElements());

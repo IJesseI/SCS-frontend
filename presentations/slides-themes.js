@@ -1110,6 +1110,55 @@
     }
   }
 
+  /* === Переходы между слайдами (10 самых полезных) === */
+  const SLIDE_TRANSITIONS = [
+    { id: "none", label: "Без перехода" },
+    { id: "fade", label: "Плавное появление (Fade)" },
+    { id: "slide-left", label: "Сдвиг справа (←)" },
+    { id: "slide-right", label: "Сдвиг слева (→)" },
+    { id: "slide-up", label: "Сдвиг снизу (↑)" },
+    { id: "push-left", label: "Выталкивание (Push)" },
+    { id: "zoom", label: "Масштаб (Zoom In)" },
+    { id: "zoom-out", label: "Отдаление (Zoom Out)" },
+    { id: "wipe", label: "Шторка (Wipe)" },
+    { id: "flip", label: "Переворот 3D (Flip)" }
+  ];
+
+  /* === Анимации элементов (12 самых популярных: Появление / Выделение / Исчезновение) === */
+  const ELEMENT_ANIMATIONS = [
+    { id: "none", label: "Без анимации", kind: "none" },
+    { id: "fade-in", label: "Появление", kind: "entrance" },
+    { id: "fly-up", label: "Выезд снизу", kind: "entrance" },
+    { id: "fly-left", label: "Выезд справа", kind: "entrance" },
+    { id: "fly-right", label: "Выезд слева", kind: "entrance" },
+    { id: "fly-down", label: "Выезд сверху", kind: "entrance" },
+    { id: "zoom-in", label: "Увеличение", kind: "entrance" },
+    { id: "bounce-in", label: "Пружина", kind: "entrance" },
+    { id: "pulse", label: "Пульсация (акцент)", kind: "emphasis" },
+    { id: "shake", label: "Покачивание (акцент)", kind: "emphasis" },
+    { id: "glow", label: "Подсветка (акцент)", kind: "emphasis" },
+    { id: "fade-out", label: "Растворение (исчезновение)", kind: "exit" },
+    { id: "zoom-out", label: "Уменьшение (исчезновение)", kind: "exit" }
+  ];
+
+  function isValidSlideTransition(id) {
+    if (id === "slide") return true;
+    return SLIDE_TRANSITIONS.some(t => t.id === id);
+  }
+
+  function normalizeSlideTransition(id) {
+    if (id === "slide") return "slide-left";
+    return SLIDE_TRANSITIONS.some(t => t.id === id) ? id : "fade";
+  }
+
+  function isValidElementAnimation(id) {
+    return ELEMENT_ANIMATIONS.some(a => a.id === id);
+  }
+
+  function getElementAnimationMeta(id) {
+    return ELEMENT_ANIMATIONS.find(a => a.id === id) || ELEMENT_ANIMATIONS[0];
+  }
+
   function resolveThemeColor(token, theme, fallback) {
     if (!token) return fallback !== undefined ? fallback : theme.text;
     if (token === "transparent") return "transparent";
@@ -1121,6 +1170,8 @@
     SLIDE_WIDTH,
     SLIDE_HEIGHT,
     SLIDE_SIZE_PRESETS,
+    SLIDE_TRANSITIONS,
+    ELEMENT_ANIMATIONS,
     THEMES,
     FONT_FAMILIES,
     TEXT_STYLE_PRESETS,
@@ -1129,6 +1180,10 @@
     ALL_SHAPES_FLAT,
     SYMBOL_CATEGORIES: (global.SCSSymbols && global.SCSSymbols.categories) || [],
     getTheme,
+    isValidSlideTransition,
+    normalizeSlideTransition,
+    isValidElementAnimation,
+    getElementAnimationMeta,
     getLayoutPreviewSvg,
     getShapeLabel,
     buildShapeSvg,
