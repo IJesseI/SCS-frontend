@@ -162,12 +162,12 @@
           node.appendChild(content);
         }
       } else if (el.type === "formula") {
-        const bg = T.resolveThemeColor(st.bgColor, theme, theme.surface);
-        const bd = T.resolveThemeColor(st.borderColor, theme, theme.accent);
+        const bg = T.resolveThemeColor(st.bgColor, theme, "transparent");
+        const bd = T.resolveThemeColor(st.borderColor, theme, "transparent");
         const col = T.resolveThemeColor(st.color, theme, theme.text);
-        node.style.background = bg;
+        node.style.background = bg === "surface" ? "transparent" : bg;
         node.style.border = st.borderWidth ? `${st.borderWidth}px solid ${bd}` : "none";
-        node.style.padding = `${Number(st.padding ?? 18)}px`;
+        node.style.padding = `${Number(st.padding ?? 8)}px`;
         node.style.color = col;
 
         const box = document.createElement("div");
@@ -415,7 +415,31 @@
       surface.appendChild(node);
     }
 
-    if (interactive) {
+      const { deck } = Core.getState();
+      if (deck && (deck.headerText || deck.footerText || deck.showSlideNumbers)) {
+        const sIdx = deck.slides.findIndex(s => s.id === slide.id);
+        const total = deck.slides.length;
+        if (deck.headerText) {
+          const hdr = document.createElement("div");
+          hdr.style.cssText = `position:absolute;top:12px;left:36px;right:36px;font-size:13px;opacity:0.65;color:${theme.muted || theme.text};pointer-events:none;z-index:2;`;
+          hdr.textContent = deck.headerText;
+          surface.appendChild(hdr);
+        }
+        if (deck.footerText) {
+          const ftr = document.createElement("div");
+          ftr.style.cssText = `position:absolute;bottom:12px;left:36px;right:120px;font-size:13px;opacity:0.65;color:${theme.muted || theme.text};pointer-events:none;z-index:2;`;
+          ftr.textContent = deck.footerText;
+          surface.appendChild(ftr);
+        }
+        if (deck.showSlideNumbers && sIdx >= 0) {
+          const num = document.createElement("div");
+          num.style.cssText = `position:absolute;bottom:12px;right:36px;font-size:13px;font-weight:600;opacity:0.7;color:${theme.muted || theme.text};pointer-events:none;z-index:2;`;
+          num.textContent = `${sIdx + 1} / ${total}`;
+          surface.appendChild(num);
+        }
+      }
+
+      if (interactive) {
       const guides = document.createElement("div");
       guides.className = "snap-guides-layer";
       guides.id = "snap-guides-layer";
@@ -691,6 +715,9 @@
         <button type="button" class="tool-btn" data-ins="image">🖼 Фото</button>
         <button type="button" class="tool-btn" data-ins="code">&lt;/&gt; Код</button>
         <button type="button" class="tool-btn" data-ins="link">🔗 Ссылка</button>
+        <span class="toolbar-sep"></span>
+        <button type="button" class="tool-btn" data-ins="hf" title="Добавить или изменить верхний/нижний колонтитул">Колонтитул</button>
+        <button type="button" class="tool-btn ${deck?.showSlideNumbers ? "active" : ""}" data-ins="numbering" title="Включить или выключить нумерацию слайдов">Нумерация</button>
       `;
       content.querySelectorAll("[data-ins]").forEach(btn => {
         btn.addEventListener("click", () => handleInsertAction(btn.dataset.ins));
@@ -2021,6 +2048,28 @@
     else if (type === "constructs") global.SCSSlidesTools?.openConstructsModal();
     else if (type === "table") openTableModal(null);
     else if (type === "image") triggerImageUpload(null);
+    else if (type === "hf") {
+      const { deck } = Core.getState();
+      if (!deck) return;
+      const hdr = prompt("Верхний колонтитул (оставьте пустым, чтобы убрать):", deck.headerText || "");
+      if (hdr === null) return;
+      const ftr = prompt("Нижний колонтитул (оставьте пустым, чтобы убрать):", deck.footerText || "");
+      if (ftr === null) return;
+      Core.pushHistory();
+      deck.headerText = hdr.trim();
+      deck.footerText = ftr.trim();
+      Core.saveDraft(true);
+      Core.emit("change", { reason: "hf-update" });
+      showToast("Колонтитулы обновлены");
+    } else if (type === "numbering") {
+      const { deck } = Core.getState();
+      if (!deck) return;
+      Core.pushHistory();
+      deck.showSlideNumbers = !deck.showSlideNumbers;
+      Core.saveDraft(true);
+      Core.emit("change", { reason: "numbering-toggle" });
+      showToast(deck.showSlideNumbers ? "Нумерация слайдов включена" : "Нумерация слайдов выключена");
+    }
     else if (type === "link") {
       const url = prompt("Введите URL ссылки (https://...):", "https://");
       if (!url || !/^https?:\/\//i.test(url.trim())) return;
