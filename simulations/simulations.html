@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SCS Platform — Конструктор симуляций (Блоки + Python)</title>
+  <title>SCS Platform — Конструктор симуляций (Блоки + Кванторы + Python)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../shared/latex.css?v=1" />
-  <link rel="stylesheet" href="simulations.css?v=4" />
+  <link rel="stylesheet" href="simulations.css?v=5" />
 </head>
 <body>
   <!-- Верхняя панель -->
@@ -38,9 +38,9 @@
   <!-- Вкладки симуляций (как в блокноте / редакторе) -->
   <div class="sim-tabs-strip" id="sim-tabs-strip" role="tablist" aria-label="Симуляции"></div>
 
-  <!-- 3-колоночная студия Scratch + Живой Python + Результат -->
+  <!-- 3-колоночная студия Блоки + Кванторы + Живой Python + Результат -->
   <div class="studio-workspace">
-    <!-- КОЛОНКА 1: Палитра Scratch-блоков + вкладка Цепочек -->
+    <!-- КОЛОНКА 1: Палитра блоков + вкладка Цепочек -->
     <aside class="palette-sidebar">
       <div class="sidebar-top-tabs">
         <div class="segmented full-w" id="left-tab-switch">
@@ -49,7 +49,7 @@
         </div>
       </div>
 
-      <!-- Вкладка Палитры Scratch -->
+      <!-- Вкладка Палитры блоков -->
       <div class="left-pane" id="left-pane-palette">
         <div class="cat-grid" id="palette-categories"></div>
         <div class="palette-search-wrap">
@@ -75,7 +75,7 @@
       </div>
     </aside>
 
-    <!-- КОЛОНКА 2: Пустой слайд / Холст Scratch-блоков + вкладка AI -->
+    <!-- КОЛОНКА 2: Пустой слайд / Холст блоков + вкладка AI -->
     <section class="canvas-column">
       <div class="col-toolbar">
         <div class="toolbar-group">
@@ -92,22 +92,23 @@
         </div>
       </div>
 
-      <!-- Режим 1: Scratch-холст (пустой слайд по умолчанию!) -->
-      <div class="scratch-stage-wrap" id="center-pane-blocks">
-        <div class="scratch-canvas" id="scratch-canvas" data-drop-root="true"></div>
+      <!-- Режим 1: Холст блоков (пустой слайд по умолчанию!) -->
+      <div class="blocks-stage-wrap" id="center-pane-blocks">
+        <div class="blocks-canvas" id="blocks-canvas" data-drop-root="true"></div>
       </div>
 
-      <!-- Режим 2: AI-ассистент (генерирует код и собирает Scratch-блоки) -->
+      <!-- Режим 2: AI-ассистент (генерирует код и собирает блоки) -->
       <div class="ai-stage-wrap hidden" id="center-pane-ai">
         <div class="ai-quick-prompts" id="ai-quick-prompts">
           <button type="button" class="flat-btn sm" data-ai-prompt="Сделай симуляцию орбиты планеты вокруг звезды с гравитацией и покадровой 2D-анимацией (draw_point, commit_frame) и графиком скорости.">Орбита планеты (2D)</button>
           <button type="button" class="flat-btn sm" data-ai-prompt="Сделай модель очереди в магазине на 120 минут со случайным приходом клиентов и графиком длины очереди.">Очередь клиентов</button>
           <button type="button" class="flat-btn sm" data-ai-prompt="Сделай модель Хотеллинга с 3 фирмами (A=0.15, B=0.5, C=0.85) и 2 классами потребителей (60% t=1.0, 40% t=4.5).">Хотеллинг (3 фирмы)</button>
+          <button type="button" class="flat-btn sm" data-ai-prompt="Сделай стохастическую симуляцию и проверь свойства траектории с помощью кванторов Q.globally, Q.eventually, Q.most, Q.expect и Q.argmax.">Анализ с кванторами</button>
           <button type="button" class="flat-btn sm" data-ai-prompt="Исправь ошибки и предупреждения песочницы в текущем Python-коде.">Исправить ошибки</button>
         </div>
         <div class="ai-chat-messages" id="sim-ai-messages">
           <div class="ai-msg assistant">
-            Опишите <strong>любую</strong> симуляцию (физику, биологию, экономику, вероятности, клеточный автомат) — я напишу безопасный Python-код и соберу из него перетаскиваемые блоки.
+            Опишите <strong>любую</strong> симуляцию (физику, биологию, экономику, кванторы, вероятности, клеточный автомат) — я напишу безопасный Python-код и соберу из него перетаскиваемые блоки.
           </div>
         </div>
         <form class="ai-chat-form" id="sim-ai-form">
@@ -223,7 +224,7 @@
     </section>
   </div>
 
-  <!-- Модалка создания своего Scratch-блока -->
+  <!-- Модалка создания своего блока -->
   <div class="modal-backdrop hidden" id="custom-block-modal">
     <div class="modal-card">
       <div class="modal-header">
@@ -299,8 +300,11 @@
 
   <script src="../config.js?v=2"></script>
   <script src="../shared/ai-chat.js?v=2"></script>
+  <script src="quantors/quantor-core.js?v=1"></script>
+  <script src="quantors/quantor-solvers.js?v=1"></script>
+  <script src="quantors/quantor-spatial.js?v=1"></script>
   <script src="sims-engine.js?v=3"></script>
-  <script src="sims-sandbox.js?v=1"></script>
+  <script src="sims-sandbox.js?v=2"></script>
   <script src="sims-blocks.js?v=2"></script>
   <script src="sims-ui.js?v=5"></script>
 </body>
