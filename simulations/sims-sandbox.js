@@ -1685,6 +1685,9 @@
     quantorsMod.exists_and = makeNative(([dom, pA, pB], _kw, line) => requireQuantors(line).exists_and(dom, toJsPred(pA, line), toJsPred(pB, line)));
     quantorsMod.iota = makeNative(([dom, pred], _kw, line) => requireQuantors(line).iota(dom, toJsPred(pred, line)));
     quantorsMod.hilbert_eps = makeNative(([dom, pred], _kw, line) => requireQuantors(line).hilbert_eps(dom, toJsPred(pred, line)));
+    quantorsMod.epsilon = quantorsMod.hilbert_eps;
+    quantorsMod.eps = quantorsMod.hilbert_eps;
+    quantorsMod.hilbert_epsilon = quantorsMod.hilbert_eps;
     quantorsMod.forall2 = makeNative(([domA, domB, rel], _kw, line) => requireQuantors(line).forall2(domA, domB, toJsPred(rel, line)));
     quantorsMod.forall_exists = makeNative(([domA, domB, rel], _kw, line) => requireQuantors(line).forall_exists(domA, domB, toJsPred(rel, line)));
 
@@ -2153,6 +2156,10 @@
       exists_and: quantorsMod.exists_and,
       iota: quantorsMod.iota,
       hilbert_eps: quantorsMod.hilbert_eps,
+      hilbert_epsilon: quantorsMod.hilbert_eps,
+      epsilon: quantorsMod.hilbert_eps,
+      eps: quantorsMod.hilbert_eps,
+      "ε": quantorsMod.hilbert_eps,
       forall2: quantorsMod.forall2,
       forall_exists: quantorsMod.forall_exists,
       count_where: quantorsMod.count_where,

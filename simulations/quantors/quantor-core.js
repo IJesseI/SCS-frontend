@@ -127,15 +127,20 @@
     return count === 1 ? found : null;
   };
 
-  // Эпсилон-оператор выбора Гильберта: εx. P(x)
+  // Эпсилон-квантор (оператор выбора) Гильберта: εx. P(x)
+  // Возвращает некоторый свидетель x ∈ D с P(x); если такого нет — произвольный элемент D.
   Q.hilbert_eps = function (domain, pred) {
     const arr = toArray(domain);
     if (!arr.length) return null;
+    if (typeof pred !== "function") return arr[0];
     for (let i = 0; i < arr.length; i++) {
       if (pred(arr[i], i)) return arr[i];
     }
     return arr[0];
   };
+  Q.epsilon = Q.hilbert_eps;
+  Q.eps = Q.hilbert_eps;
+  Q.hilbert_epsilon = Q.hilbert_eps;
 
   // Бинарный квантор: ∀x ∈ A ∀y ∈ B: R(x, y)
   Q.forall2 = function (domA, domB, rel) {

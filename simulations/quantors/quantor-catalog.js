@@ -286,8 +286,8 @@
       (f, pad) => `${pad}${f.res || "the_x"} = Q.iota(${f.domain || "items"}, lambda ${f.x || "x"}: ${f.cond || "True"})`
     ),
     q_hilbert_eps: def(
-      "fol", "ε", "Эпсилон-оператор выбора Гильберта (εx. P)",
-      "Оператор выбора Гильберта: возвращает свидетель x ∈ D с P(x), а если такого нет — произвольный элемент из D.",
+      "fol", "ε", "Эпсилон-квантор Гильберта (εx. P)",
+      "Эпсилон-квантор (оператор выбора) Гильберта: возвращает свидетель x ∈ D с P(x), а если такого нет — произвольный элемент из D. Доступен как Q.hilbert_eps, Q.epsilon, Q.eps и Q.hilbert_epsilon.",
       "εx ∈ [1, 4, 6]: x > 3  ⇒  4",
       ["ε", { f: "x", w: 34 }, "∈", { f: "domain", w: 68 }, ":", { f: "cond", w: 112 }, "→", { f: "res", w: 52 }],
       { x: "x", domain: "items", cond: "x > 3", res: "wit" },
@@ -906,9 +906,10 @@
     if (qn === "big_or") return createBlock("q_big_or", { res: varName, vals: exprToSource(a[0]) || "checks" });
 
     // 2. Классические (1-го порядка)
-    if (["forall", "exists", "not_exists", "exists_unique", "at_most_one", "iota", "hilbert_eps"].includes(qn) && lam1(a[1])) {
+    if (["forall", "exists", "not_exists", "exists_unique", "at_most_one", "iota", "hilbert_eps", "hilbert_epsilon", "epsilon", "eps", "ε"].includes(qn) && lam1(a[1])) {
       const l = lam1(a[1]);
-      return createBlock(`q_${qn}`, { res: varName, domain: exprToSource(a[0]) || "items", x: l.x, cond: l.body });
+      const qKey = ["hilbert_eps", "hilbert_epsilon", "epsilon", "eps", "ε"].includes(qn) ? "hilbert_eps" : qn;
+      return createBlock(`q_${qKey}`, { res: varName, domain: exprToSource(a[0]) || "items", x: l.x, cond: l.body });
     }
     if ((qn === "forall_impl" || qn === "exists_and") && lam1(a[1]) && lam1(a[2])) {
       const l1 = lam1(a[1]), l2 = lam1(a[2]);
