@@ -1,4 +1,4 @@
-/* SCS Platform — Quantors Core: логические, кардинальные, агрегационные и стохастические кванторы */
+/* SCS Platform — Quantors Core: логические связки, классические, кардинальные, множественные и вероятностные кванторы */
 (function (global) {
   "use strict";
 
@@ -10,7 +10,38 @@
     throw new Error("Квантор ожидает итерируемую область определения (список / множество).");
   }
 
-  /* === 1. Классические логические кванторы === */
+  function itemKey(v) {
+    if (v === null) return "null";
+    const t = typeof v;
+    if (t === "number" || t === "string" || t === "boolean") return `${t}:${v}`;
+    try { return `obj:${JSON.stringify(v)}`; } catch { return `ref:${String(v)}`; }
+  }
+
+  /* === 1. Логические операции (пропозициональная логика / булевы связки) === */
+  Q.neg = (p) => !Boolean(p);
+  Q.conj = (p, q) => Boolean(p) && Boolean(q);
+  Q.disj = (p, q) => Boolean(p) || Boolean(q);
+  Q.impl = (p, q) => !Boolean(p) || Boolean(q);
+  Q.equiv = (p, q) => Boolean(p) === Boolean(q);
+  Q.xor = (p, q) => Boolean(p) !== Boolean(q);
+  Q.nand = (p, q) => !(Boolean(p) && Boolean(q));
+  Q.nor = (p, q) => !(Boolean(p) || Boolean(q));
+  Q.nimpl = (p, q) => Boolean(p) && !Boolean(q);
+  Q.conv_impl = (p, q) => Boolean(p) || !Boolean(q);
+
+  Q.big_and = function (vals) {
+    const arr = toArray(vals);
+    for (let i = 0; i < arr.length; i++) if (!arr[i]) return false;
+    return true;
+  };
+
+  Q.big_or = function (vals) {
+    const arr = toArray(vals);
+    for (let i = 0; i < arr.length; i++) if (arr[i]) return true;
+    return false;
+  };
+
+  /* === 2. Классические логические кванторы (логика 1-го порядка) === */
   Q.forall = function (domain, pred) {
     const arr = toArray(domain);
     for (let i = 0; i < arr.length; i++) {
@@ -43,7 +74,88 @@
     return count === 1;
   };
 
-  /* === 2. Кардинальные кванторы численности === */
+  Q.at_most_one = function (domain, pred) {
+    const arr = toArray(domain);
+    let count = 0;
+    for (let i = 0; i < arr.length; i++) {
+      if (pred(arr[i], i)) {
+        count++;
+        if (count > 1) return false;
+      }
+    }
+    return true;
+  };
+
+  // Ограниченный квантор всеобщности: ∀x ∈ D: A(x) → B(x)
+  Q.forall_impl = function (domain, predA, predB) {
+    const arr = toArray(domain);
+    for (let i = 0; i < arr.length; i++) {
+      if (predA(arr[i], i) && !predB(arr[i], i)) return false;
+    }
+    return true;
+  };
+
+  // Ограниченный квантор существования: ∃x ∈ D: A(x) ∧ B(x)
+  Q.exists_and = function (domain, predA, predB) {
+    const arr = toArray(domain);
+    for (let i = 0; i < arr.length; i++) {
+      if (predA(arr[i], i) && predB(arr[i], i)) return true;
+    }
+    return false;
+  };
+
+  // Оператор определённой дескрипции Пеано–Рассела: ιx. P(x)
+  Q.iota = function (domain, pred) {
+    const arr = toArray(domain);
+    let found = null;
+    let count = 0;
+    for (let i = 0; i < arr.length; i++) {
+      if (pred(arr[i], i)) {
+        count++;
+        if (count > 1) return null;
+        found = arr[i];
+      }
+    }
+    return count === 1 ? found : null;
+  };
+
+  // Эпсилон-оператор выбора Гильберта: εx. P(x)
+  Q.hilbert_eps = function (domain, pred) {
+    const arr = toArray(domain);
+    if (!arr.length) return null;
+    for (let i = 0; i < arr.length; i++) {
+      if (pred(arr[i], i)) return arr[i];
+    }
+    return arr[0];
+  };
+
+  // Бинарный квантор: ∀x ∈ A ∀y ∈ B: R(x, y)
+  Q.forall2 = function (domA, domB, rel) {
+    const a = toArray(domA);
+    const b = toArray(domB);
+    for (let i = 0; i < a.length; i++) {
+      for (let j = 0; j < b.length; j++) {
+        if (!rel(a[i], b[j])) return false;
+      }
+    }
+    return true;
+  };
+
+  // Кванторная альтернация: ∀x ∈ A ∃y ∈ B: R(x, y)
+  Q.forall_exists = function (domA, domB, rel) {
+    const a = toArray(domA);
+    const b = toArray(domB);
+    for (let i = 0; i < a.length; i++) {
+      let ok = false;
+      for (let j = 0; j < b.length; j++) {
+        if (rel(a[i], b[j])) { ok = true; break; }
+      }
+      if (!ok) return false;
+    }
+    return true;
+  };
+
+  /* === 3. Кардинальные и обобщённые кванторы (Мостовский–Линдстрём–Решер–Хэртиг) === */
   Q.count_where = function (domain, pred) {
     const arr = toArray(domain);
     let count = 0;
@@ -66,6 +178,19 @@
     return count >= need;
   };
 
+  Q.at_most = function (domain, k, pred) {
+    const arr = toArray(domain);
+    const limit = Math.max(0, Number(k) || 0);
+    let count = 0;
+    for (let i = 0; i < arr.length; i++) {
+      if (pred(arr[i], i)) {
+        count++;
+        if (count > limit) return false;
+      }
+    }
+    return true;
+  };
+
   Q.exactly = function (domain, k, pred) {
     const arr = toArray(domain);
     const need = Math.max(0, Number(k) || 0);
@@ -79,13 +204,44 @@
     return count === need;
   };
 
+  Q.between_count = function (domain, a, b, pred) {
+    const c = Q.count_where(domain, pred);
+    return c >= Number(a) && c <= Number(b);
+  };
+
   Q.most = function (domain, pred, threshold = 0.5) {
     const arr = toArray(domain);
     if (!arr.length) return false;
     return Q.count_where(arr, pred) / arr.length >= Number(threshold);
   };
 
-  /* === 3. Взвешенные и агрегационные кванторы === */
+  // Квантор Решера (строгое большинство: |P| > |¬P|)
+  Q.majority = function (domain, pred) {
+    const arr = toArray(domain);
+    if (!arr.length) return false;
+    return Q.count_where(arr, pred) * 2 > arr.length;
+  };
+
+  // Модульный квантор счёта: |{x : P(x)}| ≡ r (mod m)
+  Q.parity_mod = function (domain, m, r, pred) {
+    const mod = Math.max(1, Math.trunc(Number(m) || 2));
+    const rem = ((Math.trunc(Number(r) || 0) % mod) + mod) % mod;
+    return Q.count_where(domain, pred) % mod === rem;
+  };
+
+  // Квантор равномощности Хэртига (1962): |{x: A(x)}| == |{x: B(x)}|
+  Q.hartig = function (domain, predA, predB) {
+    const arr = toArray(domain);
+    return Q.count_where(arr, predA) === Q.count_where(arr, predB);
+  };
+
+  // Сравнительный квантор Решера: |{x: A(x)}| > |{x: B(x)}|
+  Q.more_than = function (domain, predA, predB) {
+    const arr = toArray(domain);
+    return Q.count_where(arr, predA) > Q.count_where(arr, predB);
+  };
+
+  /* === 4. Теоретико-множественные и алгебраические кванторы === */
   Q.filter = function (domain, pred) {
     const arr = toArray(domain);
     const out = [];
@@ -106,6 +262,61 @@
     return total;
   };
 
+  Q.prod = function (domain, fn = null) {
+    const arr = toArray(domain);
+    let acc = 1;
+    for (let i = 0; i < arr.length; i++) {
+      acc *= fn ? Number(fn(arr[i], i)) : Number(arr[i]);
+    }
+    return acc;
+  };
+
+  Q.subset_pred = function (domain, predA, predB) {
+    return Q.forall_impl(domain, predA, predB);
+  };
+
+  Q.disjoint_pred = function (domain, predA, predB) {
+    return !Q.exists_and(domain, predA, predB);
+  };
+
+  Q.map_set = function (domain, fn) {
+    const arr = toArray(domain);
+    return arr.map((x, i) => fn(x, i));
+  };
+
+  Q.set_union = function (domA, domB) {
+    const seen = new Set();
+    const out = [];
+    for (const x of [...toArray(domA), ...toArray(domB)]) {
+      const k = itemKey(x);
+      if (!seen.has(k)) { seen.add(k); out.push(x); }
+    }
+    return out;
+  };
+
+  Q.set_inter = function (domA, domB) {
+    const bKeys = new Set(toArray(domB).map(itemKey));
+    const seen = new Set();
+    const out = [];
+    for (const x of toArray(domA)) {
+      const k = itemKey(x);
+      if (bKeys.has(k) && !seen.has(k)) { seen.add(k); out.push(x); }
+    }
+    return out;
+  };
+
+  Q.set_diff = function (domA, domB) {
+    const bKeys = new Set(toArray(domB).map(itemKey));
+    const seen = new Set();
+    const out = [];
+    for (const x of toArray(domA)) {
+      const k = itemKey(x);
+      if (!bKeys.has(k) && !seen.has(k)) { seen.add(k); out.push(x); }
+    }
+    return out;
+  };
+
+  /* === 5. Вероятностные, статистические и теоретико-информационные кванторы === */
   Q.expect = function (domain, fn, weightFn = null) {
     const arr = toArray(domain);
     if (!arr.length) return 0;
@@ -135,6 +346,10 @@
     return wSum > 0 ? acc / wSum : 0;
   };
 
+  Q.stddev = function (domain, fn, weightFn = null) {
+    return Math.sqrt(Math.max(0, Q.variance(domain, fn, weightFn)));
+  };
+
   Q.quantile = function (domain, alpha = 0.5, fn = null) {
     const arr = toArray(domain);
     if (!arr.length) return 0;
@@ -147,11 +362,39 @@
     return vals[lo] + (vals[hi] - vals[lo]) * (pos - lo);
   };
 
-  /* === 4. Вероятностные / стохастические кванторы === */
   Q.prob = function (samples, pred) {
     const arr = toArray(samples);
     if (!arr.length) return 0;
     return Q.count_where(arr, pred) / arr.length;
+  };
+
+  Q.cond_prob = function (samples, predA, predB) {
+    const arr = toArray(samples);
+    let bCount = 0;
+    let abCount = 0;
+    for (let i = 0; i < arr.length; i++) {
+      if (predB(arr[i], i)) {
+        bCount++;
+        if (predA(arr[i], i)) abCount++;
+      }
+    }
+    return bCount > 0 ? abCount / bCount : 0;
+  };
+
+  Q.entropy = function (samples) {
+    const arr = toArray(samples);
+    if (!arr.length) return 0;
+    const freq = new Map();
+    for (const x of arr) {
+      const k = itemKey(x);
+      freq.set(k, (freq.get(k) || 0) + 1);
+    }
+    let h = 0;
+    for (const c of freq.values()) {
+      const p = c / arr.length;
+      if (p > 0) h -= p * Math.log2(p);
+    }
+    return h;
   };
 
   Q.sample = function (domain, rng = Math.random) {

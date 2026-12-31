@@ -1,4 +1,4 @@
-/* SCS Platform — Quantors Spatial: окрестности, ближайший сосед, градиент и лапласиан */
+/* SCS Platform — Quantors Spatial: окрестности, метрический шар, ближайший сосед, диаметр, градиент и лапласиан */
 (function (global) {
   "use strict";
 
@@ -11,8 +11,8 @@
     let nx = x;
     let ny = y;
     if (wrap) {
-      nx = (nx + w) % w;
-      ny = (ny + h) % h;
+      nx = ((nx % w) + w) % w;
+      ny = ((ny % h) + h) % h;
     } else if (nx < 0 || nx >= w || ny < 0 || ny >= h) {
       return 0;
     }
@@ -35,6 +35,37 @@
     if (!arr.length) return null;
     const metric = distFn || ((a, b) => Math.abs(Number(a) - Number(b)));
     return Q.argmin(arr, (c) => metric(point, c));
+  };
+
+  // Замкнутый метрический шар B_r(p) = {x ∈ S | d(p, x) <= r}
+  Q.ball = function (point, radius, candidates, distFn) {
+    const arr = Array.isArray(candidates) ? candidates : Array.from(candidates || []);
+    const r = Math.max(0, Number(radius) || 0);
+    const metric = distFn || ((a, b) => Math.abs(Number(a) - Number(b)));
+    return arr.filter((c) => metric(point, c) <= r);
+  };
+
+  // Диаметр множества diam(S) = sup_{x, y ∈ S} d(x, y)
+  Q.diameter = function (domain, distFn) {
+    const arr = Array.isArray(domain) ? domain : Array.from(domain || []);
+    if (arr.length < 2) return 0;
+    if (!distFn) {
+      let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i < arr.length; i++) {
+        const v = Number(arr[i]);
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+      return Math.max(0, hi - lo);
+    }
+    let best = 0;
+    for (let i = 0; i < arr.length; i++) {
+      for (let j = i + 1; j < arr.length; j++) {
+        const d = Number(distFn(arr[i], arr[j]));
+        if (d > best) best = d;
+      }
+    }
+    return best;
   };
 
   // Дискретный градиент ∇f(x, y)
