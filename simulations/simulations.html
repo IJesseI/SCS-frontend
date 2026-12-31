@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SCS Platform — Симуляции</title>
+  <title>SCS Platform — Студия симуляций</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="simulations.css?v=2" />
+  <link rel="stylesheet" href="../shared/latex.css?v=1" />
+  <link rel="stylesheet" href="simulations.css?v=3" />
 </head>
 <body>
   <!-- Верхняя панель -->
@@ -22,10 +23,11 @@
     </div>
 
     <div class="topbar-right">
-      <button type="button" class="flat-btn accent-outline" id="btn-run-chain" title="Последовательно запустить все связанные симуляции от входов к выходам">⚡ Запустить цепочку</button>
+      <button type="button" class="flat-btn accent-outline" id="btn-open-templates" title="Библиотека готовых моделей и шаблонов">📚 Шаблоны</button>
+      <button type="button" class="flat-btn accent-outline" id="btn-run-chain" title="Последовательно запустить все связанные симуляции от входов к выходам">⚡ Цепочка</button>
       <button type="button" class="flat-btn primary" id="btn-run-active" title="Рассчитать текущую симуляцию (Ctrl+Enter)">▶ Запустить</button>
-      <button type="button" class="flat-btn ghost" id="btn-python-contract" title="Готовый шаблон FastAPI / Python для бэкенда">Python API</button>
-      <button type="button" class="flat-btn ghost" id="btn-export-workspace" title="Экспорт всех симуляций в JSON">Экспорт JSON</button>
+      <button type="button" class="flat-btn ghost" id="btn-python-contract" title="Контракт изолированной Python-песочницы для бэкенда">Sandbox API</button>
+      <button type="button" class="flat-btn ghost" id="btn-export-workspace" title="Экспорт всех симуляций в JSON">Экспорт</button>
       <button type="button" class="flat-btn ghost" id="btn-import-workspace" title="Импорт проекта симуляций из JSON">Импорт</button>
       <button type="button" class="flat-btn ghost" id="btn-theme-toggle" title="Переключить тему">Тема</button>
     </div>
@@ -36,9 +38,9 @@
   <!-- Полоса вкладок симуляций -->
   <div class="sim-tabs-strip" id="sim-tabs-strip" role="tablist" aria-label="Симуляции"></div>
 
-  <!-- Основной макет: Левый список и цепочка | Центр (Визуализация / Текстовый итог) | Правая панель параметров -->
+  <!-- Основной макет: Левый список + Цепочка | Центр (Визуализация / Текстовый итог) | Правая Студия (Блоки ↔ Код Python ↔ AI) -->
   <div class="sim-workspace">
-    <!-- Левая колонка: список симуляций и схема цепочки -->
+    <!-- Левая колонка -->
     <aside class="sim-sidebar">
       <div class="panel-header">
         <span class="panel-title" id="sims-count-title">Симуляции (1)</span>
@@ -53,25 +55,23 @@
       <div class="pipeline-box" id="pipeline-box"></div>
     </aside>
 
-    <!-- Центральная область: переключатель режима отображения + сцена -->
+    <!-- Центральная область вывода -->
     <main class="sim-main">
-      <!-- Верхняя панель управления выводом -->
       <div class="sim-toolbar">
         <div class="toolbar-group">
           <input type="text" id="sim-name-input" class="sim-name-input" placeholder="Название симуляции..." />
           <span class="sim-model-badge" id="sim-model-badge">Игра в жизнь</span>
+          <span class="sim-paradigm-badge" id="sim-paradigm-badge">step</span>
           <span class="sim-link-badge hidden" id="sim-link-badge"></span>
         </div>
 
         <div class="toolbar-group">
-          <!-- Главный переключатель: Анимация / Текстовый итог / Оба -->
           <div class="segmented" id="output-mode-switch" role="group" aria-label="Режим результата">
-            <button type="button" class="seg-btn active" data-out-mode="animation">Анимация</button>
+            <button type="button" class="seg-btn active" data-out-mode="animation">Анимация / Графика</button>
             <button type="button" class="seg-btn" data-out-mode="text">Текстовый итог</button>
-            <button type="button" class="seg-btn" data-out-mode="split">Анимация + Итог</button>
+            <button type="button" class="seg-btn" data-out-mode="split">Оба сразу</button>
           </div>
 
-          <!-- Переключатель стиля визуализации для режима анимации -->
           <div class="segmented" id="visual-style-switch" role="group" aria-label="Вид поля">
             <button type="button" class="seg-btn active" data-vis-style="canvas">Canvas</button>
             <button type="button" class="seg-btn" data-vis-style="ascii">Консоль (ASCII)</button>
@@ -79,13 +79,19 @@
         </div>
       </div>
 
-      <!-- Рабочая сцена -->
+      <!-- Плашка умной деградации (render_mode: "text_only") -->
+      <div class="degradation-banner hidden" id="degradation-banner">
+        <div class="degradation-text" id="degradation-text"></div>
+        <button type="button" class="flat-btn sm" id="btn-force-visual">Показать графику всё равно</button>
+      </div>
+
+      <!-- Сцена результата -->
       <div class="sim-stage-split" id="sim-stage-split">
-        <!-- Панель анимации и плеера -->
+        <!-- Панель графики / анимации -->
         <section class="sim-pane sim-anim-pane" id="sim-anim-pane">
-          <div class="player-bar">
+          <div class="player-bar" id="player-bar">
             <div class="player-controls">
-              <button type="button" class="flat-btn sm primary" id="btn-play-pause" title="Запустить / остановить воспроизведение (Пробел)">▶ Пуск</button>
+              <button type="button" class="flat-btn sm primary" id="btn-play-pause" title="Пуск / Пауза (Пробел)">▶ Пуск</button>
               <button type="button" class="flat-btn sm" id="btn-step-prev" title="Шаг назад">←</button>
               <button type="button" class="flat-btn sm" id="btn-step-next" title="Шаг вперёд">→</button>
               <button type="button" class="flat-btn sm" id="btn-step-reset" title="К начальному кадру">⏮</button>
@@ -93,7 +99,7 @@
             </div>
 
             <div class="player-sliders">
-              <label class="inline-range" title="Скорость воспроизведения (кадров в секунду)">
+              <label class="inline-range" title="Скорость воспроизведения (FPS)">
                 <span>FPS: <strong id="fps-val">12</strong></span>
                 <input type="range" id="fps-slider" min="1" max="30" value="12" />
               </label>
@@ -101,26 +107,24 @@
             </div>
           </div>
 
-          <div class="timeline-row">
+          <div class="timeline-row" id="timeline-row">
             <input type="range" id="frame-scrubber" min="0" max="0" value="0" />
           </div>
 
-          <!-- Поле визуализации (Canvas или Консоль ASCII) -->
           <div class="viewport-box" id="viewport-box">
             <canvas id="sim-canvas" class="sim-canvas"></canvas>
             <pre id="sim-ascii" class="sim-ascii hidden"></pre>
             <div class="viewport-hint" id="viewport-hint">Кликните или проведите мышью по полю, чтобы нарисовать клетки вручную</div>
           </div>
 
-          <!-- Живой мини-график динамики и ключевые метрики шага -->
           <div class="metrics-strip">
             <div class="kpi-row" id="sim-kpi-row"></div>
             <div class="sparkline-card">
               <div class="sparkline-head">
-                <span id="sparkline-title">Динамика популяции по шагам</span>
+                <span id="sparkline-title">Динамика по шагам</span>
                 <span id="sparkline-meta" class="muted"></span>
               </div>
-              <canvas id="sim-chart-canvas" class="sim-chart-canvas" width="600" height="86"></canvas>
+              <canvas id="sim-chart-canvas" class="sim-chart-canvas" width="600" height="76"></canvas>
             </div>
           </div>
         </section>
@@ -130,13 +134,13 @@
           <div class="report-toolbar">
             <div class="segmented" id="report-tab-switch">
               <button type="button" class="seg-btn active" data-rep-tab="summary">Текстовый отчёт</button>
-              <button type="button" class="seg-btn" data-rep-tab="ascii">Финальный ASCII-кадр</button>
-              <button type="button" class="seg-btn" data-rep-tab="json">Выход JSON (для цепочки)</button>
+              <button type="button" class="seg-btn" data-rep-tab="ascii">ASCII-снимок</button>
+              <button type="button" class="seg-btn" data-rep-tab="json">JSON (вывод)</button>
             </div>
             <div class="report-actions">
               <button type="button" class="flat-btn sm accent-outline" id="btn-copy-report">Копировать</button>
-              <button type="button" class="flat-btn sm" id="btn-download-txt">Скачать .txt</button>
-              <button type="button" class="flat-btn sm" id="btn-create-chained" title="Создать новую симуляцию, на вход которой сразу подан вывод этой">+ Использовать как вход →</button>
+              <button type="button" class="flat-btn sm" id="btn-download-txt">Скачать</button>
+              <button type="button" class="flat-btn sm" id="btn-create-chained" title="Создать новую симуляцию, на вход которой подан вывод этой">+ Вход для новой →</button>
             </div>
           </div>
 
@@ -146,28 +150,89 @@
       </div>
     </main>
 
-    <!-- Правая панель: параметры и входные данные (включая цепочку из другой симуляции) -->
-    <aside class="sim-inspector">
-      <div class="panel-header">
-        <span class="panel-title">Параметры и вход</span>
+    <!-- Правая Студия: Единый движок — 3 входа (Блоки ↔ Код Python ↔ AI-ассистент) -->
+    <aside class="sim-studio-panel">
+      <div class="studio-tabs-header">
+        <div class="segmented studio-mode-switch" id="studio-mode-switch" role="tablist">
+          <button type="button" class="seg-btn active" data-studio-mode="blocks">🧩 Блоки</button>
+          <button type="button" class="seg-btn" data-studio-mode="code">💻 Код Python</button>
+          <button type="button" class="seg-btn" data-studio-mode="ai">✨ AI (Gemini)</button>
+        </div>
       </div>
-      <div class="inspector-body" id="sim-inspector-body"></div>
+
+      <!-- Вкладка 1: Визуальный редактор блоков (Scratch-стиль) -->
+      <div class="studio-pane" id="studio-pane-blocks">
+        <div class="inspector-body" id="sim-inspector-body"></div>
+      </div>
+
+      <!-- Вкладка 2: Кодовый режим (Python scs_sim с номерами строк и обратным мостом в Блоки) -->
+      <div class="studio-pane hidden" id="studio-pane-code">
+        <div class="code-toolbar">
+          <span class="muted">SDK: <code>scs_sim</code> (двусторонний мост ↔ Блоки)</span>
+          <div style="display:flex;gap:5px;">
+            <button type="button" class="flat-btn sm" id="btn-code-to-blocks" title="Разобрать Python-код и обновить визуальные блоки">→ В блоки</button>
+            <button type="button" class="flat-btn sm primary" id="btn-code-run">▶ Выполнить</button>
+          </div>
+        </div>
+        <div class="code-editor-shell">
+          <pre class="code-gutter" id="code-gutter" aria-hidden="true">1</pre>
+          <textarea id="sim-code-editor" class="code-textarea" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+        </div>
+      </div>
+
+      <!-- Вкладка 3: AI-ассистент (генерация scs_sim кода, оптимизация в классы, исправление ошибок) -->
+      <div class="studio-pane hidden" id="studio-pane-ai">
+        <div class="ai-quick-prompts" id="ai-quick-prompts">
+          <button type="button" class="flat-btn sm" data-ai-prompt="Сделай модель Хотеллинга с тремя фирмами (A=0.15, B=0.5, C=0.85) и двумя классами потребителей: чувствительными к цене (60%, t=1.0) и чувствительными к расстоянию (40%, t=5.0).">Хотеллинг: 3 фирмы + 2 класса</button>
+          <button type="button" class="flat-btn sm" data-ai-prompt="Оптимизируй текущую модель: сгруппируй агентов в классы ConsumerClass или generate_classes и убери медленные циклы.">Оптимизировать в классы</button>
+          <button type="button" class="flat-btn sm" data-ai-prompt="Исправь ошибки и предупреждения валидатора в текущем коде scs_sim (проверь сумму долей = 1.0, позиции и издержки).">Исправить ошибки</button>
+        </div>
+        <div class="ai-chat-messages" id="sim-ai-messages">
+          <div class="ai-msg assistant">
+            Опишите экономическую или дискретную модель словами — я сгенерирую код на <code>scs_sim</code>, а вы сможете в один клик собрать из него визуальные блоки и запустить расчёт.
+          </div>
+        </div>
+        <form class="ai-chat-form" id="sim-ai-form">
+          <input type="text" id="sim-ai-input" class="insp-input" placeholder="Например: модель Салопа с 5 фирмами и F=80..." autocomplete="off" />
+          <button type="submit" class="flat-btn primary" id="sim-ai-send">→</button>
+        </form>
+      </div>
+
+      <!-- Живая панель пре-ран валидации (работает и в Блоках, и в Коде) -->
+      <div class="validation-bar is-ok" id="studio-validation-bar"></div>
     </aside>
   </div>
 
-  <!-- Модалка с готовым Python / FastAPI контрактом -->
+  <!-- Модалка библиотеки готовых шаблонов -->
+  <div class="modal-backdrop hidden" id="templates-modal">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h2>Библиотека шаблонов симуляций</h2>
+        <button type="button" class="icon-close" data-close-modal="templates-modal">&times;</button>
+      </div>
+      <div class="modal-desc">
+        Выберите готовый рабочий сценарий — он откроется в новой вкладке сразу с визуальными блоками и Python-кодом <code>scs_sim</code>.
+      </div>
+      <div class="templates-grid" id="templates-grid"></div>
+      <div class="modal-footer">
+        <button type="button" class="flat-btn" data-close-modal="templates-modal">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модалка с готовым Python / Docker Sandbox контрактом -->
   <div class="modal-backdrop hidden" id="python-modal">
     <div class="modal-card wide">
       <div class="modal-header">
-        <h2>Python-контракт для бэкенда SCS Platform</h2>
+        <h2>Контракт изолированной Python-песочницы (Docker + AST)</h2>
         <button type="button" class="icon-close" data-close-modal="python-modal">&times;</button>
       </div>
       <div class="modal-desc">
-        Сейчас симуляции считаются мгновенно в браузере (и работают даже офлайн), а формат данных полностью совместим с Python-бэкендом. Когда добавите эндпоинт <code>POST /api/simulations/run</code> на FastAPI + NumPy, страница сможет запускать расчёты и на сервере.
+        Все три режима студии (Блоки, Код, AI) сходятся в один Python-скрипт на базе <code>scs_sim</code>. Сейчас модели исполняются мгновенно в браузере, а для запуска произвольного Python-кода на сервере используйте эфемерный контейнер без сети и с AST-фильтром:
       </div>
       <pre class="code-modal-pre" id="python-contract-code"></pre>
       <div class="modal-footer">
-        <button type="button" class="flat-btn accent-outline" id="btn-copy-python">Копировать Python-код</button>
+        <button type="button" class="flat-btn accent-outline" id="btn-copy-python">Копировать код</button>
         <button type="button" class="flat-btn primary" data-close-modal="python-modal">Закрыть</button>
       </div>
     </div>
@@ -176,7 +241,10 @@
   <div class="toast" id="toast"></div>
 
   <script src="../config.js?v=2"></script>
-  <script src="sims-engine.js?v=2"></script>
-  <script src="sims-ui.js?v=2"></script>
+  <script src="../latex.js?v=10"></script>
+  <script src="../shared/ai-chat.js?v=2"></script>
+  <script src="sims-engine.js?v=3"></script>
+  <script src="sims-studio.js?v=1"></script>
+  <script src="sims-ui.js?v=3"></script>
 </body>
 </html>
