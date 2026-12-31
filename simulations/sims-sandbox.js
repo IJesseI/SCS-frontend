@@ -214,6 +214,8 @@
 
         // Двухсимвольные операторы
         const two = line.slice(pos, pos + 2);
+        if (two === "=>") { tokens.push({ type: "OP", value: "⇒", line: lineNo }); pos += 2; continue; }
+        if (two === "<>") { tokens.push({ type: "OP", value: "!=", line: lineNo }); pos += 2; continue; }
         if (["==", "!=", "<=", ">=", "**", "//", "+=", "-=", "*=", "/=", "%="].includes(two)) {
           tokens.push({ type: "OP", value: two, line: lineNo });
           pos += 2;
@@ -223,9 +225,17 @@
         // Односимвольные операторы, скобки и математические Unicode-операторы
         if (ch === "≥") { tokens.push({ type: "OP", value: ">=", line: lineNo }); pos++; continue; }
         if (ch === "≤") { tokens.push({ type: "OP", value: "<=", line: lineNo }); pos++; continue; }
-        if (ch === "≠") { tokens.push({ type: "OP", value: "!=", line: lineNo }); pos++; continue; }
-        if (ch === "−") { tokens.push({ type: "OP", value: "-", line: lineNo }); pos++; continue; }
+        if (ch === "≠" || ch === "≢") { tokens.push({ type: "OP", value: "!=", line: lineNo }); pos++; continue; }
+        if (ch === "≡") { tokens.push({ type: "OP", value: "==", line: lineNo }); pos++; continue; }
+        if (ch === "−" || ch === "–") { tokens.push({ type: "OP", value: "-", line: lineNo }); pos++; continue; }
         if (ch === "×" || ch === "·") { tokens.push({ type: "OP", value: "*", line: lineNo }); pos++; continue; }
+        if (ch === "÷" || ch === "∕") { tokens.push({ type: "OP", value: "/", line: lineNo }); pos++; continue; }
+        if (ch === "^") { tokens.push({ type: "OP", value: "**", line: lineNo }); pos++; continue; }
+        if (ch === "⇒" || ch === "→" || ch === "⟹") { tokens.push({ type: "OP", value: "⇒", line: lineNo }); pos++; continue; }
+        if (ch === "←" || ch === "⟸") { tokens.push({ type: "OP", value: "←", line: lineNo }); pos++; continue; }
+        if (ch === "↔" || ch === "⇔" || ch === "⟺") { tokens.push({ type: "OP", value: "↔", line: lineNo }); pos++; continue; }
+        if (ch === "⊆" || ch === "⊂" || ch === "⊊") { tokens.push({ type: "OP", value: "⊆", line: lineNo }); pos++; continue; }
+        if (ch === "⊇" || ch === "⊃" || ch === "⊋") { tokens.push({ type: "OP", value: "⊇", line: lineNo }); pos++; continue; }
         if (ch === "∧") { tokens.push({ type: "KW", value: "and", line: lineNo }); pos++; continue; }
         if (ch === "∨") { tokens.push({ type: "KW", value: "or", line: lineNo }); pos++; continue; }
         if (ch === "¬") { tokens.push({ type: "KW", value: "not", line: lineNo }); pos++; continue; }
@@ -263,9 +273,15 @@
   /* =====================================================================
      2. ПАРСЕР PYTHON → AST
      ===================================================================== */
-  function parseCode(source) {
+  function parseCode(source, options = {}) {
     const { tokens, rawLines } = tokenize(source);
     let idx = 0;
+    let mathExprDepth = 0;
+
+    function withMathExpr(fn) {
+      mathExprDepth++;
+      try { return fn(); } finally { mathExprDepth--; }
+    }
 
     const peek = (off = 0) => tokens[Math.min(tokens.length - 1, idx + off)];
     const matchOp = (val) => peek().type === "OP" && peek().value === val;
@@ -294,6 +310,21 @@
         skipNewlines();
       }
       return { type: "Program", body, rawLines };
+    }
+
+    function parseExpressionOnly() {
+      skipNewlines();
+      const expr = withMathExpr(() => parseExprOrTuple());
+      skipNewlines();
+      if (peek().type !== "EOF") {
+        throw new SandboxSyntaxError(`Лишний токен "${peek().value || peek().type}" после выражения (строка ${peek().line})`, peek().line);
+      }
+      return {
+        type: "Program",
+        body: [{ type: "ExprStmt", expr, line: expr.line, rawLine: (rawLines[(expr.line || 1) - 1] || "").trim() }],
+        rawLines,
+        expressionOnly: true
+      };
     }
 
     function parseSuite() {
@@ -349,7 +380,7 @@
         idx++;
         let value = null;
         if (peek().type !== "NEWLINE" && peek().type !== "EOF" && !matchOp(";")) {
-          value = parseExprOrTuple();
+          value = withMathExpr(() => parseExprOrTuple());
         }
         return { type: "Return", value, line, rawLine };
       }
@@ -360,14 +391,14 @@
       const left = parseExprOrTuple();
       if (matchOp("=")) {
         idx++;
-        const value = parseExprOrTuple();
+        const value = withMathExpr(() => parseExprOrTuple());
         return { type: "Assign", target: left, value, line, rawLine };
       }
       const augOps = ["+=", "-=", "*=", "/=", "//=", "%=", "**="];
       if (peek().type === "OP" && augOps.includes(peek().value)) {
         const op = peek().value.slice(0, -1);
         idx++;
-        const value = parseExpr();
+        const value = withMathExpr(() => parseExpr());
         return { type: "AugAssign", target: left, op, value, line, rawLine };
       }
       return { type: "ExprStmt", expr: left, line, rawLine };
@@ -420,14 +451,14 @@
 
     function parseIf() {
       const line = eat("KW", "if").line;
-      const test = parseExpr();
+      const test = withMathExpr(() => parseExpr());
       const body = parseSuite();
       const elifs = [];
       skipNewlines();
       while (matchKw("elif")) {
         const elLine = idx && peek().line;
         idx++;
-        const elTest = parseExpr();
+        const elTest = withMathExpr(() => parseExpr());
         const elBody = parseSuite();
         elifs.push({ test: elTest, body: elBody, line: elLine });
         skipNewlines();
@@ -448,14 +479,14 @@
         targets.push(eat("IDENT").value);
       }
       eat("KW", "in");
-      const iter = parseExpr();
+      const iter = withMathExpr(() => parseExpr());
       const body = parseSuite();
       return { type: "For", targets, iter, body, line };
     }
 
     function parseWhile() {
       const line = eat("KW", "while").line;
-      const test = parseExpr();
+      const test = withMathExpr(() => parseExpr());
       const body = parseSuite();
       return { type: "While", test, body, line };
     }
@@ -468,7 +499,7 @@
       while (!matchOp(")") && peek().type !== "EOF") {
         const pName = eat("IDENT").value;
         let defVal = null;
-        if (matchOp("=")) { idx++; defVal = parseExpr(); }
+        if (matchOp("=")) { idx++; defVal = withMathExpr(() => parseExpr()); }
         params.push({ name: pName, defaultValue: defVal });
         if (matchOp(",")) idx++;
         else break;
@@ -499,26 +530,38 @@
           while (peek().type !== "EOF") {
             const pName = eat("IDENT").value;
             let defVal = null;
-            if (matchOp("=")) { idx++; defVal = parseExpr(); }
+            if (matchOp("=")) { idx++; defVal = withMathExpr(() => parseExpr()); }
             params.push({ name: pName, defaultValue: defVal });
             if (matchOp(",")) idx++;
             else break;
           }
         }
         eat("OP", ":");
-        const body = parseExpr();
+        const body = withMathExpr(() => parseExpr());
         return { type: "Lambda", params, body, line };
       }
-      const expr = parseOr();
+      const expr = parseImpl();
       if (matchKw("if")) {
         const line = peek().line;
         idx++;
-        const test = parseOr();
+        const test = parseImpl();
         eat("KW", "else");
-        const orelse = parseExpr();
+        const orelse = withMathExpr(() => parseExpr());
         return { type: "Ternary", test, body: expr, orelse, line };
       }
       return expr;
+    }
+
+    function parseImpl() {
+      let left = parseOr();
+      while (matchOp("⇒") || matchOp("←") || matchOp("↔")) {
+        const tok = peek();
+        idx++;
+        const right = parseImpl();
+        const op = tok.value === "⇒" ? "impl" : tok.value === "←" ? "conv_impl" : "equiv";
+        left = { type: "BinOp", op, left, right, line: tok.line };
+      }
+      return left;
     }
 
     function parseOr() {
@@ -556,8 +599,8 @@
       const comparators = [];
       while (true) {
         const t = peek();
-        if (t.type === "OP" && ["==", "!=", "<", "<=", ">", ">="].includes(t.value)) {
-          ops.push(t.value); idx++; comparators.push(parseAdd()); continue;
+        if (t.type === "OP" && (["==", "!=", "<", "<=", ">", ">=", "⊆", "⊇"].includes(t.value) || (t.value === "=" && mathExprDepth > 0))) {
+          ops.push(t.value === "=" ? "==" : t.value); idx++; comparators.push(parseAdd()); continue;
         }
         if (matchKw("in")) { ops.push("in"); idx++; comparators.push(parseAdd()); continue; }
         if (matchKw("not") && peek(1).type === "KW" && peek(1).value === "in") {
@@ -634,17 +677,17 @@
             if (peek().type === "IDENT" && peek(1).type === "OP" && peek(1).value === "=") {
               const k = eat("IDENT").value;
               idx++;
-              kwargs.push({ key: k, value: parseExpr() });
+              kwargs.push({ key: k, value: withMathExpr(() => parseExpr()) });
             } else {
-              const argExpr = parseExpr();
+              const argExpr = withMathExpr(() => parseExpr());
               if (matchKw("for")) {
                 const genLine = argExpr.line;
                 idx++;
                 const target = eat("IDENT").value;
                 eat("KW", "in");
-                const iter = parseOr();
+                const iter = withMathExpr(() => parseImpl());
                 let cond = null;
-                if (matchKw("if")) { idx++; cond = parseExpr(); }
+                if (matchKw("if")) { idx++; cond = withMathExpr(() => parseExpr()); }
                 args.push({ type: "ListComp", expr: argExpr, target, iter, cond, line: genLine });
               } else {
                 args.push(argExpr);
@@ -661,14 +704,14 @@
           const line = peek().line;
           idx++;
           let start = null, stop = null, step = null, isSlice = false;
-          if (!matchOp(":")) start = parseExpr();
+          if (!matchOp(":")) start = withMathExpr(() => parseExpr());
           if (matchOp(":")) {
             isSlice = true;
             idx++;
-            if (!matchOp(":") && !matchOp("]")) stop = parseExpr();
+            if (!matchOp(":") && !matchOp("]")) stop = withMathExpr(() => parseExpr());
             if (matchOp(":")) {
               idx++;
-              if (!matchOp("]")) step = parseExpr();
+              if (!matchOp("]")) step = withMathExpr(() => parseExpr());
             }
           }
           eat("OP", "]");
@@ -696,14 +739,14 @@
         const line = t.line;
         idx++;
         if (matchOp(")")) { idx++; return { type: "Tuple", items: [], line }; }
-        const first = parseExpr();
+        const first = withMathExpr(() => parseExpr());
         if (matchKw("for")) {
           idx++;
           const target = eat("IDENT").value;
           eat("KW", "in");
-          const iter = parseOr();
+          const iter = withMathExpr(() => parseImpl());
           let cond = null;
-          if (matchKw("if")) { idx++; cond = parseExpr(); }
+          if (matchKw("if")) { idx++; cond = withMathExpr(() => parseExpr()); }
           eat("OP", ")");
           return { type: "ListComp", expr: first, target, iter, cond, line };
         }
@@ -712,7 +755,7 @@
           while (matchOp(",")) {
             idx++;
             if (matchOp(")")) break;
-            items.push(parseExpr());
+            items.push(withMathExpr(() => parseExpr()));
           }
           eat("OP", ")");
           return { type: "Tuple", items, line };
@@ -725,14 +768,14 @@
         const line = t.line;
         idx++;
         if (matchOp("]")) { idx++; return { type: "List", items: [], line }; }
-        const first = parseExpr();
+        const first = withMathExpr(() => parseExpr());
         if (matchKw("for")) {
           idx++;
           const target = eat("IDENT").value;
           eat("KW", "in");
-          const iter = parseOr();
+          const iter = withMathExpr(() => parseImpl());
           let cond = null;
-          if (matchKw("if")) { idx++; cond = parseExpr(); }
+          if (matchKw("if")) { idx++; cond = withMathExpr(() => parseExpr()); }
           eat("OP", "]");
           return { type: "ListComp", expr: first, target, iter, cond, line };
         }
@@ -740,7 +783,7 @@
         while (matchOp(",")) {
           idx++;
           if (matchOp("]")) break;
-          items.push(parseExpr());
+          items.push(withMathExpr(() => parseExpr()));
         }
         eat("OP", "]");
         return { type: "List", items, line };
@@ -751,9 +794,9 @@
         idx++;
         const entries = [];
         while (!matchOp("}") && peek().type !== "EOF") {
-          const key = parseExpr();
+          const key = withMathExpr(() => parseExpr());
           eat("OP", ":");
-          const val = parseExpr();
+          const val = withMathExpr(() => parseExpr());
           entries.push({ key, value: val });
           if (matchOp(",")) idx++;
           else break;
@@ -765,7 +808,7 @@
       throw new SandboxSyntaxError(`Неожиданный токен "${t.value || t.type}" в строке ${t.line}`, t.line);
     }
 
-    return parseProgram();
+    return options.expression ? parseExpressionOnly() : parseProgram();
   }
 
   /* =====================================================================
@@ -787,7 +830,7 @@
     }
   }
 
-  function validateCode(source) {
+  function validateCode(source, options = {}) {
     const errors = [];
     const warnings = [];
     const trimmed = String(source || "").trim();
@@ -797,7 +840,7 @@
 
     let ast = null;
     try {
-      ast = parseCode(source);
+      ast = parseCode(source, options);
     } catch (err) {
       errors.push({ line: err.line || 1, msg: err.message });
       return { ok: false, empty: false, errors, warnings, ast: null };
@@ -1729,7 +1772,7 @@
     }
 
     function evalSubExprSafe(exprStr, scope, line) {
-      const subVal = validateCode(exprStr);
+      const subVal = validateCode(exprStr, { expression: true });
       if (!subVal.ok) {
         throw new SandboxRuntimeError(`Ошибка в выражении множества «${exprStr}»: ${subVal.errors[0]?.msg || "синтаксис"}`, line);
       }
@@ -1788,7 +1831,7 @@
             varName = lhs;
           }
 
-          const subVal = validateCode(rhs);
+          const subVal = validateCode(rhs, { expression: true });
           if (!subVal.ok) {
             throw new SandboxRuntimeError(`Ошибка в условии «${rhs}»: ${subVal.errors[0]?.msg || "синтаксис"}`, line);
           }
@@ -2336,6 +2379,9 @@
           if (Number(b) === 0) throw new SandboxRuntimeError(`Остаток от деления на ноль (строка ${line})`, line);
           return ((Number(a) % Number(b)) + Number(b)) % Number(b);
         case "**": return Math.pow(Number(a), Number(b));
+        case "impl": return !isTruthy(a) || isTruthy(b);
+        case "conv_impl": return isTruthy(a) || !isTruthy(b);
+        case "equiv": return isTruthy(a) === isTruthy(b);
         default: throw new SandboxRuntimeError(`Неизвестный оператор ${op}`, line);
       }
     }
@@ -2506,21 +2552,38 @@
           return isTruthy(evalExpr(node.test, scope)) ? evalExpr(node.body, scope) : evalExpr(node.orelse, scope);
         case "Compare": {
           let left = evalExpr(node.left, scope);
+          const SQcmp = global.SCSQuantors;
+          const equalVals = (a, b) => {
+            if (a === b) return true;
+            if (Array.isArray(a) && Array.isArray(b)) {
+              return a.length === b.length && a.every((v, idx) => equalVals(v, b[idx]));
+            }
+            if (a && b && a.__scsType === "MathSet" && b.__scsType === "MathSet" && SQcmp && typeof SQcmp.set_eq === "function") {
+              return SQcmp.set_eq(a, b);
+            }
+            return false;
+          };
           for (let i = 0; i < node.ops.length; i++) {
             const right = evalExpr(node.comparators[i], scope);
             const op = node.ops[i];
             let ok = false;
-            if (op === "==") ok = left === right;
-            else if (op === "!=") ok = left !== right;
+            if (op === "==") ok = equalVals(left, right);
+            else if (op === "!=") ok = !equalVals(left, right);
             else if (op === "<") ok = left < right;
             else if (op === "<=") ok = left <= right;
             else if (op === ">") ok = left > right;
             else if (op === ">=") ok = left >= right;
             else if (op === "is") ok = left === right;
             else if (op === "is not") ok = left !== right;
+            else if (op === "⊆" || op === "⊇") {
+              const A = op === "⊆" ? left : right;
+              const B = op === "⊆" ? right : left;
+              if (SQcmp && typeof SQcmp.is_subset === "function") ok = SQcmp.is_subset(A, B);
+              else if (Array.isArray(A) && Array.isArray(B)) ok = A.every(v => B.some(w => equalVals(v, w)));
+            }
             else if (op === "in" || op === "not in") {
               let found = false;
-              if (Array.isArray(right)) found = right.includes(left);
+              if (Array.isArray(right)) found = right.some(v => equalVals(v, left));
               else if (right && right.__scsType === "MathSet") found = right.has(left);
               else if (typeof right === "string") found = right.includes(String(left));
               else if (right && right.__scsDict) found = Object.prototype.hasOwnProperty.call(right.map, String(left));
