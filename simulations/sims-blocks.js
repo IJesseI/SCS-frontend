@@ -14,7 +14,7 @@
     { id: "math", label: "Математика", color: "#16a34a" },
     { id: "scene", label: "2D / Сетка", color: "#2563eb" },
     { id: "econ", label: "Экономика", color: "#9333ea" },
-    { id: "output", label: "Вывод / Код", color: "#0891b2" },
+    { id: "output", label: "Вывод", color: "#0891b2" },
     { id: "custom", label: "Мои блоки", color: "#db2777" }
   ];
 
@@ -25,58 +25,78 @@
   const BLOCK_DEFS = {
     // --- Переменные ---
     var_set: {
-      cat: "vars", color: "#ea580c", title: "Задать переменную",
+      cat: "vars", color: "#ea580c", symbol: "x=", title: "Задать переменную",
+      desc: "Создаёт или перезаписывает переменную указанным числом, строкой или выражением.",
+      example: "Задать x = 10  →  x = 10",
       parts: ["Задать", { f: "name", w: 68 }, "=", { f: "expr", w: 120 }],
       defaults: { name: "x", expr: "10" }
     },
     var_change: {
-      cat: "vars", color: "#ea580c", title: "Изменить переменную",
+      cat: "vars", color: "#ea580c", symbol: "+=", title: "Изменить переменную",
+      desc: "Прибавляет (или вычитает при отрицательном значении) заданную величину к текущей переменной.",
+      example: "Изменить x на 1  →  x += 1",
       parts: ["Изменить", { f: "name", w: 68 }, "на", { f: "delta", w: 100 }],
       defaults: { name: "x", delta: "1" }
     },
     list_create: {
-      cat: "vars", color: "#ea580c", title: "Создать список",
+      cat: "vars", color: "#ea580c", symbol: "[ ]", title: "Создать список",
+      desc: "Создаёт новый пустой или заполненный список значений для сбора истории или работы с кванторами.",
+      example: "Список items = [1, 2, 3]",
       parts: ["Список", { f: "name", w: 72 }, "= [", { f: "items", w: 110 }, "]"],
       defaults: { name: "items", items: "" }
     },
     list_append: {
-      cat: "vars", color: "#ea580c", title: "Добавить в список",
+      cat: "vars", color: "#ea580c", symbol: "+[ ]", title: "Добавить в список",
+      desc: "Добавляет новое значение в конец существующего списка (удобно внутри цикла для накопления траектории).",
+      example: "В список history добавить val",
       parts: ["В список", { f: "list", w: 72 }, "добавить", { f: "expr", w: 115 }],
       defaults: { list: "items", expr: "x" }
     },
     upstream_get: {
-      cat: "vars", color: "#ea580c", title: "Взять вывод цепочки",
+      cat: "vars", color: "#ea580c", symbol: "←", title: "Взять вывод цепочки",
+      desc: "Загружает итоговые данные (KPI, последние значения графиков, логи) из предыдущей связанной симуляции.",
+      example: "upstream['last']['Спрос']",
       parts: ["Вход из цепочки →", { f: "var", w: 80 }],
       defaults: { var: "upstream" }
     },
 
     // --- Управление (C-блоки с вложенностью) ---
     repeat_n: {
-      cat: "control", color: "#d97706", title: "Повторить N раз",
+      cat: "control", color: "#d97706", symbol: "↻N", title: "Повторить N раз",
+      desc: "Повторяет вложенные блоки ровно N раз; счётчик шага (0, 1, ..., N−1) доступен в указанной переменной.",
+      example: "Повторить 60 раз (шаг t)",
       isContainer: true,
       parts: ["Повторить", { f: "count", w: 64 }, "раз  (шаг", { f: "var", w: 46 }, ")"],
       defaults: { count: "60", var: "t" }
     },
     for_range: {
-      cat: "control", color: "#d97706", title: "Цикл Для от..до",
+      cat: "control", color: "#d97706", symbol: "for", title: "Цикл Для от..до",
+      desc: "Перебирает целые числа от start до stop (не включая stop) с заданным шагом step.",
+      example: "Для i от 0 до 10 шаг 2 → 0, 2, 4, 6, 8",
       isContainer: true,
       parts: ["Для", { f: "var", w: 42 }, "от", { f: "start", w: 48 }, "до", { f: "stop", w: 54 }, "шаг", { f: "step", w: 42 }],
       defaults: { var: "i", start: "0", stop: "100", step: "1" }
     },
     while_cond: {
-      cat: "control", color: "#d97706", title: "Цикл Пока",
+      cat: "control", color: "#d97706", symbol: "while", title: "Цикл Пока",
+      desc: "Повторяет вложенные блоки, пока условие остаётся истинным (песочница защищает от бесконечного цикла).",
+      example: "Пока t < 50: t += 1",
       isContainer: true,
       parts: ["Пока", { f: "cond", w: 160 }],
       defaults: { cond: "t < 50" }
     },
     if_block: {
-      cat: "control", color: "#d97706", title: "Если ... то",
+      cat: "control", color: "#d97706", symbol: "if", title: "Если ... то",
+      desc: "Выполняет вложенные блоки только тогда, когда условие истинно (True). Удобно использовать после кванторов!",
+      example: "Если all_ok то { y = 7 }",
       isContainer: true,
       parts: ["Если", { f: "cond", w: 165 }, "то"],
       defaults: { cond: "x > 0" }
     },
     if_else_block: {
-      cat: "control", color: "#d97706", title: "Если ... Иначе",
+      cat: "control", color: "#d97706", symbol: "if/el", title: "Если ... Иначе",
+      desc: "Выполняет первую ветку при истинном условии, иначе — вторую ветку.",
+      example: "Если x > 0 то { y = 1 } иначе { y = -1 }",
       isContainer: true,
       hasElse: true,
       parts: ["Если", { f: "cond", w: 160 }, "то"],
@@ -85,54 +105,74 @@
 
     // --- Математика ---
     math_calc: {
-      cat: "math", color: "#16a34a", title: "Формула",
+      cat: "math", color: "#16a34a", symbol: "f(x)", title: "Формула",
+      desc: "Вычисляет произвольное математическое выражение (sin, cos, sqrt, exp, log, pi, π, **, abs, round) и записывает в переменную.",
+      example: "y = sin(t * 0.2) * 10",
       parts: ["Вычислить", { f: "var", w: 66 }, "=", { f: "formula", w: 170 }],
       defaults: { var: "y", formula: "sin(t * 0.2) * 10" }
     },
     rand_uniform: {
-      cat: "math", color: "#16a34a", title: "Случайное дробное",
+      cat: "math", color: "#16a34a", symbol: "U()", title: "Случайное дробное",
+      desc: "Генерирует равномерно распределённое дробное число на отрезке [min, max].",
+      example: "r = random.uniform(0, 1) ⇒ 0.639",
       parts: ["Случайное", { f: "var", w: 54 }, "от", { f: "min", w: 50 }, "до", { f: "max", w: 50 }],
       defaults: { var: "r", min: "0", max: "1" }
     },
     rand_int: {
-      cat: "math", color: "#16a34a", title: "Случайное целое",
+      cat: "math", color: "#16a34a", symbol: "Z()", title: "Случайное целое",
+      desc: "Генерирует случайное целое число от min до max включительно (например, бросок кубика 1..6).",
+      example: "n = random.randint(1, 6) ⇒ 4",
       parts: ["Целое случ.", { f: "var", w: 54 }, "от", { f: "min", w: 48 }, "до", { f: "max", w: 48 }],
       defaults: { var: "n", min: "1", max: "6" }
     },
     rand_seed: {
-      cat: "math", color: "#16a34a", title: "Фиксировать seed",
+      cat: "math", color: "#16a34a", symbol: "seed", title: "Фиксировать seed",
+      desc: "Фиксирует начальное зерно генератора случайных чисел для 100% воспроизводимости экспериментов.",
+      example: "random.seed(42)",
       parts: ["Задать seed генератора =", { f: "seed", w: 64 }],
       defaults: { seed: "42" }
     },
 
     // --- 2D-сцена и Клеточные сетки ---
     draw_point: {
-      cat: "scene", color: "#2563eb", title: "Точка на 2D-сцене",
+      cat: "scene", color: "#2563eb", symbol: "•", title: "Точка на 2D-сцене",
+      desc: "Рисует цветную точку с радиусом r в координатах (x, y) на 2D-сцене (обычно в диапазоне [0..100]).",
+      example: "draw_point(50, 50, '#38bdf8', 5)",
       parts: ["Точка x=", { f: "x", w: 58 }, "y=", { f: "y", w: 58 }, "цвет", { f: "color", w: 68 }, "r=", { f: "r", w: 38 }],
       defaults: { x: "50", y: "50", color: "#38bdf8", r: "5" }
     },
     draw_circle: {
-      cat: "scene", color: "#2563eb", title: "Круг / орбита",
+      cat: "scene", color: "#2563eb", symbol: "○", title: "Круг / орбита",
+      desc: "Рисует окружность с центром (x, y) и радиусом r на 2D-сцене.",
+      example: "draw_circle(50, 50, 25, '#818cf8')",
       parts: ["Круг x=", { f: "x", w: 54 }, "y=", { f: "y", w: 54 }, "r=", { f: "r", w: 44 }, "цвет", { f: "color", w: 68 }],
       defaults: { x: "50", y: "50", r: "25", color: "#818cf8" }
     },
     draw_line: {
-      cat: "scene", color: "#2563eb", title: "Линия 2D",
+      cat: "scene", color: "#2563eb", symbol: "╱", title: "Линия 2D",
+      desc: "Проводит отрезок от (x1, y1) до (x2, y2) указанного цвета на 2D-сцене.",
+      example: "draw_line(0, 0, 100, 100, '#94a3b8')",
       parts: ["Линия (", { f: "x1", w: 42 }, ",", { f: "y1", w: 42 }, ")→(", { f: "x2", w: 42 }, ",", { f: "y2", w: 42 }, ")", { f: "color", w: 64 }],
       defaults: { x1: "0", y1: "0", x2: "100", y2: "100", color: "#94a3b8" }
     },
     commit_frame: {
-      cat: "scene", color: "#2563eb", title: "Зафиксировать 2D-кадр",
+      cat: "scene", color: "#2563eb", symbol: "2D", title: "Зафиксировать 2D-кадр",
+      desc: "Сохраняет текущие нарисованные фигуры как один кадр 2D-анимации и переходит к следующему.",
+      example: "commit_frame() внутри цикла Повторить",
       parts: ["Сохранить кадр 2D-анимации"],
       defaults: {}
     },
     clear_scene: {
-      cat: "scene", color: "#2563eb", title: "Очистить 2D-сцену",
+      cat: "scene", color: "#2563eb", symbol: "CLR", title: "Очистить 2D-сцену",
+      desc: "Очищает 2D-холст перед отрисовкой нового кадра анимации.",
+      example: "clear_scene() в начале каждого шага",
       parts: ["Очистить текущую 2D-сцену"],
       defaults: {}
     },
     grid_create: {
-      cat: "scene", color: "#2563eb", title: "Создать 2D-сетку",
+      cat: "scene", color: "#2563eb", symbol: "Grid", title: "Создать 2D-сетку",
+      desc: "Создаёт двумерное клеточное поле размера W×H с выбранным начальным шаблоном (Пушка Госпера, Лес, Тепло и др.).",
+      example: "grid = Grid(44, 30, 'glider-gun')",
       parts: ["Сетка", { f: "var", w: 52 }, "=", { f: "w", w: 42 }, "×", { f: "h", w: 42 }, "шаблон", { f: "pattern", w: 108, kind: "select", opts: [
         { v: "glider-gun", l: "Пушка Госпера" },
         { v: "random", l: "Случайный" },
@@ -145,44 +185,60 @@
       defaults: { var: "grid", w: "44", h: "30", pattern: "glider-gun" }
     },
     grid_step_life: {
-      cat: "scene", color: "#2563eb", title: "Шаг автомата B/S",
+      cat: "scene", color: "#2563eb", symbol: "B/S", title: "Шаг автомата B/S",
+      desc: "Выполняет один шаг клеточного автомата (например, Игра в жизнь Конвея B3/S23).",
+      example: "grid.step_life('B3/S23')",
       parts: ["Шаг жизни", { f: "grid", w: 54 }, "правило", { f: "rule", w: 72 }],
       defaults: { grid: "grid", rule: "B3/S23" }
     },
     grid_step_diffuse: {
-      cat: "scene", color: "#2563eb", title: "Шаг диффузии",
+      cat: "scene", color: "#2563eb", symbol: "Δt", title: "Шаг диффузии",
+      desc: "Выполняет шаг 2D-диффузии тепла/концентрации по сетке с коэффициентом скорости rate.",
+      example: "grid.step_diffuse(0.22)",
       parts: ["Шаг диффузии", { f: "grid", w: 54 }, "скорость", { f: "rate", w: 54 }],
       defaults: { grid: "grid", rate: "0.22" }
     },
     grid_step_forest: {
-      cat: "scene", color: "#2563eb", title: "Шаг лесного пожара",
+      cat: "scene", color: "#2563eb", symbol: "Fire", title: "Шаг лесного пожара",
+      desc: "Обновляет сетку модели лесного пожара с вероятностью роста дерева pg и возгорания pf.",
+      example: "grid.step_forest(0.015, 0.002)",
       parts: ["Шаг пожара", { f: "grid", w: 54 }, "рост", { f: "pg", w: 52 }, "искра", { f: "pf", w: 52 }],
       defaults: { grid: "grid", pg: "0.015", pf: "0.002" }
     },
     grid_emit: {
-      cat: "scene", color: "#2563eb", title: "Записать кадр сетки",
+      cat: "scene", color: "#2563eb", symbol: "Emit", title: "Записать кадр сетки",
+      desc: "Добавляет текущее состояние 2D-сетки в покадровую анимацию результата.",
+      example: "emit_frame(grid)",
       parts: ["Записать кадр сетки", { f: "grid", w: 58 }],
       defaults: { grid: "grid" }
     },
 
     // --- Экономика / Рынки ---
     econ_consumer: {
-      cat: "econ", color: "#9333ea", title: "Класс потребителей",
+      cat: "econ", color: "#9333ea", symbol: "Cons", title: "Класс потребителей",
+      desc: "Добавляет когорту потребителей с долей рынка share и транспортными издержками t в список consumers.",
+      example: "consumers.append(ConsumerClass('Экономные', 0.6, 1.0, 50))",
       parts: ["В", { f: "list", w: 68 }, "+ Класс", { f: "name", w: 86 }, "доля", { f: "share", w: 46 }, "t=", { f: "t", w: 44 }],
       defaults: { list: "consumers", name: "Экономные", share: "0.6", t: "1.0" }
     },
     econ_gen_classes: {
-      cat: "econ", color: "#9333ea", title: "Сгенерировать N классов",
+      cat: "econ", color: "#9333ea", symbol: "Gen", title: "Сгенерировать N классов",
+      desc: "Создаёт масштабный набор из N когорт потребителей со случайными транспортными издержками в [tmin, tmax].",
+      example: "consumers = generate_classes(1500, 0.5, 6.5)",
       parts: ["Сгенерировать", { f: "count", w: 56 }, "классов →", { f: "var", w: 72 }, "t:", { f: "tmin", w: 40 }, "..", { f: "tmax", w: 40 }],
       defaults: { count: "1500", var: "consumers", tmin: "0.5", tmax: "6.5" }
     },
     econ_firm: {
-      cat: "econ", color: "#9333ea", title: "Фирма на рынке",
+      cat: "econ", color: "#9333ea", symbol: "Firm", title: "Фирма на рынке",
+      desc: "Добавляет фирму на отрезок [0; 1] в позиции pos с предельными издержками cost.",
+      example: "firms.append(Firm('A', 0.2, 10))",
       parts: ["В", { f: "list", w: 56 }, "+ Фирма", { f: "name", w: 44 }, "x=", { f: "pos", w: 46 }, "c=", { f: "cost", w: 46 }],
       defaults: { list: "firms", name: "A", pos: "0.2", cost: "10" }
     },
     econ_nash: {
-      cat: "econ", color: "#9333ea", title: "Равновесие Нэша (Хотеллинг)",
+      cat: "econ", color: "#9333ea", symbol: "Nash", title: "Равновесие Нэша (Хотеллинг)",
+      desc: "Вычисляет равновесные цены, доли рынка и прибыли фирм в линейном городе Хотеллинга.",
+      example: "res = optimize.nash_equilibrium(firms, consumers, market_size=1000)",
       parts: [
         "Нэш →", { f: "res", w: 50 },
         "фирмы", { f: "firms", w: 50 },
@@ -196,17 +252,23 @@
       defaults: { res: "res", firms: "firms", consumers: "consumers", L: "1000", quadratic: "False" }
     },
     econ_salop: {
-      cat: "econ", color: "#9333ea", title: "Круговой город Салопа",
+      cat: "econ", color: "#9333ea", symbol: "Salop", title: "Круговой город Салопа",
+      desc: "Рассчитывает равновесное число фирм N*, цену p* и прибыль на окружности при свободном входе.",
+      example: "res = optimize.salop_equilibrium(consumers, marginal_cost=10, fixed_cost=125)",
       parts: ["Салоп →", { f: "res", w: 50 }, "классы", { f: "consumers", w: 68 }, "c=", { f: "c", w: 42 }, "F=", { f: "F", w: 46 }],
       defaults: { res: "res", consumers: "consumers", c: "10", F: "125" }
     },
     econ_activity: {
-      cat: "econ", color: "#9333ea", title: "Вид хозяйства (Тюнен)",
+      cat: "econ", color: "#9333ea", symbol: "Crop", title: "Вид хозяйства (Тюнен)",
+      desc: "Добавляет сельскохозяйственную культуру с урожайностью Y, ценой p, себестоимостью c и тарифом f.",
+      example: "acts.append(Activity('Зерновые', 8, 14, 5, 1.0))",
       parts: ["В", { f: "list", w: 48 }, "+ Культура", { f: "name", w: 78 }, "Y=", { f: "Y", w: 36 }, "p=", { f: "p", w: 36 }, "c=", { f: "c", w: 36 }, "f=", { f: "f", w: 38 }],
       defaults: { list: "acts", name: "Зерновые", Y: "8", p: "14", c: "5", f: "1.0" }
     },
     econ_thunen: {
-      cat: "econ", color: "#9333ea", title: "Кольца Тюнена",
+      cat: "econ", color: "#9333ea", symbol: "Rings", title: "Кольца Тюнена",
+      desc: "Строит кривые земельной ренты и концентрические кольца размещения хозяйств вокруг центра.",
+      example: "res = optimize.thunen_rings(acts, max_dist=12)",
       parts: ["Кольца Тюнена →", { f: "res", w: 50 }, "культуры", { f: "acts", w: 56 }, "Rmax=", { f: "R", w: 44 }],
       defaults: { res: "res", acts: "acts", R: "12" }
     },
@@ -214,24 +276,88 @@
     // --- Кванторы и логические операции подключаются из SCSQuantorCatalog ---
     ...((global.SCSQuantorCatalog && global.SCSQuantorCatalog.BLOCKS) || {}),
 
-    // --- Вывод и кастомный код ---
+    // --- Интуитивные инструменты вывода ---
+    out_show: {
+      cat: "output", color: "#0891b2", symbol: "Ans", title: "Показать ответ / значение",
+      desc: "Самый простой способ вывести любой результат: показывает карточку сверху и сразу пишет строку в отчёт.",
+      example: "Показать Ответ y = 7  ⇒  карточка «Ответ y: 7»",
+      parts: ["Показать", { f: "label", w: 96 }, "=", { f: "expr", w: 120 }],
+      defaults: { label: "Ответ y", expr: "y" }
+    },
+    out_check: {
+      cat: "output", color: "#0891b2", symbol: "Да/Нет", title: "Показать проверку (Да / Нет)",
+      desc: "Специально для булевых результатов кванторов и логики: красиво выводит «Да (True)» или «Нет (False)».",
+      example: "Проверка «Все x ≥ 0»: all_ok ⇒ Да (True)",
+      parts: ["Проверка", { f: "label", w: 105 }, ":", { f: "cond", w: 100 }],
+      defaults: { label: "Условие верно", cond: "all_ok" }
+    },
+    out_show_set: {
+      cat: "output", color: "#0891b2", symbol: "{A}", title: "Показать множество",
+      desc: "Выводит формулу множества, его мощность |A| (число, ℵ₀ или 𝔠) и первые примеры элементов.",
+      example: "Показать множество A  ⇒  {∀x ∈ ℝ | x >= π} | 𝔠",
+      parts: ["Показать множество", { f: "label", w: 72 }, ":", { f: "domain", w: 80 }],
+      defaults: { label: "A", domain: "A" }
+    },
+    out_plot_fn: {
+      cat: "output", color: "#0891b2", symbol: "f(x)", title: "График функции y = f(x)",
+      desc: "Строит плавный график функции f(x) на отрезке [a, b] одним блоком — цикл писать не нужно!",
+      example: "График f(x) = sin(x) на [0, 10]",
+      parts: ["График", { f: "name", w: 66 }, "f(", { f: "x", w: 26 }, ")=", { f: "expr", w: 98 }, "на [", { f: "lo", w: 36 }, ",", { f: "hi", w: 36 }, "]"],
+      defaults: { name: "f(x)", x: "x", expr: "x**2", lo: "0", hi: "10" }
+    },
+    out_plot_series: {
+      cat: "output", color: "#0891b2", symbol: "▁▃▆", title: "График по списку / множеству",
+      desc: "Строит график сразу по всему готовому списку или множеству чисел без цикла.",
+      example: "График по списку history",
+      parts: ["График по списку", { f: "name", w: 86 }, "из", { f: "data", w: 82 }],
+      defaults: { name: "Значения", data: "history" }
+    },
+    out_bar: {
+      cat: "output", color: "#0891b2", symbol: "▌█", title: "Столбец диаграммы (сравнение)",
+      desc: "Добавляет столбец на столбчатую диаграмму — удобно сравнивать итоговые величины между собой.",
+      example: "Столбец «Итог y» = y  ⇒  столбчатый график",
+      parts: ["Столбец", { f: "label", w: 96 }, "=", { f: "expr", w: 105 }],
+      defaults: { label: "Показатель", expr: "y" }
+    },
     out_plot: {
-      cat: "output", color: "#0891b2", title: "Точка на график",
-      parts: ["График", { f: "series", w: 92 }, "значение =", { f: "expr", w: 120 }],
+      cat: "output", color: "#0891b2", symbol: "•—•", title: "Точка на график (в цикле)",
+      desc: "Добавляет одну точку к кривой графика — ставьте внутрь цикла «Повторить N раз», чтобы рисовать динамику по шагам.",
+      example: "В цикле: График «Рост» значение = x",
+      parts: ["Точка графика", { f: "series", w: 90 }, "=", { f: "expr", w: 112 }],
       defaults: { series: "Показатель", expr: "x" }
     },
     out_kpi: {
-      cat: "output", color: "#0891b2", title: "Метрика KPI",
-      parts: ["Метрика KPI", { f: "label", w: 96 }, "=", { f: "expr", w: 112 }],
-      defaults: { label: "Итог", expr: "round(x, 2)" }
+      cat: "output", color: "#0891b2", symbol: "KPI", title: "Карточка показателя (KPI)",
+      desc: "Выводит компактную числовую или текстовую карточку под графиком.",
+      example: "Метрика KPI «Итог» = round(y, 2)",
+      parts: ["Карточка", { f: "label", w: 96 }, "=", { f: "expr", w: 112 }],
+      defaults: { label: "Итог", expr: "y" }
+    },
+    out_table_row: {
+      cat: "output", color: "#0891b2", symbol: "Tbl", title: "Строка таблицы в отчёте",
+      desc: "Выводит аккуратную строку таблицы из двух значений в текстовый отчёт/лог.",
+      example: "Таблица: «Шаг 1» | x | y",
+      parts: ["Таблица", { f: "label", w: 80 }, ":", { f: "v1", w: 68 }, "|", { f: "v2", w: 68 }],
+      defaults: { label: "Строка", v1: "x", v2: "y" }
+    },
+    out_heading: {
+      cat: "output", color: "#0891b2", symbol: "H1", title: "Заголовок в отчёте",
+      desc: "Добавляет заметный текстовый заголовок-разделитель в отчёт и консольный лог.",
+      example: "Заголовок «Итоги проверки»",
+      parts: ["Заголовок отчёта", { f: "title", w: 170 }],
+      defaults: { title: "Результаты" }
     },
     out_print: {
-      cat: "output", color: "#0891b2", title: "Напечатать в лог",
+      cat: "output", color: "#0891b2", symbol: "Log", title: "Напечатать в лог",
+      desc: "Выводит произвольный текст, переменную или f-строку в консоль результата.",
+      example: "Печать в лог  y  или  f'y = {y}'",
       parts: ["Печать в лог", { f: "expr", w: 180 }],
-      defaults: { expr: 'f"Шаг {t}: x={x:.2f}"' }
+      defaults: { expr: "y" }
     },
     custom_code: {
-      cat: "output", color: "#475569", title: "Своя строка Python",
+      cat: "output", color: "#475569", symbol: "Py", title: "Своя строка Python",
+      desc: "Позволяет вставить любую произвольную строку безопасного кода Python прямо между блоками.",
+      example: "y = x * 2 + 1",
       parts: ["Python:", { f: "code", w: 235 }],
       defaults: { code: "# свой код Python" }
     }
@@ -416,6 +542,30 @@
         lines.push(`${pad}${f.res || "res"} = optimize.thunen_rings(${f.acts || "acts"}, max_dist=${f.R || "12"})`);
         break;
 
+      case "out_show":
+        lines.push(`${pad}show(${q(f.label || "Ответ")}, ${f.expr || "y"})`);
+        break;
+      case "out_check":
+        lines.push(`${pad}check(${q(f.label || "Условие верно")}, ${f.cond || "all_ok"})`);
+        break;
+      case "out_show_set":
+        lines.push(`${pad}show_set(${q(f.label || "A")}, ${f.domain || "A"})`);
+        break;
+      case "out_plot_fn":
+        lines.push(`${pad}plot_func(${q(f.name || "f(x)")}, lambda ${f.x || "x"}: ${f.expr || "x"}, ${f.lo || "0"}, ${f.hi || "10"})`);
+        break;
+      case "out_plot_series":
+        lines.push(`${pad}plot_series(${q(f.name || "Значения")}, ${f.data || "history"})`);
+        break;
+      case "out_bar":
+        lines.push(`${pad}bar(${q(f.label || "Показатель")}, ${f.expr || "0"})`);
+        break;
+      case "out_table_row":
+        lines.push(`${pad}table_row(${q(f.label || "Строка")}, ${f.v1 || "x"}, ${f.v2 || "y"})`);
+        break;
+      case "out_heading":
+        lines.push(`${pad}heading(${q(f.title || "Результаты")})`);
+        break;
       case "out_plot":
         lines.push(`${pad}plot(${q(f.series || "Серия")}, ${f.expr || "0"})`);
         break;
@@ -431,7 +581,9 @@
       default: {
         const bDef = BLOCK_DEFS[blk.type];
         if (bDef && typeof bDef.toPython === "function") {
-          lines.push(bDef.toPython(f, pad, q));
+          const out = bDef.toPython(f, pad, q, blk, indent, customDefs, blockToLines);
+          if (Array.isArray(out)) lines.push(...out);
+          else lines.push(out);
         } else {
           lines.push(`${pad}${f.code || "pass"}`);
         }
@@ -645,6 +797,22 @@
     if (stmt.type === "ExprStmt" && stmt.expr?.type === "Call") {
       const c = stmt.expr;
       const callee = exprToSource(c.callee);
+      if (callee === "show") return createBlock("out_show", { label: strVal(c.args[0], "Ответ"), expr: exprToSource(c.args[1]) || "y" });
+      if (callee === "check") return createBlock("out_check", { label: strVal(c.args[0], "Условие верно"), cond: exprToSource(c.args[1]) || "all_ok" });
+      if (callee === "show_set") return createBlock("out_show_set", { label: strVal(c.args[0], "A"), domain: exprToSource(c.args[1]) || "A" });
+      if (callee === "plot_func" && c.args[1]?.type === "Lambda") {
+        return createBlock("out_plot_fn", {
+          name: strVal(c.args[0], "f(x)"),
+          x: c.args[1].params?.[0]?.name || "x",
+          expr: exprToSource(c.args[1].body) || "x",
+          lo: exprToSource(c.args[2]) || "0",
+          hi: exprToSource(c.args[3]) || "10"
+        });
+      }
+      if (callee === "plot_series") return createBlock("out_plot_series", { name: strVal(c.args[0], "Значения"), data: exprToSource(c.args[1]) || "history" });
+      if (callee === "bar") return createBlock("out_bar", { label: strVal(c.args[0], "Показатель"), expr: exprToSource(c.args[1]) || "0" });
+      if (callee === "table_row") return createBlock("out_table_row", { label: strVal(c.args[0], "Строка"), v1: exprToSource(c.args[1]) || "x", v2: exprToSource(c.args[2]) || "y" });
+      if (callee === "heading") return createBlock("out_heading", { title: strVal(c.args[0], "Результаты") });
       if (callee === "plot") return createBlock("out_plot", { series: strVal(c.args[0], "Серия"), expr: exprToSource(c.args[1]) || "0" });
       if (callee === "kpi") return createBlock("out_kpi", { label: strVal(c.args[0], "KPI"), expr: exprToSource(c.args[1]) || "0" });
       if (callee === "print") return createBlock("out_print", { expr: c.args.map(exprToSource).join(", ") });
@@ -943,26 +1111,19 @@
       id: "tpl-math-sets",
       title: "Произвольные множества и кванторы (A = {∀x | x ≥ π})",
       badge: "Множества · Кванторы",
-      desc: "Задание бесконечного множества A = {∀x | x >= π}, целого множества B, пересечения A ∩ B, проверки принадлежности, ∀ и argmin на A.",
+      desc: "Задание бесконечного множества A = {∀x | x >= π}, проверка ∀x∈A, следствие (all_ok ⇒ y = 7), пересечение A ∩ B и понятный вывод результатов.",
       buildBlocks: () => [
         createBlock("q_set_notation", { spec: "{∀x | x >= π}", res: "A" }),
         createBlock("q_set_notation", { spec: "{∀x ∈ ℤ | x >= 1 and x <= 6}", res: "B" }),
         createBlock("q_set_inter", { a: "A", b: "B", res: "C" }),
-        createBlock("q_in_set", { x: "4", domain: "A", res: "four_in_A" }),
-        createBlock("q_not_in_set", { x: "3", domain: "A", res: "three_out_A" }),
-        createBlock("q_forall", { x: "x", domain: "A", cond: "x > 3", res: "all_gt3" }),
+        createBlock("q_forall", { x: "x", domain: "A", cond: "x >= 0", res: "all_ok" }),
+        createBlock("q_deduce", { cond: "all_ok", res: "y", val: "7" }),
         createBlock("q_argmin", { x: "x", domain: "A", expr: "(x - 2)**2", res: "min_A" }),
-        createBlock("q_cardinality", { a: "A", res: "card_A" }),
-        createBlock("q_cardinality", { a: "C", res: "card_C" }),
-        createBlock("out_kpi", { label: "4 ∈ A", expr: "four_in_A" }),
-        createBlock("out_kpi", { label: "∀x∈A: x>3", expr: "all_gt3" }),
-        createBlock("out_kpi", { label: "argmin (x-2)²", expr: "round(min_A, 5)" }),
-        createBlock("out_kpi", { label: "|A|", expr: "card_A" }),
-        createBlock("out_kpi", { label: "|A ∩ B|", expr: "card_C" }),
-        createBlock("out_print", { expr: 'f"A = {A}"' }),
-        createBlock("out_print", { expr: 'f"B = {B}"' }),
-        createBlock("out_print", { expr: 'f"C = A ∩ B = {list(C)}"' }),
-        createBlock("out_print", { expr: 'f"4∈A: {four_in_A}, 3∉A: {three_out_A}, ∀x∈A x>3: {all_gt3}, min_A={min_A:.5f}, |A|={card_A}"' })
+        createBlock("out_show_set", { label: "A", domain: "A" }),
+        createBlock("out_show_set", { label: "A ∩ B", domain: "C" }),
+        createBlock("out_check", { label: "∀x ∈ A: x ≥ 0", cond: "all_ok" }),
+        createBlock("out_show", { label: "Следствие y", expr: "y" }),
+        createBlock("out_show", { label: "argmin (x-2)²", expr: "round(min_A, 5)" })
       ]
     },
     {

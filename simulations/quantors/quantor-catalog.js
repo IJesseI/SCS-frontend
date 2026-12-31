@@ -3,7 +3,7 @@
   "use strict";
 
   const SUBCATEGORIES = [
-    { id: "logic", label: "Логика", color: "#e11d48", desc: "Булевы связки и пропозициональные операции" },
+    { id: "logic", label: "Логика", color: "#e11d48", desc: "Следствие (P ⇒ y = 7), правила вывода и булевы связки" },
     { id: "fol", label: "Классические", color: "#db2777", desc: "Кванторы логики 1-го порядка, дескрипции и чередование" },
     { id: "cardinal", label: "Кардинальные", color: "#9333ea", desc: "Обобщённые кванторы численности (Мостовский–Линдстрём–Хэртиг)" },
     { id: "sets", label: "Множества", color: "#2563eb", desc: "Произвольные множества {∀x | P(x)}, ℝ/ℤ/ℕ/ℚ, интервалы и операции" },
@@ -15,7 +15,7 @@
 
   const COLORS = Object.fromEntries(SUBCATEGORIES.map(s => [s.id, s.color]));
 
-  function def(subcat, symbol, title, desc, example, parts, defaults, toPython) {
+  function def(subcat, symbol, title, desc, example, parts, defaults, toPython, extra = null) {
     return {
       cat: "quantors",
       subcat,
@@ -26,15 +26,103 @@
       example,
       parts,
       defaults,
-      toPython
+      toPython,
+      ...(extra || {})
     };
   }
 
   /* =====================================================================
-     75 МАТЕМАТИЧЕСКИХ КВАНТОРОВ И ЛОГИЧЕСКИХ ОПЕРАЦИЙ
+     МАТЕМАТИЧЕСКИЕ КВАНТОРЫ, МНОЖЕСТВА, СЛЕДСТВИЯ И ЛОГИЧЕСКИЕ ОПЕРАЦИИ
      ===================================================================== */
   const BLOCKS = {
-    /* ---------- 1. ЛОГИЧЕСКИЕ ОПЕРАЦИИ (12) ---------- */
+    /* ---------- 1. ЛОГИЧЕСКИЕ ОПЕРАЦИИ И СЛЕДСТВИЯ (21) ---------- */
+    q_deduce: def(
+      "logic", "⇒", "Следствие (Если P ⇒ y = значение)",
+      "Правило вывода: если логическое условие P истинно (True), переменной y присваивается заданное значение (иначе None).",
+      "all_ok ⇒ y = 7  (при True: y = 7)",
+      [{ f: "cond", w: 96 }, "⇒", { f: "res", w: 46 }, "=", { f: "val", w: 88 }],
+      { cond: "all_ok", res: "y", val: "7" },
+      (f, pad) => `${pad}${f.res || "y"} = Q.deduce(${f.cond || "all_ok"}, ${f.val || "7"})`
+    ),
+    q_ite: def(
+      "logic", "⇒|", "Ветвление следствия (P ⇒ a иначе b)",
+      "Условное выражение: если P истинно — переменная получает значение a, если ложно — значение b.",
+      "all_ok ⇒ 7 иначе 0 → y",
+      [{ f: "cond", w: 84 }, "⇒", { f: "tVal", w: 62 }, "иначе", { f: "eVal", w: 62 }, "→", { f: "res", w: 46 }],
+      { cond: "all_ok", tVal: "7", eVal: "0", res: "y" },
+      (f, pad) => `${pad}${f.res || "y"} = Q.ite(${f.cond || "all_ok"}, ${f.tVal || "7"}, ${f.eVal || "0"})`
+    ),
+    q_implies_do: def(
+      "logic", "⇒{}", "Блок следствия (Из P следует { ... })",
+      "Контейнер вывода: если P истинно (True), выполняются все вложенные внутрь блоки (присваивания, вывод, графики).",
+      "Из all_ok ⇒ { y = 7; show('y', y) }",
+      ["Из", { f: "cond", w: 120 }, "⇒ выполнить:"],
+      { cond: "all_ok" },
+      (f, pad, _q, blk, indent, customDefs, recurse) => {
+        const out = [`${pad}if ${f.cond || "all_ok"}:`];
+        if (blk?.children?.length) {
+          blk.children.forEach(ch => out.push(...recurse(ch, indent + 4, customDefs)));
+        } else {
+          out.push(`${pad}    pass`);
+        }
+        return out;
+      },
+      { isContainer: true }
+    ),
+    q_cases: def(
+      "logic", "Cases", "Система правил (P₁ ⇒ v₁ | P₂ ⇒ v₂ | иначе v₀)",
+      "Кусочное логическое правило: проверяет по очереди P₁ и P₂ и возвращает соответствующее значение (или v₀ по умолчанию).",
+      "x>5 ⇒ 10 | x>0 ⇒ 5 | иначе 0 → y",
+      ["Если", { f: "c1", w: 66 }, "⇒", { f: "v1", w: 46 }, ";", { f: "c2", w: 66 }, "⇒", { f: "v2", w: 46 }, "; иначе", { f: "fb", w: 46 }, "→", { f: "res", w: 44 }],
+      { c1: "all_ok", v1: "7", c2: "found", v2: "3", fb: "0", res: "y" },
+      (f, pad) => `${pad}${f.res || "y"} = Q.cases(${f.c1 || "False"}, ${f.v1 || "1"}, ${f.c2 || "False"}, ${f.v2 || "0"}, ${f.fb || "0"})`
+    ),
+    q_modus_ponens: def(
+      "logic", "⊢", "Modus Ponens (P и P→Q ⊢ значение)",
+      "Классическое правило вывода: если посылка P истинна и импликация P → Q истинна, выводит заданное значение.",
+      "P=True, (P→Q)=True ⊢ y = 7",
+      [{ f: "p", w: 66 }, "и", { f: "pq", w: 66 }, "⊢", { f: "res", w: 46 }, "=", { f: "val", w: 68 }],
+      { p: "all_ok", pq: "True", res: "y", val: "7" },
+      (f, pad) => `${pad}${f.res || "y"} = Q.modus_ponens(${f.p || "p"}, ${f.pq || "pq"}, ${f.val || "7"})`
+    ),
+    q_modus_tollens: def(
+      "logic", "⊢¬", "Modus Tollens (¬Q и P→Q ⊢ ¬P)",
+      "Правило отрицания следствия: если Q ложно (¬Q = True) и верно P → Q, то логически следует ¬P.",
+      "¬Q=True, (P→Q)=True ⊢ ¬P = True",
+      ["¬Q:", { f: "notQ", w: 66 }, "и P→Q:", { f: "pq", w: 66 }, "⊢ ¬P →", { f: "res", w: 50 }],
+      { notQ: "not_q", pq: "pq", res: "not_p" },
+      (f, pad) => `${pad}${f.res || "not_p"} = Q.modus_tollens(${f.notQ || "False"}, ${f.pq || "True"})`
+    ),
+    q_assert_rule: def(
+      "logic", "⊢!", "Проверка аксиомы / утверждения",
+      "Проверяет истинность формулы P и сразу выводит в результат карточку и лог «Выполнено» или «Нарушено».",
+      "⊢! (all_ok, 'Аксиома') ⇒ Выполнено",
+      ["Аксиома", { f: "label", w: 92 }, ":", { f: "cond", w: 96 }, "→", { f: "res", w: 48 }],
+      { label: "Условие", cond: "all_ok", res: "ok" },
+      (f, pad, q) => `${pad}${f.res || "ok"} = Q.assert_rule(${f.cond || "all_ok"}, ${q(f.label || "Условие")})`
+    ),
+    q_compare: def(
+      "logic", "⋚", "Предикат сравнения (a op b → p)",
+      "Сравнивает два значения и сохраняет булев результат (True / False) для последующей логики и следствий.",
+      "x ≥ π → p  (при x=4: p = True)",
+      [{ f: "a", w: 68 }, { f: "op", w: 52, kind: "select", opts: [
+        { v: ">=", l: "≥" }, { v: "<=", l: "≤" }, { v: ">", l: ">" },
+        { v: "<", l: "<" }, { v: "==", l: "=" }, { v: "!=", l: "≠" }
+      ] }, { f: "b", w: 68 }, "→", { f: "res", w: 48 }],
+      { a: "x", op: ">=", b: "0", res: "p" },
+      (f, pad) => `${pad}${f.res || "p"} = ${f.a || "x"} ${f.op || ">="} ${f.b || "0"}`
+    ),
+    q_bool_const: def(
+      "logic", "⊤/⊥", "Логическая константа (Истина / Ложь)",
+      "Задаёт булеву переменную со значением ⊤ (True) или ⊥ (False).",
+      "p = ⊤ (True)",
+      ["Задать", { f: "res", w: 54 }, "=", { f: "val", w: 88, kind: "select", opts: [
+        { v: "True", l: "⊤ Истина (True)" },
+        { v: "False", l: "⊥ Ложь (False)" }
+      ] }],
+      { res: "p", val: "True" },
+      (f, pad) => `${pad}${f.res || "p"} = ${String(f.val) === "False" ? "False" : "True"}`
+    ),
     q_neg: def(
       "logic", "¬", "Отрицание (НЕ)",
       "Логическое отрицание ¬P: истинно тогда и только тогда, когда высказывание P ложно.",
@@ -803,7 +891,13 @@
     const qn = stripQPrefix(exprToSource(v.callee));
     const a = v.args || [];
 
-    // 1. Логика
+    // 1. Логика и следствия
+    if (qn === "deduce") return createBlock("q_deduce", { res: varName, cond: exprToSource(a[0]) || "all_ok", val: exprToSource(a[1]) || "7" });
+    if (qn === "ite") return createBlock("q_ite", { res: varName, cond: exprToSource(a[0]) || "all_ok", tVal: exprToSource(a[1]) || "7", eVal: exprToSource(a[2]) || "0" });
+    if (qn === "cases") return createBlock("q_cases", { res: varName, c1: exprToSource(a[0]) || "False", v1: exprToSource(a[1]) || "1", c2: exprToSource(a[2]) || "False", v2: exprToSource(a[3]) || "0", fb: exprToSource(a[4]) || "0" });
+    if (qn === "modus_ponens") return createBlock("q_modus_ponens", { res: varName, p: exprToSource(a[0]) || "p", pq: exprToSource(a[1]) || "pq", val: exprToSource(a[2]) || "7" });
+    if (qn === "modus_tollens") return createBlock("q_modus_tollens", { res: varName, notQ: exprToSource(a[0]) || "False", pq: exprToSource(a[1]) || "True" });
+    if (qn === "assert_rule") return createBlock("q_assert_rule", { res: varName, cond: exprToSource(a[0]) || "all_ok", label: strVal(a[1], "Условие") });
     if (qn === "neg") return createBlock("q_neg", { res: varName, p: exprToSource(a[0]) || "a" });
     if (["conj", "disj", "impl", "equiv", "xor", "nand", "nor", "nimpl", "conv_impl"].includes(qn)) {
       return createBlock(`q_${qn}`, { res: varName, p: exprToSource(a[0]) || "a", q: exprToSource(a[1]) || "b" });

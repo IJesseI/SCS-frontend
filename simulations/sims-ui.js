@@ -722,11 +722,67 @@
     else if (out.primaryVisual === "grid") renderGridCanvas(canvas, out, currentFrameIdx);
     else if (out.primaryVisual === "scene") renderSceneCanvas(canvas, out, currentFrameIdx);
     else if (out.primaryVisual === "chart") renderChartCanvas(canvas, out, currentFrameIdx);
+    else if (out.primaryVisual === "bars") renderBarsCanvas(canvas, out);
     else {
       canvas?.classList.add("hidden");
       asciiEl?.classList.remove("hidden");
       if (asciiEl) asciiEl.textContent = out.summaryText || "";
     }
+  }
+
+  // 5. Столбчатая диаграмма (bar())
+  function renderBarsCanvas(canvas, out) {
+    const { ctx, W, H } = sizeCanvas(canvas);
+    ctx.fillStyle = "#080d18";
+    ctx.fillRect(0, 0, W, H);
+    const list = out.bars || [];
+    if (!list.length) return;
+
+    const vals = list.map(b => b.value);
+    const minV = Math.min(0, ...vals);
+    const maxV = Math.max(0, ...vals);
+    const span = Math.max(1e-6, maxV - minV);
+    const padL = 48, padR = 16, padT = 26, padB = 34;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const zeroY = padT + (maxV / span) * plotH;
+
+    // Оси и сетка
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+    ctx.lineWidth = 1;
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "10px JetBrains Mono, monospace";
+    for (let i = 0; i <= 4; i++) {
+      const y = padT + (i / 4) * plotH;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
+      const v = maxV - (i / 4) * span;
+      ctx.fillText(Math.abs(v) >= 1000 ? v.toFixed(0) : v.toFixed(1), 6, y + 3);
+    }
+    ctx.strokeStyle = "#475569";
+    ctx.beginPath(); ctx.moveTo(padL, zeroY); ctx.lineTo(padL + plotW, zeroY); ctx.stroke();
+
+    const slotW = plotW / list.length;
+    const barW = Math.max(12, Math.min(54, slotW * 0.62));
+    list.forEach((b, idx) => {
+      const cx = padL + idx * slotW + slotW / 2;
+      const yVal = padT + ((maxV - b.value) / span) * plotH;
+      const top = Math.min(zeroY, yVal);
+      const bh = Math.max(2, Math.abs(zeroY - yVal));
+      ctx.fillStyle = b.color || SERIES_COLORS[idx % SERIES_COLORS.length];
+      ctx.fillRect(cx - barW / 2, top, barW, bh);
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "600 10.5px JetBrains Mono, monospace";
+      const valTxt = Number.isInteger(b.value) ? String(b.value) : b.value.toFixed(2);
+      ctx.fillText(valTxt, cx, b.value >= 0 ? top - 5 : top + bh + 12);
+
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "500 10.5px Inter, sans-serif";
+      const shortLbl = b.label.length > 14 ? b.label.slice(0, 13) + "…" : b.label;
+      ctx.fillText(shortLbl, cx, H - 11);
+    });
+    ctx.textAlign = "left";
   }
 
   function renderReportPanel() {
@@ -838,30 +894,36 @@
   function showQuantorTooltip(def, anchorEl, sampleCode) {
     const tt = document.getElementById("quantor-tooltip");
     if (!tt || !def || !anchorEl) return;
-    const subMeta = (B.QUANTOR_SUBCATEGORIES || []).find(s => s.id === def.subcat);
-    const subLabel = subMeta ? subMeta.label : "Кванторы";
-    const pyLine = sampleCode || B.blocksToPython([B.createBlock(
-      Object.keys(B.BLOCK_DEFS).find(k => B.BLOCK_DEFS[k] === def) || "q_forall",
-      {}, null, null, customBlocks
-    )], customBlocks).split("\n")[0];
+    let subLabel = "Блок";
+    if (def.cat === "quantors") {
+      const subMeta = (B.QUANTOR_SUBCATEGORIES || []).find(s => s.id === def.subcat);
+      subLabel = subMeta ? subMeta.label : "Кванторы";
+    } else {
+      const catMeta = (B.CATEGORIES || []).find(c => c.id === def.cat);
+      subLabel = catMeta ? catMeta.label : "Мои блоки";
+    }
+    const defKey = Object.keys(B.BLOCK_DEFS).find(k => B.BLOCK_DEFS[k] === def);
+    const pyLine = sampleCode || (defKey
+      ? B.blocksToPython([B.createBlock(defKey, {}, null, null, customBlocks)], customBlocks).split("\n")[0]
+      : (def.template || ""));
 
-    tt.style.setProperty("--q-color", def.color || "#e11d48");
+    tt.style.setProperty("--q-color", def.color || "#6366f1");
     tt.innerHTML = `
       <div class="q-tt-head">
-        <span class="q-sym-badge" style="background:${esc(def.color || "#e11d48")}">${esc(def.symbol || "Q")}</span>
+        <span class="q-sym-badge" style="background:${esc(def.color || "#6366f1")}">${esc(def.symbol || (def.cat === "quantors" ? "Q" : "B"))}</span>
         <div class="q-tt-title-wrap">
           <div class="q-tt-title">${esc(def.title)}</div>
           <div class="q-tt-subcat">${esc(subLabel)}</div>
         </div>
       </div>
-      <div class="q-tt-desc">${esc(def.desc || "")}</div>
+      <div class="q-tt-desc">${esc(def.desc || "Визуальный блок конструктора симуляций.")}</div>
       ${def.example ? `
         <div class="q-tt-example">
           <span class="q-tt-ex-lbl">Пример</span>
           <span class="q-tt-ex-code">${esc(def.example)}</span>
         </div>
       ` : ""}
-      <div class="q-tt-py">${esc(pyLine)}</div>
+      ${pyLine ? `<div class="q-tt-py">${esc(pyLine)}</div>` : ""}
     `;
     tt.classList.remove("hidden");
 
@@ -1028,7 +1090,7 @@
     }
 
     listWrap.innerHTML = items.map(it => `
-      <div class="pal-block" draggable="true" data-pal-type="${esc(it.id)}" style="--blk-color:${esc(it.color)}" title="Перетащите на холст или нажмите +">
+      <div class="pal-block" draggable="true" data-pal-type="${esc(it.id)}" style="--blk-color:${esc(it.color)}" aria-label="${esc(it.title)}">
         <div class="pal-block-main">
           <div class="pal-block-title">${esc(it.title)}</div>
           <div class="pal-block-sub">${esc(it.sub)}</div>
@@ -1041,10 +1103,26 @@
     `).join("");
 
     listWrap.querySelectorAll(".pal-block").forEach(el => {
+      const pType = el.dataset.palType;
+      const item = items.find(x => x.id === pType);
+      const bDef = B.BLOCK_DEFS[pType] || (item?.isCustom ? {
+        cat: "custom",
+        symbol: "Мой",
+        color: item.color,
+        title: item.title,
+        desc: "Пользовательский блок со своим шаблоном Python-кода.",
+        example: item.sub,
+        template: item.sub
+      } : null);
+      if (bDef) {
+        el.addEventListener("mouseenter", () => showQuantorTooltip(bDef, el, item?.sub));
+        el.addEventListener("mouseleave", hideQuantorTooltip);
+      }
       el.addEventListener("dragstart", (e) => {
-        dragState = { kind: "palette", blockType: el.dataset.palType };
+        hideQuantorTooltip();
+        dragState = { kind: "palette", blockType: pType };
         e.dataTransfer.effectAllowed = "copy";
-        try { e.dataTransfer.setData("text/plain", el.dataset.palType); } catch {}
+        try { e.dataTransfer.setData("text/plain", pType); } catch {}
       });
       el.addEventListener("dragend", () => { dragState = null; clearDropHighlights(); });
     });
@@ -1115,8 +1193,19 @@
     const head = document.createElement("div");
     head.className = "ws-block-head";
     head.draggable = true;
-    if (def?.cat === "quantors" && def.desc) {
-      head.addEventListener("mouseenter", () => showQuantorTooltip(def, head));
+    const tipDef = def || (cDef ? {
+      cat: "custom",
+      symbol: "Мой",
+      color: cDef.color,
+      title: cDef.title,
+      desc: "Пользовательский блок со своим шаблоном Python-кода.",
+      example: cDef.template,
+      template: cDef.template
+    } : null);
+    if (tipDef && tipDef.desc) {
+      head.addEventListener("mouseenter", () => {
+        if (!dragState) showQuantorTooltip(tipDef, head);
+      });
       head.addEventListener("mouseleave", hideQuantorTooltip);
     }
 
@@ -1163,7 +1252,7 @@
           inp.value = String(val);
           inp.style.width = `${Math.max(36, part.w || 68)}px`;
           inp.addEventListener("mousedown", e => e.stopPropagation());
-          inp.addEventListener("focus", () => { head.draggable = false; });
+          inp.addEventListener("focus", () => { head.draggable = false; hideQuantorTooltip(); });
           inp.addEventListener("blur", () => { head.draggable = true; });
           inp.addEventListener("input", () => {
             blk.fields[part.f] = inp.value;
@@ -1724,8 +1813,8 @@
       });
     });
 
-    // Скрытие подсказки при прокрутке списков кванторов
-    document.querySelectorAll('[data-q-role="list"]').forEach(lst => {
+    // Скрытие подсказки при прокрутке списков кванторов и блоков
+    document.querySelectorAll('[data-q-role="list"], #palette-blocks').forEach(lst => {
       lst.addEventListener("scroll", hideQuantorTooltip);
     });
 
