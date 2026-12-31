@@ -230,7 +230,7 @@
         * { box-sizing: border-box; margin: 0; padding: 0; }
         .slide-surface { position: relative; overflow: hidden; }
         .slide-el { position: absolute; transform-origin: center center; }
-        .el-text-content { width:100%;height:100%;overflow:hidden;white-space:pre-wrap;word-break:break-word; }
+        .el-text-content { width:100%;height:100%;display:flex;flex-direction:column;justify-content:var(--txt-valign,flex-start);overflow:visible;white-space:pre-wrap;word-break:break-word; }
         .el-text-bullet { display:flex;align-items:flex-start;gap:8px; }
         .el-text-bullet-dot { color:${theme.accent};font-weight:700; }
         .el-formula-box { width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px; }
@@ -439,14 +439,16 @@
           if (el.type === "text") {
             const colorHex = hexClean(T.resolveThemeColor(st.color, theme, theme.text), "F1F5F9");
             const bgToken = T.resolveThemeColor(st.bgColor, theme, "transparent");
-            const rawLines = String(el.data?.text || "").split("\n").map(line =>
-              line
-                .replace(/\$([^$\n]+?)\$/g, (_, expr) => formulaToPlainUnicode(expr))
-                .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, "$1 ($2)")
-                .replace(/\*\*([^*]+)\*\*/g, "$1")
-                .replace(/\*([^*\n]+)\*/g, "$1")
-                .replace(/^\s*[-*]\s+/, "• ")
-            );
+            const rawLines = el.data?.plainText
+              ? String(el.data?.text || "").split("\n")
+              : String(el.data?.text || "").split("\n").map(line =>
+                  line
+                    .replace(/\$([^$\n]+?)\$/g, (_, expr) => formulaToPlainUnicode(expr))
+                    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, "$1 ($2)")
+                    .replace(/\*\*([^*]+)\*\*/g, "$1")
+                    .replace(/\*([^*\n]+)\*/g, "$1")
+                    .replace(/^\s*[-*]\s+/, "• ")
+                );
             const opts = {
               x, y, w, h, rotate,
               fontFace: cleanFontFace(st.fontFamily || theme.bodyFont),
@@ -456,7 +458,7 @@
               underline: st.textDecoration === "underline",
               strike: st.textDecoration === "line-through",
               align: st.textAlign || "left",
-              valign: "top",
+              valign: st.verticalAlign || "top",
               color: colorHex,
               margin: Number(st.padding ?? 8) * 0.75
             };
@@ -469,7 +471,7 @@
             const strokeTok = T.resolveThemeColor(st.strokeColor, theme, theme.accent);
             const nativeShape = nativeShapeMap[kind];
 
-            if (nativeShape && !st.gradEnabled) {
+            if (nativeShape && !st.gradEnabled && !el.data?.lineMeta) {
               const shapeOpts = {
                 x, y, w, h, rotate,
                 fill: fillTok !== "transparent" ? toPptxFill(fillTok, "6366F1") : undefined,
@@ -489,13 +491,13 @@
                 pSlide.addShape(nativeShape, shapeOpts);
               }
             } else {
-              // Сложные векторные фигуры и градиентные заливки -> чёткий 2× PNG
+              // Сложные векторные фигуры, наклонные/пунктирные линии и градиенты -> чёткий 2× PNG
               try {
                 const gradOpts = st.gradEnabled
                   ? { enabled: true, id: el.id, color1: fillTok === "transparent" ? theme.accent : fillTok, color2: st.gradColor2 || theme.accent, angle: Number(st.gradAngle ?? 135) }
                   : null;
-                const svg = T.buildShapeSvg(kind, el.w, el.h, fillTok, strokeTok, Number(st.strokeWidth ?? 2), gradOpts);
-                const png = await svgStringToPng(svg, Math.max(40, Math.round(el.w)), Math.max(24, Math.round(el.h)), 2);
+                const svg = T.buildShapeSvg(kind, el.w, el.h, fillTok, strokeTok, Number(st.strokeWidth ?? 2), gradOpts, { borderRadius: st.borderRadius, lineMeta: el.data?.lineMeta });
+                const png = await svgStringToPng(svg, Math.max(12, Math.round(el.w)), Math.max(12, Math.round(el.h)), 2);
                 pSlide.addImage({ data: png, x, y, w, h, rotate });
               } catch {}
             }
@@ -665,8 +667,11 @@
         name === "ppt/_rels/presentation.xml.rels" ||
         /^ppt\/slides\/slide\d+\.xml$/i.test(name) ||
         /^ppt\/slides\/_rels\/slide\d+\.xml\.rels$/i.test(name) ||
+        /^ppt\/slideLayouts\/slideLayout\d*\.xml$/i.test(name) ||
+        /^ppt\/slideLayouts\/_rels\/slideLayout\d*\.xml\.rels$/i.test(name) ||
         /^ppt\/theme\/theme\d*\.xml$/i.test(name) ||
-        /^ppt\/slideMasters\/slideMaster\d*\.xml$/i.test(name);
+        /^ppt\/slideMasters\/slideMaster\d*\.xml$/i.test(name) ||
+        /^ppt\/slideMasters\/_rels\/slideMaster\d*\.xml\.rels$/i.test(name);
 
       if (!isMedia && !wantXml) continue;
 
@@ -769,9 +774,22 @@
     for (const rel of xmlDescendants(doc, "relationship")) {
       const id = rel.getAttribute("Id") || "";
       const target = rel.getAttribute("Target") || "";
-      if (id && target) map.set(id, resolveZipRelPath(baseDir, target));
+      const type = rel.getAttribute("Type") || "";
+      if (id && target) map.set(id, { target: resolveZipRelPath(baseDir, target), type });
     }
     return map;
+  }
+
+  function relTarget(relsMap, rId) {
+    const entry = rId ? relsMap.get(rId) : null;
+    return entry ? entry.target : "";
+  }
+
+  function findRelByType(relsMap, suffix) {
+    for (const entry of relsMap.values()) {
+      if (entry.type && entry.type.toLowerCase().endsWith(suffix.toLowerCase())) return entry.target;
+    }
+    return "";
   }
 
   function parseThemeColors(themeStr) {
@@ -822,12 +840,15 @@
     const alphaNode = xmlChild(clrNode, "alpha");
     if (alphaNode) {
       const aVal = parseInt(alphaNode.getAttribute("val") || "100000", 10);
-      if (Number.isFinite(aVal) && aVal < 100000) {
-        const alpha = Math.max(0, Math.min(1, aVal / 100000));
-        const r = parseInt(hex.slice(1, 3), 16);
-        const g = parseInt(hex.slice(3, 5), 16);
-        const b = parseInt(hex.slice(5, 7), 16);
-        return `rgba(${r},${g},${b},${alpha.toFixed(2)})`;
+      if (Number.isFinite(aVal)) {
+        if (aVal <= 0) return "transparent";
+        if (aVal < 100000) {
+          const alpha = Math.max(0, Math.min(1, aVal / 100000));
+          const r = parseInt(hex.slice(1, 3), 16);
+          const g = parseInt(hex.slice(3, 5), 16);
+          const b = parseInt(hex.slice(5, 7), 16);
+          return `rgba(${r},${g},${b},${alpha.toFixed(2)})`;
+        }
       }
     }
     return hex;
@@ -839,12 +860,13 @@
     const solid = xmlChild(container, "solidfill");
     if (solid) {
       const c = parseDrawingColor(solid, scheme);
-      if (c) return { kind: "solid", color: c };
+      if (!c || c === "transparent") return { kind: "none" };
+      return { kind: "solid", color: c };
     }
     const grad = xmlChild(container, "gradfill");
     if (grad) {
       const gsLst = xmlChild(grad, "gslst");
-      const stops = xmlChildren(gsLst, "gs").map(gs => parseDrawingColor(gs, scheme)).filter(Boolean);
+      const stops = xmlChildren(gsLst, "gs").map(gs => parseDrawingColor(gs, scheme)).filter(c => c && c !== "transparent");
       const lin = xmlChild(grad, "lin");
       const rawAng = lin ? parseInt(lin.getAttribute("ang") || "0", 10) / 60000 : 45;
       const cssAngle = Math.round((rawAng + 90) % 360);
@@ -853,6 +875,20 @@
       }
       if (stops.length === 1) return { kind: "solid", color: stops[0] };
     }
+    return null;
+  }
+
+  function extractBgFromCSld(cSld, scheme) {
+    if (!cSld) return null;
+    const bgNode = xmlChild(cSld, "bg");
+    if (!bgNode) return null;
+    const bgPr = xmlChild(bgNode, "bgpr");
+    const bgFill = parseFillInfo(bgPr, scheme);
+    if (bgFill?.kind === "solid") return { css: bgFill.color, primary: bgFill.color };
+    if (bgFill?.kind === "grad") return { css: `linear-gradient(${bgFill.angle}deg, ${bgFill.color1}, ${bgFill.color2})`, primary: bgFill.color1 };
+    const bgRef = xmlChild(bgNode, "bgref");
+    const refCol = parseDrawingColor(bgRef, scheme);
+    if (refCol && refCol !== "transparent") return { css: refCol, primary: refCol };
     return null;
   }
 
@@ -882,20 +918,25 @@
       chY: chOff ? (parseInt(chOff.getAttribute("y") || "0", 10) || 0) : 0,
       chW: chExt ? (parseInt(chExt.getAttribute("cx") || "0", 10) || 0) : 0,
       chH: chExt ? (parseInt(chExt.getAttribute("cy") || "0", 10) || 0) : 0,
+      flipH: xfrm.getAttribute("flipH") === "1",
+      flipV: xfrm.getAttribute("flipV") === "1",
       rot: Number.isFinite(rotAttr) ? Math.round(rotAttr / 60000) : 0
     };
   }
 
-  function mapEmuBox(xf, ctx) {
-    const pxX = ((xf.x - ctx.chX) * ctx.sx + ctx.offX) / EMU_PER_PX;
-    const pxY = ((xf.y - ctx.chY) * ctx.sy + ctx.offY) / EMU_PER_PX;
-    const pxW = (xf.w * ctx.sx) / EMU_PER_PX;
-    const pxH = (xf.h * ctx.sy) / EMU_PER_PX;
+  function mapEmuBoxRaw(xf, ctx) {
+    const rawX = ((xf.x - ctx.chX) * ctx.sx + ctx.offX) / EMU_PER_PX;
+    const rawY = ((xf.y - ctx.chY) * ctx.sy + ctx.offY) / EMU_PER_PX;
+    const rawW = (xf.w * ctx.sx) / EMU_PER_PX;
+    const rawH = (xf.h * ctx.sy) / EMU_PER_PX;
     return {
-      x: Math.round(pxX),
-      y: Math.round(pxY),
-      w: Math.max(24, Math.round(pxW)),
-      h: Math.max(8, Math.round(pxH)),
+      rawX, rawY, rawW, rawH,
+      x: Math.round(rawX),
+      y: Math.round(rawY),
+      w: Math.max(2, Math.round(rawW)),
+      h: Math.max(2, Math.round(rawH)),
+      flipH: Boolean(xf.flipH),
+      flipV: Boolean(xf.flipV),
       rotation: ((xf.rot + (ctx.rot || 0)) % 360)
     };
   }
@@ -907,10 +948,10 @@
     if (!mime) return "";
 
     const blob = new Blob([bytes], { type: mime });
-    // Сжимаем крупные растровые картинки, чтобы импорт не переполнял localStorage
-    if (mime !== "image/svg+xml" && bytes.length > 260 * 1024 && global.SCSImage?.convertImageFileToJpegDataUrl) {
+    // Сжимаем крупные растровые картинки, чтобы 27+ слайдов свободно помещались в localStorage
+    if (mime !== "image/svg+xml" && bytes.length > 180 * 1024 && global.SCSImage?.convertImageFileToJpegDataUrl) {
       try {
-        return await global.SCSImage.convertImageFileToJpegDataUrl(blob, 0.84, 1400);
+        return await global.SCSImage.convertImageFileToJpegDataUrl(blob, 0.84, 1280);
       } catch {}
     }
 
@@ -922,21 +963,118 @@
     });
   }
 
-  function extractTxBodyInfo(txBody, scheme) {
+  function parseRPrStyle(rPr, scheme, fontScale = 1) {
+    if (!rPr) return {};
+    const out = {};
+    const szRaw = parseInt(rPr.getAttribute("sz") || "0", 10);
+    if (szRaw >= 400) {
+      out.fontSize = Math.max(8, Math.min(160, Math.round((szRaw / 100) * 1.333 * fontScale)));
+    }
+    const bAttr = rPr.getAttribute("b");
+    if (bAttr !== null) out.fontWeight = bAttr === "1" ? 700 : 400;
+    const iAttr = rPr.getAttribute("i");
+    if (iAttr !== null) out.fontStyle = iAttr === "1" ? "italic" : "normal";
+    const u = rPr.getAttribute("u") || "";
+    const strike = rPr.getAttribute("strike") || "";
+    if (u && u !== "none") out.textDecoration = "underline";
+    else if (strike && strike !== "noStrike") out.textDecoration = "line-through";
+    const col = parseDrawingColor(xmlChild(rPr, "solidfill"), scheme);
+    if (col && col !== "transparent") out.color = col;
+    const latin = xmlChild(rPr, "latin");
+    const face = latin?.getAttribute("typeface") || "";
+    if (face && !face.startsWith("+")) {
+      out.fontFamily = `"${face}", Inter, system-ui, sans-serif`;
+    }
+    const spcRaw = parseInt(rPr.getAttribute("spc") || "0", 10);
+    if (Number.isFinite(spcRaw) && spcRaw !== 0) {
+      out.letterSpacing = Number(((spcRaw / 100) * 1.333).toFixed(2));
+    }
+    return out;
+  }
+
+  function extractPlaceholderDefaults(doc, scheme) {
+    const map = new Map();
+    if (!doc) return map;
+    const spTree = xmlDescendant(doc, "sptree");
+    if (!spTree) return map;
+    for (const sp of xmlChildren(spTree, "sp")) {
+      const ph = xmlDescendant(xmlChild(sp, "nvsppr"), "ph");
+      if (!ph) continue;
+      const phType = (ph.getAttribute("type") || "body").toLowerCase();
+      const txBody = xmlChild(sp, "txbody");
+      const lstStyle = xmlChild(txBody, "lststyle");
+      const lvl1 = xmlChild(lstStyle, "lvl1ppr");
+      const defRPr = xmlChild(lvl1, "defrpr");
+      const pNode = xmlChild(txBody, "p");
+      const pPr = xmlChild(pNode, "ppr");
+      const style = parseRPrStyle(defRPr, scheme, 1);
+      const algn = pPr?.getAttribute("algn") || lvl1?.getAttribute("algn") || "";
+      if (algn === "ctr") style.textAlign = "center";
+      else if (algn === "r") style.textAlign = "right";
+      else if (algn === "just") style.textAlign = "justify";
+      else if (algn === "l") style.textAlign = "left";
+      map.set(phType, style);
+    }
+    return map;
+  }
+
+  function extractTxBodyInfo(txBody, scheme, slideNumber = 1, inheritedStyle = null) {
     if (!txBody) return { text: "", style: {} };
+
+    const bodyPr = xmlChild(txBody, "bodypr");
+    let fontScale = 1;
+    let verticalAlign = "top";
+    let padLeft = 10, padRight = 10, padTop = 5, padBottom = 5;
+    if (bodyPr) {
+      const anchor = bodyPr.getAttribute("anchor") || "";
+      if (anchor === "ctr") verticalAlign = "middle";
+      else if (anchor === "b") verticalAlign = "bottom";
+      const readIns = (attr, defPx) => {
+        const v = bodyPr.getAttribute(attr);
+        if (v === null || v === "") return defPx;
+        const n = parseInt(v, 10);
+        return Number.isFinite(n) ? Math.max(0, Math.round(n / EMU_PER_PX)) : defPx;
+      };
+      padLeft = readIns("lIns", 10);
+      padRight = readIns("rIns", 10);
+      padTop = readIns("tIns", 5);
+      padBottom = readIns("bIns", 5);
+
+      const normFit = xmlChild(bodyPr, "normautofit");
+      if (normFit && normFit.getAttribute("fontScale")) {
+        const fs = parseInt(normFit.getAttribute("fontScale"), 10);
+        if (Number.isFinite(fs) && fs > 10000 && fs <= 100000) fontScale = fs / 100000;
+      }
+    }
+
+    const lstStyle = xmlChild(txBody, "lststyle");
+    const lvl1DefRPr = xmlChild(xmlChild(lstStyle, "lvl1ppr"), "defrpr");
+    const localDefStyle = parseRPrStyle(lvl1DefRPr, scheme, fontScale);
+
     const paras = xmlChildren(txBody, "p");
     const lines = [];
-    let firstStyle = null;
+    let firstRunStyle = null;
     let firstAlign = null;
+    let lineHeight = 1.18;
 
     for (const p of paras) {
       const pPr = xmlChild(p, "ppr");
-      if (pPr && !firstAlign) {
-        const algn = pPr.getAttribute("algn") || "";
-        if (algn === "ctr") firstAlign = "center";
-        else if (algn === "r") firstAlign = "right";
-        else if (algn === "just") firstAlign = "justify";
-        else if (algn === "l") firstAlign = "left";
+      if (pPr) {
+        if (!firstAlign) {
+          const algn = pPr.getAttribute("algn") || "";
+          if (algn === "ctr") firstAlign = "center";
+          else if (algn === "r") firstAlign = "right";
+          else if (algn === "just") firstAlign = "justify";
+          else if (algn === "l") firstAlign = "left";
+        }
+        const lnSpc = xmlChild(pPr, "lnspc");
+        const spcPct = xmlChild(lnSpc, "spcpct");
+        if (spcPct && spcPct.getAttribute("val")) {
+          const pct = parseInt(spcPct.getAttribute("val"), 10) / 100000;
+          if (Number.isFinite(pct) && pct >= 0.7 && pct <= 3) {
+            lineHeight = Number(Math.max(1.12, pct * 1.15).toFixed(2));
+          }
+        }
       }
       const hasBullet = Boolean(pPr && !xmlChild(pPr, "bunone") && (xmlChild(pPr, "buchar") || xmlChild(pPr, "buautonum")));
       let line = "";
@@ -944,43 +1082,109 @@
         const ln = (ch.localName || "").toLowerCase();
         if (ln === "r" || ln === "fld") {
           const tNode = xmlChild(ch, "t");
-          const txt = tNode ? (tNode.textContent || "") : "";
+          let txt = tNode ? (tNode.textContent || "") : "";
+          if (ln === "fld" && (ch.getAttribute("type") || "").toLowerCase() === "slidenum" && !txt.trim()) {
+            txt = String(slideNumber);
+          }
           line += txt;
-          if (!firstStyle && txt.trim()) {
-            const rPr = xmlChild(ch, "rpr");
-            if (rPr) {
-              const szRaw = parseInt(rPr.getAttribute("sz") || "0", 10);
-              const col = parseDrawingColor(xmlChild(rPr, "solidfill"), scheme);
-              const latin = xmlChild(rPr, "latin");
-              const face = latin?.getAttribute("typeface") || "";
-              const u = rPr.getAttribute("u") || "";
-              const strike = rPr.getAttribute("strike") || "";
-              firstStyle = {
-                fontSize: szRaw >= 600 ? Math.max(12, Math.min(140, Math.round((szRaw / 100) * 1.333))) : null,
-                fontWeight: rPr.getAttribute("b") === "1" ? 700 : 400,
-                fontStyle: rPr.getAttribute("i") === "1" ? "italic" : "normal",
-                textDecoration: (u && u !== "none") ? "underline" : ((strike && strike !== "noStrike") ? "line-through" : "none"),
-                color: col || null,
-                fontFamily: (face && !face.startsWith("+")) ? `${face}, Inter, system-ui, sans-serif` : null
-              };
-            }
+          if (!firstRunStyle && txt.trim()) {
+            firstRunStyle = parseRPrStyle(xmlChild(ch, "rpr"), scheme, fontScale);
           }
         } else if (ln === "br") {
           line += "\n";
         }
       }
-      if (hasBullet && line.trim()) lines.push(`- ${line}`);
+      if (hasBullet && line.trim()) lines.push(`• ${line}`);
       else lines.push(line);
     }
 
     const text = lines.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd();
-    const style = { ...(firstStyle || {}) };
+    const style = {
+      ...(inheritedStyle || {}),
+      ...localDefStyle,
+      ...(firstRunStyle || {}),
+      verticalAlign,
+      lineHeight,
+      paddingTop: padTop,
+      paddingRight: padRight,
+      paddingBottom: padBottom,
+      paddingLeft: padLeft,
+      padding: Math.min(padTop, padLeft)
+    };
     if (firstAlign) style.textAlign = firstAlign;
     return { text, style };
   }
 
-  async function parseSpTreeNodes(spTree, ctx, groupId, slideRels, entries, scheme, defaultTextColor, outElements, zCounter) {
+  function buildPptxLineElement(box, lnNode, lnFill, scheme, groupId, zIndex) {
+    const rawSw = lnNode && lnNode.getAttribute("w") ? parseInt(lnNode.getAttribute("w"), 10) / EMU_PER_PX : 1.5;
+    const sw = Math.max(1, Number(rawSw.toFixed(2)));
+    const strokeColor = lnFill && lnFill.kind !== "none" ? (lnFill.color || lnFill.color1 || "#64748b") : "#64748b";
+    const dash = xmlChild(lnNode, "prstdash")?.getAttribute("val") || "solid";
+    const headEnd = xmlChild(lnNode, "headend")?.getAttribute("type") || "none";
+    const tailEnd = xmlChild(lnNode, "tailend")?.getAttribute("type") || "none";
+    const hasArrow = (headEnd && headEnd !== "none") || (tailEnd && tailEnd !== "none");
+
+    let x = Math.round(box.rawX);
+    let y = Math.round(box.rawY);
+    let w = Math.round(box.rawW);
+    let h = Math.round(box.rawH);
+    let x1, y1, x2, y2;
+
+    if (box.rawH < 1.5) {
+      // Горизонтальная линия
+      const padH = Math.max(hasArrow ? 16 : 10, Math.ceil(sw) + 8);
+      y = Math.round(box.rawY - padH / 2);
+      h = padH;
+      w = Math.max(4, w);
+      x1 = box.flipH ? 1 : 0; y1 = 0.5;
+      x2 = box.flipH ? 0 : 1; y2 = 0.5;
+    } else if (box.rawW < 1.5) {
+      // Вертикальная линия
+      const padW = Math.max(hasArrow ? 16 : 10, Math.ceil(sw) + 8);
+      x = Math.round(box.rawX - padW / 2);
+      w = padW;
+      h = Math.max(4, h);
+      x1 = 0.5; y1 = box.flipV ? 1 : 0;
+      x2 = 0.5; y2 = box.flipV ? 0 : 1;
+    } else {
+      // Диагональная линия (как графики ренты Тюнена на слайдах 15 и 18)
+      w = Math.max(4, w);
+      h = Math.max(4, h);
+      x1 = box.flipH ? 1 : 0; y1 = box.flipV ? 1 : 0;
+      x2 = box.flipH ? 0 : 1; y2 = box.flipV ? 0 : 1;
+    }
+
+    return {
+      id: Core.makeId("el"),
+      groupId: groupId || null,
+      type: "shape",
+      x, y, w, h,
+      rotation: box.rotation,
+      zIndex,
+      opacity: 1,
+      locked: false,
+      style: {
+        fillColor: "transparent",
+        strokeColor,
+        strokeWidth: sw,
+        color: strokeColor,
+        fontSize: 16,
+        fontWeight: 500
+      },
+      data: {
+        shapeKind: "line",
+        label: "",
+        lineMeta: { x1, y1, x2, y2, dash, headEnd, tailEnd }
+      }
+    };
+  }
+
+  async function parseSpTreeNodes(spTree, ctx, groupId, slideRels, entries, scheme, defaultTextColor, outElements, zCounter, parseOpts = {}) {
+    const skipPlaceholders = Boolean(parseOpts.skipPlaceholders);
+    const slideNumber = parseOpts.slideNumber || 1;
+    const phDefaults = parseOpts.phDefaults || null;
     const children = xmlChildren(spTree);
+
     for (const node of children) {
       const ln = (node.localName || "").toLowerCase();
 
@@ -1004,20 +1208,22 @@
           };
         }
         const nextGroupId = groupId || Core.makeId("grp");
-        await parseSpTreeNodes(node, childCtx, nextGroupId, slideRels, entries, scheme, defaultTextColor, outElements, zCounter);
+        await parseSpTreeNodes(node, childCtx, nextGroupId, slideRels, entries, scheme, defaultTextColor, outElements, zCounter, parseOpts);
         continue;
       }
 
       if (ln === "sp") {
-        const spPr = xmlChild(node, "sppr");
-        const xf = readXfrm(spPr);
-        if (!xf || (xf.w <= 0 && xf.h <= 0)) continue;
-        const box = mapEmuBox(xf, ctx);
-
         const nvSpPr = xmlChild(node, "nvsppr");
         const cNvSpPr = xmlChild(nvSpPr, "cnvsppr");
         const nvPr = xmlChild(nvSpPr, "nvpr");
         const ph = xmlChild(nvPr, "ph");
+        if (skipPlaceholders && ph) continue;
+
+        const spPr = xmlChild(node, "sppr");
+        const xf = readXfrm(spPr);
+        if (!xf || (xf.w <= 0 && xf.h <= 0)) continue;
+        const box = mapEmuBoxRaw(xf, ctx);
+
         const phType = (ph?.getAttribute("type") || "").toLowerCase();
         const isTxBox = cNvSpPr?.getAttribute("txBox") === "1";
 
@@ -1026,12 +1232,21 @@
         const fillInfo = parseFillInfo(spPr, scheme);
         const lnNode = xmlChild(spPr, "ln");
         const lnFill = lnNode ? parseFillInfo(lnNode, scheme) : null;
-        const lnWidthPx = lnNode && lnNode.getAttribute("w") ? Math.max(1, Math.round(parseInt(lnNode.getAttribute("w"), 10) / EMU_PER_PX)) : 0;
+        const lnWidthPx = lnNode && lnNode.getAttribute("w") ? Math.max(0.75, Number((parseInt(lnNode.getAttribute("w"), 10) / EMU_PER_PX).toFixed(2))) : 0;
         const hasVisibleFill = Boolean(fillInfo && fillInfo.kind !== "none");
         const hasVisibleStroke = Boolean(lnFill && lnFill.kind !== "none");
 
+        // Точные линии (горизонтальные, вертикальные, диагональные, пунктирные и со стрелками)
+        if (prst === "line" || prst === "straightConnector1") {
+          if (hasVisibleStroke || lnNode) {
+            outElements.push(buildPptxLineElement(box, lnNode, lnFill, scheme, groupId, ++zCounter.val));
+          }
+          continue;
+        }
+
+        const inheritedPhStyle = ph && phDefaults ? (phDefaults.get(phType) || phDefaults.get("body") || null) : null;
         const txBody = xmlChild(node, "txbody");
-        const tx = extractTxBodyInfo(txBody, scheme);
+        const tx = extractTxBodyInfo(txBody, scheme, slideNumber, inheritedPhStyle);
         const hasText = Boolean(tx.text && tx.text.trim());
 
         const isPlainTextBox = isTxBox || (ph && !hasVisibleFill && !hasVisibleStroke) || (hasText && prst === "rect" && !hasVisibleFill && !hasVisibleStroke);
@@ -1040,20 +1255,26 @@
           if (!hasText && !hasVisibleFill && !hasVisibleStroke) continue;
           const role = (phType === "title" || phType === "ctrtitle") ? "title"
             : (phType === "subtitle" ? "subtitle" : "body");
-          const fallbackSize = role === "title" ? 44 : (role === "subtitle" ? 26 : 24);
+          const fallbackSize = role === "title" ? 44 : (role === "subtitle" ? 26 : 18);
           const style = {
             fontFamily: tx.style.fontFamily || "Inter, system-ui, sans-serif",
             fontSize: tx.style.fontSize || fallbackSize,
-            fontWeight: tx.style.fontWeight || (role === "title" ? 700 : 400),
+            fontWeight: tx.style.fontWeight ?? (role === "title" ? 700 : 400),
             fontStyle: tx.style.fontStyle || "normal",
             textDecoration: tx.style.textDecoration || "none",
             textAlign: tx.style.textAlign || (phType === "ctrtitle" ? "center" : "left"),
-            lineHeight: 1.3,
+            verticalAlign: tx.style.verticalAlign || "top",
+            lineHeight: tx.style.lineHeight || 1.18,
+            letterSpacing: tx.style.letterSpacing || 0,
             color: tx.style.color || defaultTextColor,
             bgColor: fillInfo?.kind === "solid" ? fillInfo.color : (fillInfo?.kind === "grad" ? fillInfo.color1 : "transparent"),
             borderColor: hasVisibleStroke ? (lnFill.color || lnFill.color1 || "#64748b") : "transparent",
             borderWidth: hasVisibleStroke ? (lnWidthPx || 1) : 0,
-            padding: 8
+            padding: tx.style.padding ?? 0,
+            paddingTop: tx.style.paddingTop ?? 0,
+            paddingRight: tx.style.paddingRight ?? 0,
+            paddingBottom: tx.style.paddingBottom ?? 0,
+            paddingLeft: tx.style.paddingLeft ?? 0
           };
           if (fillInfo?.kind === "grad") {
             style.gradEnabled = true;
@@ -1064,26 +1285,36 @@
             id: Core.makeId("el"),
             groupId: groupId || null,
             type: "text",
-            x: box.x, y: box.y, w: box.w, h: Math.max(24, box.h),
+            x: box.x, y: box.y, w: box.w, h: Math.max(12, box.h),
             rotation: box.rotation,
             zIndex: ++zCounter.val,
             opacity: 1,
             locked: false,
             style,
-            data: { text: tx.text || "", role }
+            data: { text: tx.text || "", role, plainText: true }
           });
         } else if (hasVisibleFill || hasVisibleStroke || hasText || prst !== "rect") {
           const shapeKind = PPTX_PRST_MAP[prst] || "rect";
           const fillColor = fillInfo?.kind === "solid" ? fillInfo.color : (fillInfo?.kind === "grad" ? fillInfo.color1 : "transparent");
-          const strokeColor = hasVisibleStroke ? (lnFill.color || lnFill.color1 || "#6366f1") : (hasVisibleFill ? "transparent" : "#6366f1");
+          const strokeColor = hasVisibleStroke ? (lnFill.color || lnFill.color1 || "#6366f1") : "transparent";
           const style = {
             fillColor,
             strokeColor,
-            strokeWidth: hasVisibleStroke ? (lnWidthPx || 2) : (hasVisibleFill ? 0 : 2),
+            strokeWidth: hasVisibleStroke ? (lnWidthPx || 1.5) : 0,
             color: tx.style.color || defaultTextColor,
-            fontSize: tx.style.fontSize || 22,
-            fontWeight: tx.style.fontWeight || 600
+            fontSize: tx.style.fontSize || 20,
+            fontWeight: tx.style.fontWeight ?? 600
           };
+          if (prst === "roundRect" || prst === "round1Rect" || prst === "round2SameRect") {
+            const avLst = xmlChild(prstGeom, "avlst");
+            const gd = xmlChildren(avLst, "gd").find(g => g.getAttribute("name") === "adj");
+            const fmla = gd?.getAttribute("fmla") || "";
+            const mAdj = fmla.match(/val\s+(\d+)/i);
+            if (mAdj) {
+              const adjRatio = Math.min(0.5, parseInt(mAdj[1], 10) / 100000);
+              style.borderRadius = Number((Math.min(box.w, box.h) * adjRatio).toFixed(1));
+            }
+          }
           if (fillInfo?.kind === "grad") {
             style.gradEnabled = true;
             style.gradColor2 = fillInfo.color2;
@@ -1093,7 +1324,7 @@
             id: Core.makeId("el"),
             groupId: groupId || null,
             type: "shape",
-            x: box.x, y: box.y, w: box.w, h: Math.max(12, box.h),
+            x: box.x, y: box.y, w: box.w, h: box.h,
             rotation: box.rotation,
             zIndex: ++zCounter.val,
             opacity: 1,
@@ -1109,28 +1340,10 @@
         const spPr = xmlChild(node, "sppr");
         const xf = readXfrm(spPr);
         if (!xf) continue;
-        const box = mapEmuBox(xf, ctx);
+        const box = mapEmuBoxRaw(xf, ctx);
         const lnNode = xmlChild(spPr, "ln");
         const lnFill = lnNode ? parseFillInfo(lnNode, scheme) : null;
-        const tailEnd = lnNode ? xmlChild(lnNode, "tailend") : null;
-        const hasArrow = Boolean(tailEnd && tailEnd.getAttribute("type") && tailEnd.getAttribute("type") !== "none");
-        outElements.push({
-          id: Core.makeId("el"),
-          groupId: groupId || null,
-          type: "shape",
-          x: box.x, y: box.y, w: Math.max(36, box.w), h: Math.max(16, box.h),
-          rotation: box.rotation,
-          zIndex: ++zCounter.val,
-          opacity: 1,
-          locked: false,
-          style: {
-            fillColor: "transparent",
-            strokeColor: lnFill?.color || "#6366f1",
-            strokeWidth: Math.max(2, lnNode?.getAttribute("w") ? Math.round(parseInt(lnNode.getAttribute("w"), 10) / EMU_PER_PX) : 2),
-            color: defaultTextColor, fontSize: 18, fontWeight: 600
-          },
-          data: { shapeKind: hasArrow ? "arrow" : "line", label: "" }
-        });
+        outElements.push(buildPptxLineElement(box, lnNode, lnFill, scheme, groupId, ++zCounter.val));
         continue;
       }
 
@@ -1138,10 +1351,10 @@
         const spPr = xmlChild(node, "sppr");
         const xf = readXfrm(spPr);
         if (!xf || xf.w <= 0 || xf.h <= 0) continue;
-        const box = mapEmuBox(xf, ctx);
+        const box = mapEmuBoxRaw(xf, ctx);
         const blip = xmlDescendant(node, "blip");
         const rId = xmlAttrLocal(blip, "embed");
-        const mediaPath = rId ? slideRels.get(rId) : "";
+        const mediaPath = relTarget(slideRels, rId);
         const bytes = mediaPath ? entries.get(mediaPath) : null;
         if (!bytes) continue;
         const dataUrl = await mediaBytesToDataUrl(bytes, mediaPath);
@@ -1156,16 +1369,17 @@
         else if (prst === "star5") clipShape = "star";
         else if (prst === "triangle") clipShape = "triangle";
 
+        const hasStretch = Boolean(xmlDescendant(node, "stretch"));
         outElements.push({
           id: Core.makeId("el"),
           groupId: groupId || null,
           type: "image",
-          x: box.x, y: box.y, w: box.w, h: Math.max(24, box.h),
+          x: box.x, y: box.y, w: box.w, h: Math.max(16, box.h),
           rotation: box.rotation,
           zIndex: ++zCounter.val,
           opacity: 1,
           locked: false,
-          style: { objectFit: clipShape !== "none" ? "cover" : "contain", clipShape, borderWidth: 0, bgColor: "transparent" },
+          style: { objectFit: clipShape !== "none" ? "cover" : (hasStretch ? "fill" : "contain"), clipShape, borderWidth: 0, bgColor: "transparent" },
           data: { src: dataUrl, alt: mediaPath.split("/").pop() || "Изображение", caption: "" }
         });
         continue;
@@ -1175,11 +1389,11 @@
         const tbl = xmlDescendant(node, "tbl");
         if (!tbl) continue;
         const xf = readXfrm(node);
-        const box = xf ? mapEmuBox(xf, ctx) : { x: 80, y: 140, w: 800, h: 320, rotation: 0 };
+        const box = xf ? mapEmuBoxRaw(xf, ctx) : { x: 80, y: 140, w: 800, h: 320, rotation: 0 };
         const rows = xmlChildren(tbl, "tr").map(tr =>
           xmlChildren(tr, "tc").map(tc => {
             const txBody = xmlChild(tc, "txbody");
-            return extractTxBodyInfo(txBody, scheme).text;
+            return extractTxBodyInfo(txBody, scheme, slideNumber).text;
           })
         ).filter(r => r.length > 0);
         if (!rows.length) continue;
@@ -1226,7 +1440,7 @@
       if (sldIdLst) {
         for (const sldId of xmlChildren(sldIdLst, "sldid")) {
           const rId = xmlAttrLocal(sldId, "id");
-          const target = rId ? presRels.get(rId) : "";
+          const target = relTarget(presRels, rId);
           if (target && entries.has(target)) slidePaths.push(target);
         }
       }
@@ -1241,16 +1455,34 @@
       }
       if (!slidePaths.length) throw new Error("В файле .pptx не найдены слайды");
 
-      // Проверяем фон мастера (если есть)
+      // Кэшируем slideMaster и slideLayout (фоны, декоративные элементы и стили плейсхолдеров)
       const masterEntry = Array.from(entries.keys()).find(k => /^ppt\/slideMasters\/slideMaster\d*\.xml$/i.test(k));
-      let masterBg = null;
-      if (masterEntry) {
-        const mDoc = xmlParse(entries.get(masterEntry));
-        const mBgPr = xmlDescendant(mDoc, "bgpr");
-        const mFill = parseFillInfo(mBgPr, scheme);
-        if (mFill?.kind === "solid") masterBg = mFill.color;
-        else if (mFill?.kind === "grad") masterBg = `linear-gradient(${mFill.angle}deg, ${mFill.color1}, ${mFill.color2})`;
-      }
+      const masterDoc = masterEntry ? xmlParse(entries.get(masterEntry)) : null;
+      const masterBgInfo = masterDoc ? extractBgFromCSld(xmlDescendant(masterDoc, "csld"), scheme) : null;
+      const masterPhDefaults = extractPlaceholderDefaults(masterDoc, scheme);
+
+      const layoutCache = new Map();
+      const getLayoutInfo = (layoutPath) => {
+        if (!layoutPath || !entries.has(layoutPath)) return null;
+        if (layoutCache.has(layoutPath)) return layoutCache.get(layoutPath);
+        const lDoc = xmlParse(entries.get(layoutPath));
+        if (!lDoc) { layoutCache.set(layoutPath, null); return null; }
+        const lCSld = xmlDescendant(lDoc, "csld");
+        const lFile = layoutPath.split("/").pop();
+        const lRels = parseRelsMap(entries.get(`ppt/slideLayouts/_rels/${lFile}.rels`), "ppt/slideLayouts");
+        const lPhDefaults = new Map(masterPhDefaults);
+        for (const [k, v] of extractPlaceholderDefaults(lDoc, scheme).entries()) {
+          lPhDefaults.set(k, { ...(lPhDefaults.get(k) || {}), ...v });
+        }
+        const info = {
+          bgInfo: extractBgFromCSld(lCSld, scheme),
+          spTree: xmlChild(lCSld, "sptree"),
+          rels: lRels,
+          phDefaults: lPhDefaults
+        };
+        layoutCache.set(layoutPath, info);
+        return info;
+      };
 
       const slides = [];
       let totalElements = 0;
@@ -1264,30 +1496,38 @@
         const fileName = sPath.split("/").pop();
         const relsPath = `ppt/slides/_rels/${fileName}.rels`;
         const slideRels = parseRelsMap(entries.get(relsPath), "ppt/slides");
+        const layoutPath = findRelByType(slideRels, "/slidelayout");
+        const layoutInfo = getLayoutInfo(layoutPath);
 
         const cSld = xmlDescendant(sDoc, "csld");
-        const bgNode = xmlChild(cSld, "bg");
-        const bgPr = bgNode ? xmlChild(bgNode, "bgpr") : null;
-        const bgFill = parseFillInfo(bgPr, scheme);
-        let slideBg = masterBg || "#ffffff";
-        if (bgFill?.kind === "solid") slideBg = bgFill.color;
-        else if (bgFill?.kind === "grad") slideBg = `linear-gradient(${bgFill.angle}deg, ${bgFill.color1}, ${bgFill.color2})`;
-        else if (bgNode) {
-          const bgRef = xmlChild(bgNode, "bgref");
-          const refCol = parseDrawingColor(bgRef, scheme);
-          if (refCol) slideBg = refCol;
-        }
+        const bgInfo = extractBgFromCSld(cSld, scheme) || layoutInfo?.bgInfo || masterBgInfo || { css: "#ffffff", primary: "#ffffff" };
+        const slideBg = bgInfo.css;
 
-        const isLight = bgFill?.kind === "grad" ? isBrightColor(bgFill.color1) : isBrightColor(slideBg);
+        const isLight = isBrightColor(bgInfo.primary);
         if (i === 0) firstBgBright = isLight;
         const defaultTextColor = isLight ? "#0f172a" : "#f1f5f9";
 
-        const spTree = xmlChild(cSld, "sptree");
         const elements = [];
         const zCounter = { val: 0 };
+        const rootCtx = { offX: 0, offY: 0, chX: 0, chY: 0, sx: 1, sy: 1, rot: 0 };
+
+        // 1. Декоративные элементы макета слайда (подложка, нижние разделители, колонтитулы)
+        if (layoutInfo?.spTree) {
+          await parseSpTreeNodes(layoutInfo.spTree, rootCtx, null, layoutInfo.rels, entries, scheme, defaultTextColor, elements, zCounter, {
+            skipPlaceholders: true,
+            slideNumber: i + 1,
+            phDefaults: layoutInfo.phDefaults
+          });
+        }
+
+        // 2. Элементы самого слайда
+        const spTree = xmlChild(cSld, "sptree");
         if (spTree) {
-          const rootCtx = { offX: 0, offY: 0, chX: 0, chY: 0, sx: 1, sy: 1, rot: 0 };
-          await parseSpTreeNodes(spTree, rootCtx, null, slideRels, entries, scheme, defaultTextColor, elements, zCounter);
+          await parseSpTreeNodes(spTree, rootCtx, null, slideRels, entries, scheme, defaultTextColor, elements, zCounter, {
+            skipPlaceholders: false,
+            slideNumber: i + 1,
+            phDefaults: layoutInfo?.phDefaults || masterPhDefaults
+          });
         }
 
         totalElements += elements.length;

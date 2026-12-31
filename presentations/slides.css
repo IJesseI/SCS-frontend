@@ -647,7 +647,7 @@ body {
 .slide-surface.is-interactive .slide-el.is-selected { outline: 2px solid var(--accent); }
 .slide-surface.is-interactive .slide-el.is-selected.is-locked { outline: 2px dashed var(--warn); }
 
-.el-text-content { width: 100%; height: 100%; overflow: hidden; white-space: pre-wrap; word-break: break-word; }
+.el-text-content { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: var(--txt-valign, flex-start); overflow: visible; white-space: pre-wrap; word-break: break-word; }
 .el-text-bullet { display: flex; align-items: flex-start; gap: 8px; }
 .el-text-bullet-dot { color: var(--slide-accent, #6366f1); font-weight: 700; flex-shrink: 0; }
 .el-inline-textarea {
