@@ -37,12 +37,20 @@
     return { x: xOpt, value: fn(xOpt) };
   }
 
+  function toList(domain) {
+    if (Array.isArray(domain)) return domain;
+    if (domain && domain.__scsType === "MathSet" && typeof domain.toArray === "function") return domain.toArray();
+    return Array.from(domain || []);
+  }
+
   function optimizeOver(domain, fn, isMax) {
     if (isInterval(domain)) {
       return optimize1D(domain.lo, domain.hi, fn, isMax, domain.steps || 64);
     }
-    const arr = Array.isArray(domain) ? domain : Array.from(domain || []);
+    const isContSet = Boolean(domain && domain.__scsType === "MathSet" && domain.isContinuous);
+    const arr = toList(domain);
     if (!arr.length) throw new Error("Квантор оптимизации получил пустую область определения.");
+    let bestIdx = 0;
     let bestX = arr[0];
     let bestVal = Number(fn(arr[0], 0));
     for (let i = 1; i < arr.length; i++) {
@@ -50,6 +58,35 @@
       if (isMax ? v > bestVal : v < bestVal) {
         bestVal = v;
         bestX = arr[i];
+        bestIdx = i;
+      }
+    }
+    // Локальное уточнение для непрерывного MathSet (с проверкой принадлежности domain.has)
+    if (isContSet && typeof bestX === "number" && arr.length >= 2) {
+      let l = bestIdx > 0 ? arr[bestIdx - 1] : bestX;
+      let r = bestIdx + 1 < arr.length ? arr[bestIdx + 1] : bestX;
+      if (r > l) {
+        for (let k = 0; k < 24; k++) {
+          const m1 = l + (r - l) / 3;
+          const m2 = r - (r - l) / 3;
+          const ok1 = domain.has(m1);
+          const ok2 = domain.has(m2);
+          if (!ok1 && !ok2) break;
+          if (!ok1) { l = m1; continue; }
+          if (!ok2) { r = m2; continue; }
+          const v1 = Number(fn(m1));
+          const v2 = Number(fn(m2));
+          if (isMax ? v1 < v2 : v1 > v2) l = m1;
+          else r = m2;
+        }
+        const cand = 0.5 * (l + r);
+        if (domain.has(cand)) {
+          const cv = Number(fn(cand));
+          if (isMax ? cv >= bestVal : cv <= bestVal) {
+            bestX = cand;
+            bestVal = cv;
+          }
+        }
       }
     }
     return { x: bestX, value: bestVal };
@@ -67,7 +104,7 @@
 
   // Фронт Парето по двум критериям f1, f2 (максимизация)
   Q.pareto = function (domain, fn1, fn2) {
-    const arr = Array.isArray(domain) ? domain : Array.from(domain || []);
+    const arr = toList(domain);
     const pts = arr.map((x, i) => ({ x, v1: Number(fn1(x, i)), v2: Number(fn2(x, i)) }));
     const out = [];
     for (let i = 0; i < pts.length; i++) {
@@ -86,7 +123,7 @@
 
   // Монотонность последовательности (порядок)
   Q.is_monotone = function (domain, dir = "inc") {
-    const arr = Array.isArray(domain) ? domain : Array.from(domain || []);
+    const arr = toList(domain);
     for (let i = 0; i + 1 < arr.length; i++) {
       const a = Number(arr[i]), b = Number(arr[i + 1]);
       if (dir === "dec" && a < b) return false;

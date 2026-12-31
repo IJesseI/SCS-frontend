@@ -61,15 +61,17 @@
       ch === "_" ||
       (code >= 65 && code <= 90) ||
       (code >= 97 && code <= 122) ||
+      (code >= 0x0370 && code <= 0x03FF) ||
       (code >= 0x0400 && code <= 0x04FF) ||
-      code === 0x0401 || code === 0x0451
+      code === 0x0401 || code === 0x0451 ||
+      "ℝℤℕℚ∅∞".includes(ch)
     );
   }
 
   function isIdentPart(ch) {
     if (!ch) return false;
     const code = ch.charCodeAt(0);
-    return isIdentStart(ch) || (code >= 48 && code <= 57);
+    return isIdentStart(ch) || (code >= 48 && code <= 57) || ch === "₀" || ch === "⁺";
   }
 
   function isDigit(ch) {
@@ -218,7 +220,22 @@
           continue;
         }
 
-        // Односимвольные операторы и скобки
+        // Односимвольные операторы, скобки и математические Unicode-операторы
+        if (ch === "≥") { tokens.push({ type: "OP", value: ">=", line: lineNo }); pos++; continue; }
+        if (ch === "≤") { tokens.push({ type: "OP", value: "<=", line: lineNo }); pos++; continue; }
+        if (ch === "≠") { tokens.push({ type: "OP", value: "!=", line: lineNo }); pos++; continue; }
+        if (ch === "−") { tokens.push({ type: "OP", value: "-", line: lineNo }); pos++; continue; }
+        if (ch === "×" || ch === "·") { tokens.push({ type: "OP", value: "*", line: lineNo }); pos++; continue; }
+        if (ch === "∧") { tokens.push({ type: "KW", value: "and", line: lineNo }); pos++; continue; }
+        if (ch === "∨") { tokens.push({ type: "KW", value: "or", line: lineNo }); pos++; continue; }
+        if (ch === "¬") { tokens.push({ type: "KW", value: "not", line: lineNo }); pos++; continue; }
+        if (ch === "∈") { tokens.push({ type: "KW", value: "in", line: lineNo }); pos++; continue; }
+        if (ch === "∉") {
+          tokens.push({ type: "KW", value: "not", line: lineNo });
+          tokens.push({ type: "KW", value: "in", line: lineNo });
+          pos++;
+          continue;
+        }
         if ("+-*/%<>=:,.;()[]{}".includes(ch)) {
           if (ch === "(" || ch === "[" || ch === "{") parenDepth++;
           if (ch === ")" || ch === "]" || ch === "}") parenDepth = Math.max(0, parenDepth - 1);
@@ -1018,13 +1035,20 @@
   function formatValue(v) {
     if (v === null || v === undefined) return "None";
     if (typeof v === "boolean") return v ? "True" : "False";
-    if (typeof v === "number") return Number.isInteger(v) ? String(v) : String(Number(v.toFixed(6)));
+    if (typeof v === "number") {
+      if (v === Infinity) return "+∞";
+      if (v === -Infinity) return "-∞";
+      return Number.isInteger(v) ? String(v) : String(Number(v.toFixed(6)));
+    }
     if (typeof v === "string") return v;
     if (Array.isArray(v)) return "[" + v.slice(0, 24).map(formatValue).join(", ") + (v.length > 24 ? ", ..." : "") + "]";
     if (typeof v === "object") {
       if (v.__scsDict) {
         const ks = Object.keys(v.map).slice(0, 12);
         return "{" + ks.map(k => `"${k}": ${formatValue(v.map[k])}`).join(", ") + "}";
+      }
+      if (v.__scsType === "MathSet") {
+        return v.label || "MathSet";
       }
       if (v.__scsType) {
         return `${v.__scsType}(${v.name || v.state || `${v.width}x${v.height}`})`;
@@ -1590,6 +1614,136 @@
     quantorsMod.set_inter = makeNative(([domA, domB], _kw, line) => requireQuantors(line).set_inter(domA, domB));
     quantorsMod.set_diff = makeNative(([domA, domB], _kw, line) => requireQuantors(line).set_diff(domA, domB));
 
+    // 4b. Произвольные математические множества (MathSet: {∀x | x >= π}, [a, b), ℝ/ℤ/ℕ/ℚ/∅, ∈, ⊆, △, ᶜ, ×, 𝒫, |A|)
+    function findTopLevelChar(str, chars) {
+      let depth = 0, inStr = null;
+      for (let i = 0; i < str.length; i++) {
+        const c = str[i];
+        if (inStr) { if (c === "\\" && i + 1 < str.length) { i++; continue; } if (c === inStr) inStr = null; continue; }
+        if (c === '"' || c === "'") { inStr = c; continue; }
+        if (c === "(" || c === "[" || c === "{") depth++;
+        else if (c === ")" || c === "]" || c === "}") depth = Math.max(0, depth - 1);
+        else if (depth === 0 && chars.includes(c)) return i;
+      }
+      return -1;
+    }
+
+    function evalSubExprSafe(exprStr, scope, line) {
+      const subVal = validateCode(exprStr);
+      if (!subVal.ok) {
+        throw new SandboxRuntimeError(`Ошибка в выражении множества «${exprStr}»: ${subVal.errors[0]?.msg || "синтаксис"}`, line);
+      }
+      const stmt = subVal.ast?.body?.[0];
+      if (!stmt || stmt.type !== "ExprStmt" || !stmt.expr) {
+        throw new SandboxRuntimeError(`Ожидалось выражение в «${exprStr}»`, line);
+      }
+      return evalExpr(stmt.expr, scope);
+    }
+
+    function parseMathSetSpec(raw, line, callerScope, allowVarEval = false) {
+      const SQ = requireQuantors(line);
+      if (raw === undefined || raw === null) return SQ.universe("empty");
+      if (typeof raw !== "string") return SQ.toMathSet(raw);
+      const s = raw.trim();
+      const scope = callerScope || globalScope;
+
+      if (!s || s === "∅" || s === "{}") return SQ.universe("empty");
+      if (["R", "ℝ", "R+", "R_pos", "ℝ+", "ℝ⁺", "Z", "ℤ", "N", "ℕ", "N0", "ℕ0", "ℕ₀", "Q", "ℚ"].includes(s)) {
+        return SQ.universe(s);
+      }
+
+      // Интервальная нотация: [a, b], (a, b), [π, ∞), (-∞, 0]
+      if ((s.startsWith("[") || s.startsWith("(")) && (s.endsWith("]") || s.endsWith(")"))) {
+        const inner = s.slice(1, -1).trim();
+        const commaIdx = findTopLevelChar(inner, ",");
+        if (commaIdx > 0) {
+          const loStr = inner.slice(0, commaIdx).trim();
+          const hiStr = inner.slice(commaIdx + 1).trim();
+          const loVal = Number(evalSubExprSafe(loStr, scope, line));
+          const hiVal = Number(evalSubExprSafe(hiStr, scope, line));
+          return SQ.math_interval(loVal, hiVal, s.startsWith("["), s.endsWith("]"));
+        }
+      }
+
+      // Нотация множества в фигурных скобках: {∀x | x >= π}, {Vx | x>=π}, {x ∈ ℤ | x > 0}, {1, 2, 3}
+      if (s.startsWith("{") && s.endsWith("}")) {
+        const inner = s.slice(1, -1).trim();
+        if (!inner) return SQ.universe("empty");
+        const barIdx = findTopLevelChar(inner, "|:");
+        if (barIdx >= 0) {
+          let lhs = inner.slice(0, barIdx).trim();
+          const rhs = inner.slice(barIdx + 1).trim();
+          if (!rhs) throw new SandboxRuntimeError(`Пустое условие в множестве «${s}»`, line);
+
+          lhs = lhs.replace(/^(?:∀\s*|V\s+|V(?=[a-zа-яё_](?:\b|\s|∈)))/u, "").trim();
+          let varName = "x";
+          let baseSet = SQ.universe("R");
+          const mIn = lhs.match(/^([^\s∈]+)\s*(?:∈|\bin\b)\s*(.+)$/);
+          if (mIn) {
+            varName = mIn[1].trim();
+            baseSet = parseMathSetSpec(mIn[2].trim(), line, scope, true);
+          } else if (lhs) {
+            varName = lhs;
+          }
+
+          const subVal = validateCode(rhs);
+          if (!subVal.ok) {
+            throw new SandboxRuntimeError(`Ошибка в условии «${rhs}»: ${subVal.errors[0]?.msg || "синтаксис"}`, line);
+          }
+          const stmt = subVal.ast?.body?.[0];
+          if (!stmt || stmt.type !== "ExprStmt" || !stmt.expr) {
+            throw new SandboxRuntimeError(`Условие «${rhs}» должно быть выражением`, line);
+          }
+          const condNode = stmt.expr;
+          const predFn = (val) => {
+            tick(line);
+            const childScope = { vars: Object.create(null), parent: scope };
+            childScope.vars[varName] = val;
+            return isTruthy(evalExpr(condNode, childScope));
+          };
+          const cleanLabel = `{∀${varName} ∈ ${baseSet.label} | ${rhs}}`;
+          return SQ.set_builder(baseSet, predFn, { varName, condText: rhs, label: cleanLabel });
+        }
+
+        // Явное перечисление элементов: {1, 2, 3, π}
+        const elems = evalSubExprSafe(`[${inner}]`, scope, line);
+        return SQ.finite_set(Array.isArray(elems) ? elems : [elems]);
+      }
+
+      if (allowVarEval) {
+        return SQ.toMathSet(evalSubExprSafe(s, scope, line));
+      }
+      throw new SandboxRuntimeError(`Не удалось распознать запись множества «${s}». Пример: {∀x | x >= π}, [0, ∞), {1, 2, 3}`, line);
+    }
+
+    quantorsMod.math_set = makeNative(([spec], _kw, line, scope) => parseMathSetSpec(spec, line, scope, false));
+    quantorsMod.set = quantorsMod.math_set;
+    quantorsMod.universe = makeNative(([code], _kw, line) => requireQuantors(line).universe(code || "R"));
+    quantorsMod.finite_set = makeNative(([items], _kw, line) => requireQuantors(line).finite_set(items || []));
+    quantorsMod.math_interval = makeNative(([lo, hi, loC, hiC, steps], kw, line) => {
+      const lc = kw.lo_closed ?? kw.loClosed ?? loC ?? true;
+      const rc = kw.hi_closed ?? kw.hiClosed ?? hiC ?? true;
+      const st = kw.steps ?? steps ?? 64;
+      return requireQuantors(line).math_interval(lo, hi, Boolean(lc), Boolean(rc), st);
+    });
+    quantorsMod.set_builder = makeNative(([baseDom, pred, label], kw, line) => {
+      const varName = pred?.params?.[0]?.name || "x";
+      return requireQuantors(line).set_builder(baseDom, toJsPred(pred, line), {
+        varName,
+        condText: kw.cond ?? "",
+        label: kw.label ?? label ?? null
+      });
+    });
+    quantorsMod.is_in = makeNative(([x, dom], _kw, line) => requireQuantors(line).is_in(x, dom));
+    quantorsMod.not_in = makeNative(([x, dom], _kw, line) => requireQuantors(line).not_in(x, dom));
+    quantorsMod.is_subset = makeNative(([a, b], _kw, line) => requireQuantors(line).is_subset(a, b));
+    quantorsMod.set_eq = makeNative(([a, b], _kw, line) => requireQuantors(line).set_eq(a, b));
+    quantorsMod.set_complement = makeNative(([a, u], _kw, line) => requireQuantors(line).set_complement(a, u));
+    quantorsMod.set_symdiff = makeNative(([a, b], _kw, line) => requireQuantors(line).set_symdiff(a, b));
+    quantorsMod.cartesian = makeNative(([a, b], _kw, line) => requireQuantors(line).cartesian(a, b));
+    quantorsMod.powerset = makeNative(([a], _kw, line) => requireQuantors(line).powerset(a));
+    quantorsMod.cardinality = makeNative(([a], _kw, line) => requireQuantors(line).cardinality(a));
+
     // 5. Вероятность, мера и статистика
     quantorsMod.expect = makeNative(([dom, fn, wFn], _kw, line) => requireQuantors(line).expect(dom, fn ? toJsNumFn(fn, line) : null, wFn ? toJsNumFn(wFn, line) : null));
     quantorsMod.variance = makeNative(([dom, fn, wFn], _kw, line) => requireQuantors(line).variance(dom, fn ? toJsNumFn(fn, line) : null, wFn ? toJsNumFn(wFn, line) : null));
@@ -1732,10 +1886,14 @@
       }
       return out;
     });
-    G.len = makeNative(([x]) => {
+    G.len = makeNative(([x], _kw, line) => {
       if (Array.isArray(x) || typeof x === "string") return x.length;
       if (x && x.__scsDict) return Object.keys(x.map).length;
-      throw new SandboxRuntimeError("len(): объект не имеет длины");
+      if (x && x.__scsType === "MathSet") {
+        if (x.isFinite) return x.toArray().length;
+        throw new SandboxRuntimeError("len(): бесконечное множество (используйте Q.cardinality(A))", line);
+      }
+      throw new SandboxRuntimeError("len(): объект не имеет длины", line);
     });
     G.abs = makeNative(([x]) => Math.abs(Number(x)));
     G.min = makeNative((args, kw, line) => {
@@ -1802,7 +1960,8 @@
     G.float = makeNative(([x]) => Number(x));
     G.str = makeNative(([x]) => formatValue(x));
     G.bool = makeNative(([x]) => isTruthy(x));
-    G.list = makeNative(([x]) => Array.isArray(x) ? x.slice() : (typeof x === "string" ? x.split("") : []));
+    G.list = makeNative(([x]) => Array.isArray(x) ? x.slice() : (x && x.__scsType === "MathSet" ? x.toArray() : (typeof x === "string" ? x.split("") : [])));
+    G.set = quantorsMod.math_set;
     G.enumerate = makeNative(([arr, start = 0]) => {
       if (!Array.isArray(arr)) throw new SandboxRuntimeError("enumerate(): ожидается список");
       return arr.map((v, i) => [i + Number(start), v]);
@@ -1892,6 +2051,37 @@
       set_union: quantorsMod.set_union,
       set_inter: quantorsMod.set_inter,
       set_diff: quantorsMod.set_diff,
+      math_set: quantorsMod.math_set,
+      universe: quantorsMod.universe,
+      finite_set: quantorsMod.finite_set,
+      math_interval: quantorsMod.math_interval,
+      set_builder: quantorsMod.set_builder,
+      is_in: quantorsMod.is_in,
+      not_in: quantorsMod.not_in,
+      is_subset: quantorsMod.is_subset,
+      set_eq: quantorsMod.set_eq,
+      set_complement: quantorsMod.set_complement,
+      set_symdiff: quantorsMod.set_symdiff,
+      cartesian: quantorsMod.cartesian,
+      powerset: quantorsMod.powerset,
+      cardinality: quantorsMod.cardinality,
+      R: global.SCSQuantors?.universe ? global.SCSQuantors.universe("R") : null,
+      "ℝ": global.SCSQuantors?.universe ? global.SCSQuantors.universe("R") : null,
+      R_pos: global.SCSQuantors?.universe ? global.SCSQuantors.universe("R+") : null,
+      "ℝ⁺": global.SCSQuantors?.universe ? global.SCSQuantors.universe("R+") : null,
+      Z: global.SCSQuantors?.universe ? global.SCSQuantors.universe("Z") : null,
+      "ℤ": global.SCSQuantors?.universe ? global.SCSQuantors.universe("Z") : null,
+      N: global.SCSQuantors?.universe ? global.SCSQuantors.universe("N") : null,
+      "ℕ": global.SCSQuantors?.universe ? global.SCSQuantors.universe("N") : null,
+      N0: global.SCSQuantors?.universe ? global.SCSQuantors.universe("N0") : null,
+      "ℕ₀": global.SCSQuantors?.universe ? global.SCSQuantors.universe("N0") : null,
+      Q_num: global.SCSQuantors?.universe ? global.SCSQuantors.universe("Q") : null,
+      "ℚ": global.SCSQuantors?.universe ? global.SCSQuantors.universe("Q") : null,
+      EMPTY: global.SCSQuantors?.universe ? global.SCSQuantors.universe("empty") : null,
+      "∅": global.SCSQuantors?.universe ? global.SCSQuantors.universe("empty") : null,
+      "π": Math.PI,
+      "∞": Infinity,
+      oo: Infinity,
       expect: quantorsMod.expect,
       variance: quantorsMod.variance,
       stddev: quantorsMod.stddev,
@@ -2066,10 +2256,10 @@
       throw new SandboxRuntimeError(`Атрибут «.${attr}» не найден (строка ${line})`, line);
     }
 
-    function callValue(callee, args, kwargs, line) {
+    function callValue(callee, args, kwargs, line, callerScope = null) {
       if (!callee) throw new SandboxRuntimeError(`Попытка вызвать None как функцию (строка ${line})`, line);
       if (callee.__scsNative) {
-        try { return callee.fn(args, kwargs, line); }
+        try { return callee.fn(args, kwargs, line, callerScope || globalScope); }
         catch (err) {
           if (err instanceof SandboxRuntimeError) throw err;
           throw new SandboxRuntimeError(err.message || String(err), line);
@@ -2153,7 +2343,8 @@
         case "List": return node.items.map(it => evalExpr(it, scope));
         case "Dict": return makeDict(node.entries.map(e => [formatValue(evalExpr(e.key, scope)), evalExpr(e.value, scope)]));
         case "ListComp": {
-          const iter = evalExpr(node.iter, scope);
+          const rawIter = evalExpr(node.iter, scope);
+          const iter = (rawIter && rawIter.__scsType === "MathSet") ? rawIter.toArray() : rawIter;
           if (!Array.isArray(iter)) throw new SandboxRuntimeError("Генератор списка требует итерируемый объект", node.line);
           const out = [];
           const lcScope = { vars: Object.create(null), parent: scope };
@@ -2202,6 +2393,7 @@
             else if (op === "in" || op === "not in") {
               let found = false;
               if (Array.isArray(right)) found = right.includes(left);
+              else if (right && right.__scsType === "MathSet") found = right.has(left);
               else if (typeof right === "string") found = right.includes(String(left));
               else if (right && right.__scsDict) found = Object.prototype.hasOwnProperty.call(right.map, String(left));
               ok = op === "in" ? found : !found;
@@ -2243,7 +2435,7 @@
           const args = node.args.map(a => evalExpr(a, scope));
           const kwargs = Object.create(null);
           for (const kw of node.kwargs) kwargs[kw.key] = evalExpr(kw.value, scope);
-          return callValue(callee, args, kwargs, node.line);
+          return callValue(callee, args, kwargs, node.line, scope);
         }
         default:
           throw new SandboxRuntimeError(`Неподдерживаемое выражение ${node.type}`, node.line);
@@ -2307,9 +2499,10 @@
           return null;
         }
         case "For": {
-          const iter = evalExpr(node.iter, scope);
+          const rawIter = evalExpr(node.iter, scope);
+          const iter = (rawIter && rawIter.__scsType === "MathSet") ? rawIter.toArray() : rawIter;
           if (!Array.isArray(iter) && typeof iter !== "string") {
-            throw new SandboxRuntimeError(`Цикл for требует список или range(...) (строка ${node.line})`, node.line);
+            throw new SandboxRuntimeError(`Цикл for требует список, множество или range(...) (строка ${node.line})`, node.line);
           }
           for (const item of iter) {
             tick(node.line);

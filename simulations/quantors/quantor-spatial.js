@@ -29,17 +29,23 @@
     return dirs.map(([dx, dy]) => readGrid(grid, x + dx, y + dy, wrap));
   };
 
+  function toList(domain) {
+    if (Array.isArray(domain)) return domain;
+    if (domain && domain.__scsType === "MathSet" && typeof domain.toArray === "function") return domain.toArray();
+    return Array.from(domain || []);
+  }
+
   // Ближайший элемент из множества S к точке x (Хотеллинг, Салоп, кластеризация)
   Q.nearest = function (point, candidates, distFn) {
-    const arr = Array.isArray(candidates) ? candidates : Array.from(candidates || []);
+    const arr = toList(candidates);
     if (!arr.length) return null;
     const metric = distFn || ((a, b) => Math.abs(Number(a) - Number(b)));
-    return Q.argmin(arr, (c) => metric(point, c));
+    return Q.argmin(candidates && candidates.__scsType === "MathSet" && candidates.isContinuous ? candidates : arr, (c) => metric(point, c));
   };
 
   // Замкнутый метрический шар B_r(p) = {x ∈ S | d(p, x) <= r}
   Q.ball = function (point, radius, candidates, distFn) {
-    const arr = Array.isArray(candidates) ? candidates : Array.from(candidates || []);
+    const arr = toList(candidates);
     const r = Math.max(0, Number(radius) || 0);
     const metric = distFn || ((a, b) => Math.abs(Number(a) - Number(b)));
     return arr.filter((c) => metric(point, c) <= r);
@@ -47,7 +53,10 @@
 
   // Диаметр множества diam(S) = sup_{x, y ∈ S} d(x, y)
   Q.diameter = function (domain, distFn) {
-    const arr = Array.isArray(domain) ? domain : Array.from(domain || []);
+    if (domain && domain.__scsType === "MathSet" && !domain.isFinite && (!Number.isFinite(domain.boundLo) || !Number.isFinite(domain.boundHi))) {
+      return Infinity;
+    }
+    const arr = toList(domain);
     if (arr.length < 2) return 0;
     if (!distFn) {
       let lo = Infinity, hi = -Infinity;
