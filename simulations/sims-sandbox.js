@@ -1711,7 +1711,7 @@
     quantorsMod.set_inter = makeNative(([domA, domB], _kw, line) => requireQuantors(line).set_inter(domA, domB));
     quantorsMod.set_diff = makeNative(([domA, domB], _kw, line) => requireQuantors(line).set_diff(domA, domB));
 
-    // 4b. Произвольные математические множества (MathSet: {∀x | x >= π}, [a, b), ℝ/ℤ/ℕ/ℚ/∅, ∈, ⊆, △, ᶜ, ×, 𝒫, |A|)
+    // 4b. Произвольные математические множества (MathSet: {x | x >= π}, [a, b), ℝ/ℤ/ℕ/ℚ/∅, ∈, ⊆, △, ᶜ, ×, 𝒫, |A|)
     function findTopLevelChar(str, chars) {
       let depth = 0, inStr = null;
       for (let i = 0; i < str.length; i++) {
@@ -1762,7 +1762,7 @@
         }
       }
 
-      // Нотация множества в фигурных скобках: {∀x | x >= π}, {Vx | x>=π}, {x ∈ ℤ | x > 0}, {1, 2, 3}
+      // Нотация множества в фигурных скобках: {x | x >= π}, {x ∈ ℤ | x > 0}, {1, 2, 3}
       if (s.startsWith("{") && s.endsWith("}")) {
         const inner = s.slice(1, -1).trim();
         if (!inner) return SQ.universe("empty");
@@ -1798,7 +1798,7 @@
             childScope.vars[varName] = val;
             return isTruthy(evalExpr(condNode, childScope));
           };
-          const cleanLabel = `{∀${varName} ∈ ${baseSet.label} | ${rhs}}`;
+          const cleanLabel = `{${varName} ∈ ${baseSet.label} | ${rhs}}`;
           return SQ.set_builder(baseSet, predFn, { varName, condText: rhs, label: cleanLabel });
         }
 
@@ -1810,7 +1810,7 @@
       if (allowVarEval) {
         return SQ.toMathSet(evalSubExprSafe(s, scope, line));
       }
-      throw new SandboxRuntimeError(`Не удалось распознать запись множества «${s}». Пример: {∀x | x >= π}, [0, ∞), {1, 2, 3}`, line);
+      throw new SandboxRuntimeError(`Не удалось распознать запись множества «${s}». Пример: {x | x >= π}, [0, ∞), {1, 2, 3}`, line);
     }
 
     quantorsMod.math_set = makeNative(([spec], _kw, line, scope) => parseMathSetSpec(spec, line, scope, false));

@@ -1,4 +1,4 @@
-/* SCS Platform — Quantors Sets: произвольные математические множества (конечные, числовые ℝ/ℤ/ℕ/ℚ/∅, интервалы, {∀x ∈ U | P(x)}, операции) */
+/* SCS Platform — Quantors Sets: произвольные математические множества (конечные, числовые ℝ/ℤ/ℕ/ℚ/∅, интервалы, {x ∈ U | P(x)}, операции) */
 (function (global) {
   "use strict";
 
@@ -378,13 +378,13 @@
     });
   };
 
-  /* === 4. Произвольное множество через схему выделения: A = {∀x ∈ U | P(x)} === */
+  /* === 4. Произвольное множество через схему выделения: A = {x ∈ U | P(x)} === */
   Q.set_builder = function (baseDomain, pred, opts = {}) {
     const base = toMathSet(baseDomain);
     const varName = opts.varName || "x";
     const condText = opts.condText || "P(" + varName + ")";
     const hints = extractHintNumbers(condText);
-    const label = opts.label || `{∀${varName} ∈ ${base.label} | ${condText}}`;
+    const label = opts.label || `{${varName} ∈ ${base.label} | ${condText}}`;
 
     // Если базовое множество конечно — сразу вычисляем точное конечное подмножество!
     if (base.isFinite) {
@@ -410,7 +410,7 @@
       return cachedSamples.slice();
     };
 
-    // Определяем, является ли результат конечным (например, {x ∈ ℤ | 0 < x < 5}) или бесконечным ({∀x ∈ ℝ | x >= π})
+    // Определяем, является ли результат конечным (например, {x ∈ ℤ | 0 < x < 5}) или бесконечным ({x ∈ ℝ | x >= π})
     let inferredFinite = false;
     let inferredCard = base.cardinalityLabel || "∞";
     if (base.isDiscrete) {
