@@ -16,7 +16,10 @@
   let activeSimId = null;
   let activeCategory = "vars";
   let paletteQuery = "";
-  let leftTab = "palette";       // "palette" | "chain"
+  let activeQuantorSubcat = "logic";
+  let quantorsQuery = "";
+  let quantorsWinOpen = false;
+  let leftTab = "palette";       // "palette" | "quantors" | "chain"
   let centerMode = "blocks";     // "blocks" | "ai"
   let outputMode = "visual";     // "visual" | "text" | "split"
   let visualStyle = "canvas";    // "canvas" | "ascii"
@@ -210,16 +213,16 @@
 
     if (val.empty) {
       bar.classList.add("is-ok");
-      bar.innerHTML = `<div class="val-row"><span>🛡 Песочница активна · пустой слайд готов к сборке блоков или вводу кода</span></div>`;
+      bar.innerHTML = `<div class="val-row"><span>Песочница активна · пустой слайд готов к сборке блоков или вводу кода</span></div>`;
       return;
     }
     if (!val.ok) {
       bar.classList.add("is-err");
-      const rows = val.errors.slice(0, 3).map(e => `<div>✖ [стр. ${e.line}] ${esc(e.msg)}</div>`).join("");
+      const rows = val.errors.slice(0, 3).map(e => `<div>Ошибка [стр. ${e.line}]: ${esc(e.msg)}</div>`).join("");
       bar.innerHTML = `
         <div class="val-row">
           <div>${rows}</div>
-          <button type="button" class="flat-btn xs" id="val-ai-fix">✨ Исправить с AI</button>
+          <button type="button" class="flat-btn xs" id="val-ai-fix">Исправить с AI</button>
         </div>
       `;
       bar.querySelector("#val-ai-fix")?.addEventListener("click", () => {
@@ -234,7 +237,7 @@
     }
     if (val.warnings.length) {
       bar.classList.add("is-warn");
-      const rows = val.warnings.slice(0, 2).map(w => `<div>⚠ [стр. ${w.line}] ${esc(w.msg)}</div>`).join("");
+      const rows = val.warnings.slice(0, 2).map(w => `<div>Предупреждение [стр. ${w.line}]: ${esc(w.msg)}</div>`).join("");
       bar.innerHTML = `<div class="val-row"><div>${rows}</div><span class="muted">Безопасный код</span></div>`;
       return;
     }
@@ -244,7 +247,7 @@
       ? ` · последний запуск: ${out.opsUsed.toLocaleString("ru-RU")} оп. за ${out.elapsedMs} мс`
       : "";
     bar.classList.add("is-ok");
-    bar.innerHTML = `<div class="val-row"><span>✓ Безопасная песочница (AST проверен, без eval/системных импортов)${runInfo}</span></div>`;
+    bar.innerHTML = `<div class="val-row"><span>Безопасная песочница (AST проверен, без eval/системных импортов)${runInfo}</span></div>`;
   }
 
   /* === Запуск симуляции в безопасной песочнице === */
@@ -339,7 +342,7 @@
 
   function updatePlayButton() {
     const btn = document.getElementById("btn-play-pause");
-    if (btn) btn.textContent = playing ? "⏸ Пауза" : "▶ Пуск";
+    if (btn) btn.textContent = playing ? "Пауза" : "Пуск";
   }
 
   /* =====================================================================
@@ -732,7 +735,7 @@
     if (!pre) return;
     document.querySelectorAll("#report-tab-switch .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.repTab === reportTab));
     if (!out) {
-      pre.textContent = "Нажмите ▶ Запустить, чтобы выполнить симуляцию и получить отчёт.";
+      pre.textContent = "Нажмите «Запустить», чтобы выполнить симуляцию и получить отчёт.";
       return;
     }
     if (reportTab === "logs") {
@@ -766,7 +769,7 @@
     if (banner && bannerTxt) {
       const showWarn = Boolean(out && out.render_mode === "text_only" && out.warning);
       banner.classList.toggle("hidden", !showWarn);
-      if (showWarn) bannerTxt.textContent = `⚠ ${out.warning}`;
+      if (showWarn) bannerTxt.textContent = `Внимание: ${out.warning}`;
     }
 
     document.querySelectorAll("#output-mode-switch .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.outMode === outputMode));
@@ -810,12 +813,186 @@
       }
     }
     for (const [type, def] of Object.entries(B.BLOCK_DEFS)) {
+      if (def.cat === "quantors") continue;
       if (!q && def.cat !== catId) continue;
       if (q && !def.title.toLowerCase().includes(q) && !type.includes(q)) continue;
       const sample = B.blocksToPython([B.createBlock(type, {}, null, null, customBlocks)], customBlocks).split("\n")[0];
       list.push({ id: type, title: def.title, color: def.color, sub: sample, isCustom: false });
     }
     return list;
+  }
+
+  /* =====================================================================
+     ОТДЕЛЬНОЕ ОКНО И ПАЛИТРА КВАНТОРОВ (С ПОДКАТЕГОРИЯМИ И ПОДСКАЗКАМИ)
+     ===================================================================== */
+  function getAllQuantorEntries() {
+    const out = [];
+    for (const [type, def] of Object.entries(B.BLOCK_DEFS)) {
+      if (def.cat !== "quantors") continue;
+      const sample = B.blocksToPython([B.createBlock(type, {}, null, null, customBlocks)], customBlocks).split("\n")[0];
+      out.push({ id: type, def, sample });
+    }
+    return out;
+  }
+
+  function showQuantorTooltip(def, anchorEl, sampleCode) {
+    const tt = document.getElementById("quantor-tooltip");
+    if (!tt || !def || !anchorEl) return;
+    const subMeta = (B.QUANTOR_SUBCATEGORIES || []).find(s => s.id === def.subcat);
+    const subLabel = subMeta ? subMeta.label : "Кванторы";
+    const pyLine = sampleCode || B.blocksToPython([B.createBlock(
+      Object.keys(B.BLOCK_DEFS).find(k => B.BLOCK_DEFS[k] === def) || "q_forall",
+      {}, null, null, customBlocks
+    )], customBlocks).split("\n")[0];
+
+    tt.style.setProperty("--q-color", def.color || "#e11d48");
+    tt.innerHTML = `
+      <div class="q-tt-head">
+        <span class="q-sym-badge" style="background:${esc(def.color || "#e11d48")}">${esc(def.symbol || "Q")}</span>
+        <div class="q-tt-title-wrap">
+          <div class="q-tt-title">${esc(def.title)}</div>
+          <div class="q-tt-subcat">${esc(subLabel)}</div>
+        </div>
+      </div>
+      <div class="q-tt-desc">${esc(def.desc || "")}</div>
+      ${def.example ? `
+        <div class="q-tt-example">
+          <span class="q-tt-ex-lbl">Пример</span>
+          <span class="q-tt-ex-code">${esc(def.example)}</span>
+        </div>
+      ` : ""}
+      <div class="q-tt-py">${esc(pyLine)}</div>
+    `;
+    tt.classList.remove("hidden");
+
+    const r = anchorEl.getBoundingClientRect();
+    const ttR = tt.getBoundingClientRect();
+    let left = r.right + 10;
+    if (left + ttR.width > window.innerWidth - 8) {
+      left = Math.max(8, r.left - ttR.width - 10);
+    }
+    const top = Math.max(8, Math.min(window.innerHeight - ttR.height - 8, r.top));
+    tt.style.left = `${Math.round(left)}px`;
+    tt.style.top = `${Math.round(top)}px`;
+  }
+
+  function hideQuantorTooltip() {
+    document.getElementById("quantor-tooltip")?.classList.add("hidden");
+  }
+
+  function renderQuantorsInto(container) {
+    if (!container) return;
+    const all = getAllQuantorEntries();
+    const subcats = B.QUANTOR_SUBCATEGORIES || [];
+    const counts = Object.create(null);
+    all.forEach(e => { counts[e.def.subcat] = (counts[e.def.subcat] || 0) + 1; });
+
+    const cntEl = container.querySelector('[data-q-role="count"]');
+    if (cntEl) cntEl.textContent = String(all.length);
+
+    const subWrap = container.querySelector('[data-q-role="subcats"]');
+    if (subWrap) {
+      const chipsHtml = [
+        `<button type="button" class="q-subcat-chip span-2 ${activeQuantorSubcat === "all" ? "active" : ""}" style="--cat-color:#e11d48" data-q-subcat="all">
+          <span class="q-subcat-chip-left"><span class="cat-dot" style="background:#e11d48"></span><span>Все кванторы и логика</span></span>
+          <span class="q-subcat-cnt">${all.length}</span>
+        </button>`,
+        ...subcats.map(sc => `
+          <button type="button" class="q-subcat-chip ${sc.id === activeQuantorSubcat ? "active" : ""}" style="--cat-color:${sc.color}" data-q-subcat="${esc(sc.id)}" title="${esc(sc.desc || sc.label)}">
+            <span class="q-subcat-chip-left"><span class="cat-dot" style="background:${sc.color}"></span><span>${esc(sc.label)}</span></span>
+            <span class="q-subcat-cnt">${counts[sc.id] || 0}</span>
+          </button>
+        `)
+      ].join("");
+      subWrap.innerHTML = chipsHtml;
+      subWrap.querySelectorAll(".q-subcat-chip").forEach(btn => {
+        btn.addEventListener("click", () => {
+          activeQuantorSubcat = btn.dataset.qSubcat;
+          quantorsQuery = "";
+          document.querySelectorAll('[data-q-role="search"]').forEach(inp => { inp.value = ""; });
+          renderAllQuantorViews();
+        });
+      });
+    }
+
+    const listWrap = container.querySelector('[data-q-role="list"]');
+    if (!listWrap) return;
+
+    const q = quantorsQuery.trim().toLowerCase();
+    const filtered = all.filter(({ id, def, sample }) => {
+      if (!q && activeQuantorSubcat !== "all" && def.subcat !== activeQuantorSubcat) return false;
+      if (!q) return true;
+      const hay = `${def.symbol || ""} ${def.title || ""} ${def.desc || ""} ${def.example || ""} ${id} ${sample}`.toLowerCase();
+      return hay.includes(q);
+    });
+
+    if (!filtered.length) {
+      listWrap.innerHTML = `<div class="muted" style="padding:12px 4px;text-align:center;">Кванторы не найдены.</div>`;
+      return;
+    }
+
+    const showHeaders = Boolean(q) || activeQuantorSubcat === "all";
+    const subLabelMap = Object.fromEntries(subcats.map(s => [s.id, s.label]));
+    let lastSub = null;
+    const htmlParts = [];
+    for (const item of filtered) {
+      if (showHeaders && item.def.subcat !== lastSub) {
+        lastSub = item.def.subcat;
+        htmlParts.push(`<div class="q-group-hdr">${esc(subLabelMap[lastSub] || lastSub)}</div>`);
+      }
+      htmlParts.push(`
+        <div class="q-card" draggable="true" data-q-type="${esc(item.id)}" style="--q-color:${esc(item.def.color)}" aria-label="${esc(item.def.title)}: ${esc(item.def.desc || "")}">
+          <span class="q-sym-badge">${esc(item.def.symbol || "Q")}</span>
+          <div class="q-card-body">
+            <div class="q-card-title">${esc(item.def.title)}</div>
+            <div class="q-card-sub">${esc(item.def.example || item.sample)}</div>
+          </div>
+          <button type="button" class="q-card-add" data-q-add="${esc(item.id)}" title="Добавить на холст">+</button>
+        </div>
+      `);
+    }
+    listWrap.innerHTML = htmlParts.join("");
+
+    listWrap.querySelectorAll(".q-card").forEach(el => {
+      const bType = el.dataset.qType;
+      const def = B.BLOCK_DEFS[bType];
+      const entry = filtered.find(x => x.id === bType);
+      el.addEventListener("mouseenter", () => showQuantorTooltip(def, el, entry?.sample));
+      el.addEventListener("mouseleave", hideQuantorTooltip);
+      el.addEventListener("dragstart", (e) => {
+        hideQuantorTooltip();
+        dragState = { kind: "palette", blockType: bType };
+        e.dataTransfer.effectAllowed = "copy";
+        try { e.dataTransfer.setData("text/plain", bType); } catch {}
+      });
+      el.addEventListener("dragend", () => { dragState = null; clearDropHighlights(); });
+    });
+
+    listWrap.querySelectorAll(".q-card-add").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        hideQuantorTooltip();
+        const sim = getActiveSim();
+        if (!sim) return;
+        sim.blocks.push(B.createBlock(btn.dataset.qAdd, {}, null, null, customBlocks));
+        syncBlocksToCode(sim);
+        renderBlocksCanvas();
+      });
+    });
+  }
+
+  function renderAllQuantorViews() {
+    document.querySelectorAll("[data-quantors-view]").forEach(el => renderQuantorsInto(el));
+  }
+
+  function setQuantorsWindowOpen(open) {
+    quantorsWinOpen = Boolean(open);
+    const win = document.getElementById("quantors-window");
+    const topBtn = document.getElementById("btn-toggle-quantors-win");
+    win?.classList.toggle("hidden", !quantorsWinOpen);
+    topBtn?.classList.toggle("active", quantorsWinOpen);
+    if (quantorsWinOpen) renderAllQuantorViews();
+    else hideQuantorTooltip();
   }
 
   function renderPalette() {
@@ -938,6 +1115,10 @@
     const head = document.createElement("div");
     head.className = "ws-block-head";
     head.draggable = true;
+    if (def?.cat === "quantors" && def.desc) {
+      head.addEventListener("mouseenter", () => showQuantorTooltip(def, head));
+      head.addEventListener("mouseleave", hideQuantorTooltip);
+    }
 
     const grip = document.createElement("span");
     grip.className = "ws-drag-grip";
@@ -1175,7 +1356,8 @@
         <div class="empty-slide-actions">
           <button type="button" class="flat-btn sm primary" id="empty-add-var">+ Задать переменную</button>
           <button type="button" class="flat-btn sm" id="empty-add-loop">+ Повторить N раз</button>
-          <button type="button" class="flat-btn sm accent-outline" id="empty-open-tpls">📚 Примеры из блоков</button>
+          <button type="button" class="flat-btn sm quantor-outline" id="empty-open-quantors">Окно кванторов</button>
+          <button type="button" class="flat-btn sm accent-outline" id="empty-open-tpls">Примеры из блоков</button>
         </div>
       `;
       hero.querySelector("#empty-add-var")?.addEventListener("click", () => {
@@ -1188,6 +1370,7 @@
         syncBlocksToCode(sim);
         renderBlocksCanvas();
       });
+      hero.querySelector("#empty-open-quantors")?.addEventListener("click", () => setQuantorsWindowOpen(true));
       hero.querySelector("#empty-open-tpls")?.addEventListener("click", openTemplatesModal);
       canvasEl.appendChild(hero);
       return;
@@ -1415,7 +1598,10 @@
     leftTab = tab;
     document.querySelectorAll("#left-tab-switch .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.leftTab === tab));
     document.getElementById("left-pane-palette")?.classList.toggle("hidden", tab !== "palette");
+    document.getElementById("left-pane-quantors")?.classList.toggle("hidden", tab !== "quantors");
     document.getElementById("left-pane-chain")?.classList.toggle("hidden", tab !== "chain");
+    if (tab === "quantors") renderAllQuantorViews();
+    else hideQuantorTooltip();
   }
 
   function setCenterMode(mode) {
@@ -1473,7 +1659,7 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "flat-btn sm primary";
-        btn.textContent = "✓ Собрать в блоки и запустить";
+        btn.textContent = "Собрать в блоки и запустить";
         btn.addEventListener("click", () => {
           sim.code = code;
           const parsed = B.pythonToBlocks(code);
@@ -1521,11 +1707,66 @@
       clearDropHighlights();
     });
 
-    // Поиск по палитре
+    // Поиск по палитре блоков
     document.getElementById("palette-search")?.addEventListener("input", (e) => {
       paletteQuery = e.target.value;
       renderPalette();
     });
+
+    // Поиск по палитре кванторов (синхронизирован между панелью и отдельным окном)
+    document.querySelectorAll('[data-q-role="search"]').forEach(inp => {
+      inp.addEventListener("input", (e) => {
+        quantorsQuery = e.target.value;
+        document.querySelectorAll('[data-q-role="search"]').forEach(other => {
+          if (other !== inp && other.value !== quantorsQuery) other.value = quantorsQuery;
+        });
+        renderAllQuantorViews();
+      });
+    });
+
+    // Скрытие подсказки при прокрутке списков кванторов
+    document.querySelectorAll('[data-q-role="list"]').forEach(lst => {
+      lst.addEventListener("scroll", hideQuantorTooltip);
+    });
+
+    // Отдельное плавающее окно кванторов (открыть / закрыть / вернуть в панель / перетаскивание)
+    document.getElementById("btn-toggle-quantors-win")?.addEventListener("click", () => {
+      setQuantorsWindowOpen(!quantorsWinOpen);
+    });
+    document.getElementById("btn-popout-quantors")?.addEventListener("click", () => {
+      setQuantorsWindowOpen(true);
+      setLeftTab("palette");
+    });
+    document.getElementById("btn-dock-quantors")?.addEventListener("click", () => {
+      setQuantorsWindowOpen(false);
+      setLeftTab("quantors");
+    });
+    document.getElementById("btn-close-quantors-win")?.addEventListener("click", () => {
+      setQuantorsWindowOpen(false);
+    });
+
+    const qWin = document.getElementById("quantors-window");
+    const qDrag = document.getElementById("quantors-window-drag");
+    if (qWin && qDrag) {
+      let dragWin = null;
+      qDrag.addEventListener("mousedown", (e) => {
+        if (e.target.closest("button")) return;
+        const rect = qWin.getBoundingClientRect();
+        dragWin = { dx: e.clientX - rect.left, dy: e.clientY - rect.top };
+        hideQuantorTooltip();
+        e.preventDefault();
+      });
+      window.addEventListener("mousemove", (e) => {
+        if (!dragWin) return;
+        const maxL = Math.max(8, window.innerWidth - qWin.offsetWidth - 8);
+        const maxT = Math.max(48, window.innerHeight - 64);
+        const nextL = Math.max(8, Math.min(maxL, e.clientX - dragWin.dx));
+        const nextT = Math.max(48, Math.min(maxT, e.clientY - dragWin.dy));
+        qWin.style.left = `${Math.round(nextL)}px`;
+        qWin.style.top = `${Math.round(nextT)}px`;
+      });
+      window.addEventListener("mouseup", () => { dragWin = null; });
+    }
 
     // Переключатели левой / центральной / правой панелей
     document.querySelectorAll("#left-tab-switch .seg-btn").forEach(b => b.addEventListener("click", () => setLeftTab(b.dataset.leftTab)));
@@ -1768,6 +2009,7 @@
     loadState();
     bindEvents();
     renderPalette();
+    renderAllQuantorViews();
     selectSimulation(activeSimId);
   }
 

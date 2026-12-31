@@ -1060,7 +1060,7 @@
         econData: null,
         econModel: null,
         asciiFinal: "(Пустой холст — перетащите блоки или напишите код Python)",
-        summaryText: "Холст пуст. Перетащите блоки из палитры слева или напишите код Python справа и нажмите ▶ Запустить.",
+        summaryText: "Холст пуст. Перетащите блоки из палитры слева или напишите код Python справа и нажмите «Запустить».",
         finalGrid: null,
         stats: { stepsRun: 0, elapsedMs: 0, finalActive: 0, finalDensityPct: 0, peakStep: 0, peakValue: 0, clustersCount: 0 }
       };
@@ -1080,7 +1080,7 @@
         opsUsed: 0,
         series: {},
         kpis: [],
-        logs: [`✖ Ошибка (стр. ${first.line}): ${first.msg}`],
+        logs: [`Ошибка (стр. ${first.line}): ${first.msg}`],
         sceneFrames: [],
         gridFrames: [],
         gridWidth: 0,
@@ -1539,31 +1539,81 @@
     const quantorsMod = Object.create(null);
     quantorsMod.__scsModule = "quantors";
     quantorsMod.interval = fnInterval;
+
+    // 1. Логические связки
+    quantorsMod.neg = makeNative(([p], _kw, line) => requireQuantors(line).neg(isTruthy(p)));
+    quantorsMod.conj = makeNative(([p, q], _kw, line) => requireQuantors(line).conj(isTruthy(p), isTruthy(q)));
+    quantorsMod.disj = makeNative(([p, q], _kw, line) => requireQuantors(line).disj(isTruthy(p), isTruthy(q)));
+    quantorsMod.impl = makeNative(([p, q], _kw, line) => requireQuantors(line).impl(isTruthy(p), isTruthy(q)));
+    quantorsMod.equiv = makeNative(([p, q], _kw, line) => requireQuantors(line).equiv(isTruthy(p), isTruthy(q)));
+    quantorsMod.xor = makeNative(([p, q], _kw, line) => requireQuantors(line).xor(isTruthy(p), isTruthy(q)));
+    quantorsMod.nand = makeNative(([p, q], _kw, line) => requireQuantors(line).nand(isTruthy(p), isTruthy(q)));
+    quantorsMod.nor = makeNative(([p, q], _kw, line) => requireQuantors(line).nor(isTruthy(p), isTruthy(q)));
+    quantorsMod.nimpl = makeNative(([p, q], _kw, line) => requireQuantors(line).nimpl(isTruthy(p), isTruthy(q)));
+    quantorsMod.conv_impl = makeNative(([p, q], _kw, line) => requireQuantors(line).conv_impl(isTruthy(p), isTruthy(q)));
+    quantorsMod.big_and = makeNative(([vals], _kw, line) => requireQuantors(line).big_and(Array.isArray(vals) ? vals.map(isTruthy) : []));
+    quantorsMod.big_or = makeNative(([vals], _kw, line) => requireQuantors(line).big_or(Array.isArray(vals) ? vals.map(isTruthy) : []));
+
+    // 2. Классические кванторы (логика 1-го порядка)
     quantorsMod.forall = makeNative(([dom, pred], _kw, line) => requireQuantors(line).forall(dom, toJsPred(pred, line)));
     quantorsMod.exists = makeNative(([dom, pred], _kw, line) => requireQuantors(line).exists(dom, toJsPred(pred, line)));
     quantorsMod.not_exists = makeNative(([dom, pred], _kw, line) => requireQuantors(line).not_exists(dom, toJsPred(pred, line)));
     quantorsMod.exists_unique = makeNative(([dom, pred], _kw, line) => requireQuantors(line).exists_unique(dom, toJsPred(pred, line)));
+    quantorsMod.at_most_one = makeNative(([dom, pred], _kw, line) => requireQuantors(line).at_most_one(dom, toJsPred(pred, line)));
+    quantorsMod.forall_impl = makeNative(([dom, pA, pB], _kw, line) => requireQuantors(line).forall_impl(dom, toJsPred(pA, line), toJsPred(pB, line)));
+    quantorsMod.exists_and = makeNative(([dom, pA, pB], _kw, line) => requireQuantors(line).exists_and(dom, toJsPred(pA, line), toJsPred(pB, line)));
+    quantorsMod.iota = makeNative(([dom, pred], _kw, line) => requireQuantors(line).iota(dom, toJsPred(pred, line)));
+    quantorsMod.hilbert_eps = makeNative(([dom, pred], _kw, line) => requireQuantors(line).hilbert_eps(dom, toJsPred(pred, line)));
+    quantorsMod.forall2 = makeNative(([domA, domB, rel], _kw, line) => requireQuantors(line).forall2(domA, domB, toJsPred(rel, line)));
+    quantorsMod.forall_exists = makeNative(([domA, domB, rel], _kw, line) => requireQuantors(line).forall_exists(domA, domB, toJsPred(rel, line)));
+
+    // 3. Кардинальные и обобщённые кванторы
     quantorsMod.count_where = makeNative(([dom, pred], _kw, line) => requireQuantors(line).count_where(dom, toJsPred(pred, line)));
     quantorsMod.at_least = makeNative(([dom, k, pred], _kw, line) => requireQuantors(line).at_least(dom, Number(k), toJsPred(pred, line)));
+    quantorsMod.at_most = makeNative(([dom, k, pred], _kw, line) => requireQuantors(line).at_most(dom, Number(k), toJsPred(pred, line)));
     quantorsMod.exactly = makeNative(([dom, k, pred], _kw, line) => requireQuantors(line).exactly(dom, Number(k), toJsPred(pred, line)));
+    quantorsMod.between_count = makeNative(([dom, a, b, pred], _kw, line) => requireQuantors(line).between_count(dom, Number(a), Number(b), toJsPred(pred, line)));
     quantorsMod.most = makeNative(([dom, pred, thr], kw, line) => requireQuantors(line).most(dom, toJsPred(pred, line), kw.threshold ?? thr ?? 0.5));
+    quantorsMod.majority = makeNative(([dom, pred], _kw, line) => requireQuantors(line).majority(dom, toJsPred(pred, line)));
+    quantorsMod.parity_mod = makeNative(([dom, m, r, pred], _kw, line) => requireQuantors(line).parity_mod(dom, Number(m), Number(r), toJsPred(pred, line)));
+    quantorsMod.hartig = makeNative(([dom, pA, pB], _kw, line) => requireQuantors(line).hartig(dom, toJsPred(pA, line), toJsPred(pB, line)));
+    quantorsMod.more_than = makeNative(([dom, pA, pB], _kw, line) => requireQuantors(line).more_than(dom, toJsPred(pA, line), toJsPred(pB, line)));
+
+    // 4. Множества и агрегация
     quantorsMod.filter = makeNative(([dom, pred], _kw, line) => requireQuantors(line).filter(dom, toJsPred(pred, line)));
     quantorsMod.sum = makeNative(([dom, fn, wFn], _kw, line) => requireQuantors(line).sum(dom, fn ? toJsNumFn(fn, line) : null, wFn ? toJsNumFn(wFn, line) : null));
+    quantorsMod.prod = makeNative(([dom, fn], _kw, line) => requireQuantors(line).prod(dom, fn ? toJsNumFn(fn, line) : null));
+    quantorsMod.subset_pred = makeNative(([dom, pA, pB], _kw, line) => requireQuantors(line).subset_pred(dom, toJsPred(pA, line), toJsPred(pB, line)));
+    quantorsMod.disjoint_pred = makeNative(([dom, pA, pB], _kw, line) => requireQuantors(line).disjoint_pred(dom, toJsPred(pA, line), toJsPred(pB, line)));
+    quantorsMod.map_set = makeNative(([dom, fn], _kw, line) => requireQuantors(line).map_set(dom, toJsFn(fn, line)));
+    quantorsMod.set_union = makeNative(([domA, domB], _kw, line) => requireQuantors(line).set_union(domA, domB));
+    quantorsMod.set_inter = makeNative(([domA, domB], _kw, line) => requireQuantors(line).set_inter(domA, domB));
+    quantorsMod.set_diff = makeNative(([domA, domB], _kw, line) => requireQuantors(line).set_diff(domA, domB));
+
+    // 5. Вероятность, мера и статистика
     quantorsMod.expect = makeNative(([dom, fn, wFn], _kw, line) => requireQuantors(line).expect(dom, fn ? toJsNumFn(fn, line) : null, wFn ? toJsNumFn(wFn, line) : null));
     quantorsMod.variance = makeNative(([dom, fn, wFn], _kw, line) => requireQuantors(line).variance(dom, fn ? toJsNumFn(fn, line) : null, wFn ? toJsNumFn(wFn, line) : null));
+    quantorsMod.stddev = makeNative(([dom, fn, wFn], _kw, line) => requireQuantors(line).stddev(dom, fn ? toJsNumFn(fn, line) : null, wFn ? toJsNumFn(wFn, line) : null));
     quantorsMod.quantile = makeNative(([dom, alpha, fn], kw, line) => {
       const a = kw.alpha ?? alpha ?? 0.5;
       const f = kw.fn ?? fn ?? null;
       return requireQuantors(line).quantile(dom, a, f ? toJsNumFn(f, line) : null);
     });
     quantorsMod.prob = makeNative(([samples, pred], _kw, line) => requireQuantors(line).prob(samples, toJsPred(pred, line)));
+    quantorsMod.cond_prob = makeNative(([samples, pA, pB], _kw, line) => requireQuantors(line).cond_prob(samples, toJsPred(pA, line), toJsPred(pB, line)));
+    quantorsMod.entropy = makeNative(([samples], _kw, line) => requireQuantors(line).entropy(samples));
     quantorsMod.sample = makeNative(([dom], _kw, line) => requireQuantors(line).sample(dom, rng));
     quantorsMod.almost_all = makeNative(([samples, pred, eps], kw, line) => requireQuantors(line).almost_all(samples, toJsPred(pred, line), kw.eps ?? eps ?? 0.05));
+
+    // 6. Оптимизация, порядок и неподвижные точки
     quantorsMod.argmax = makeNative(([dom, fn], _kw, line) => requireQuantors(line).argmax(unwrapInterval(dom), toJsNumFn(fn, line)));
     quantorsMod.argmin = makeNative(([dom, fn], _kw, line) => requireQuantors(line).argmin(unwrapInterval(dom), toJsNumFn(fn, line)));
     quantorsMod.max_of = makeNative(([dom, fn], _kw, line) => requireQuantors(line).max_of(unwrapInterval(dom), toJsNumFn(fn, line)));
     quantorsMod.min_of = makeNative(([dom, fn], _kw, line) => requireQuantors(line).min_of(unwrapInterval(dom), toJsNumFn(fn, line)));
     quantorsMod.best_response = makeNative(([dom, payoff, others], _kw, line) => requireQuantors(line).best_response(unwrapInterval(dom), toJsNumFn(payoff, line), others));
+    quantorsMod.pareto = makeNative(([dom, fn1, fn2], _kw, line) => requireQuantors(line).pareto(dom, toJsNumFn(fn1, line), toJsNumFn(fn2, line)));
+    quantorsMod.is_monotone = makeNative(([dom, dir], kw, line) => requireQuantors(line).is_monotone(dom, String(kw.dir ?? dir ?? "inc")));
+    quantorsMod.integrate = makeNative(([lo, hi, steps, fn], _kw, line) => requireQuantors(line).integrate(Number(lo), Number(hi), Number(steps), toJsNumFn(fn, line)));
     quantorsMod.fix = makeNative(([initState, op, maxIter, tol, damping], kw, line) => {
       const opts = {
         maxIter: kw.max_iter ?? kw.maxIter ?? maxIter ?? 80,
@@ -1578,11 +1628,19 @@
         ["error", r.error]
       ]);
     });
+
+    // 7. Темпоральные и асимптотические (LTL)
     quantorsMod.globally = makeNative(([traj, pred], _kw, line) => requireQuantors(line).globally(traj, toJsPred(pred, line)));
     quantorsMod.eventually = makeNative(([traj, pred], _kw, line) => requireQuantors(line).finally(traj, toJsPred(pred, line)));
     quantorsMod.finally = quantorsMod.eventually;
     quantorsMod.next = makeNative(([traj, t, pred], _kw, line) => requireQuantors(line).next(traj, Number(t), toJsPred(pred, line)));
     quantorsMod.until = makeNative(([traj, predP, predQ], _kw, line) => requireQuantors(line).until(traj, toJsPred(predP, line), toJsPred(predQ, line)));
+    quantorsMod.weak_until = makeNative(([traj, predP, predQ], _kw, line) => requireQuantors(line).weak_until(traj, toJsPred(predP, line), toJsPred(predQ, line)));
+    quantorsMod.release = makeNative(([traj, predP, predQ], _kw, line) => requireQuantors(line).release(traj, toJsPred(predP, line), toJsPred(predQ, line)));
+    quantorsMod.eventually_always = makeNative(([traj, pred, minTail], kw, line) => requireQuantors(line).eventually_always(traj, toJsPred(pred, line), kw.min_tail ?? minTail ?? 2));
+    quantorsMod.always_eventually = makeNative(([traj, pred, minHits], kw, line) => requireQuantors(line).always_eventually(traj, toJsPred(pred, line), kw.min_hits ?? minHits ?? 2));
+
+    // 8. Пространственные и дифференциальные
     quantorsMod.neighbors = makeNative(([grid, x, y, mode, wrap], kw, line) => {
       if (!grid || grid.__scsType !== "Grid") throw new SandboxRuntimeError("neighbors() ожидает объект Grid(...)", line);
       const opts = {
@@ -1594,6 +1652,14 @@
     quantorsMod.nearest = makeNative(([pt, cands, distFn], kw, line) => {
       const df = kw.dist_fn ?? kw.distFn ?? distFn ?? null;
       return requireQuantors(line).nearest(pt, cands, df ? toJsNumFn(df, line) : undefined);
+    });
+    quantorsMod.ball = makeNative(([pt, r, cands, distFn], kw, line) => {
+      const df = kw.dist_fn ?? kw.distFn ?? distFn ?? null;
+      return requireQuantors(line).ball(pt, Number(r), cands, df ? toJsNumFn(df, line) : undefined);
+    });
+    quantorsMod.diameter = makeNative(([dom, distFn], kw, line) => {
+      const df = kw.dist_fn ?? kw.distFn ?? distFn ?? null;
+      return requireQuantors(line).diameter(dom, df ? toJsNumFn(df, line) : undefined);
     });
     quantorsMod.grad = makeNative(([grid, x, y, wrap], kw, line) => {
       if (!grid || grid.__scsType !== "Grid") throw new SandboxRuntimeError("grad() ожидает объект Grid(...)", line);
@@ -1786,18 +1852,53 @@
       quantors: quantorsMod,
       Q: quantorsMod,
       interval: fnInterval,
+      neg: quantorsMod.neg,
+      conj: quantorsMod.conj,
+      disj: quantorsMod.disj,
+      impl: quantorsMod.impl,
+      equiv: quantorsMod.equiv,
+      xor: quantorsMod.xor,
+      nand: quantorsMod.nand,
+      nor: quantorsMod.nor,
+      nimpl: quantorsMod.nimpl,
+      conv_impl: quantorsMod.conv_impl,
+      big_and: quantorsMod.big_and,
+      big_or: quantorsMod.big_or,
       forall: quantorsMod.forall,
       exists: quantorsMod.exists,
       not_exists: quantorsMod.not_exists,
       exists_unique: quantorsMod.exists_unique,
+      at_most_one: quantorsMod.at_most_one,
+      forall_impl: quantorsMod.forall_impl,
+      exists_and: quantorsMod.exists_and,
+      iota: quantorsMod.iota,
+      hilbert_eps: quantorsMod.hilbert_eps,
+      forall2: quantorsMod.forall2,
+      forall_exists: quantorsMod.forall_exists,
       count_where: quantorsMod.count_where,
       at_least: quantorsMod.at_least,
+      at_most: quantorsMod.at_most,
       exactly: quantorsMod.exactly,
+      between_count: quantorsMod.between_count,
       most: quantorsMod.most,
+      majority: quantorsMod.majority,
+      parity_mod: quantorsMod.parity_mod,
+      hartig: quantorsMod.hartig,
+      more_than: quantorsMod.more_than,
+      prod: quantorsMod.prod,
+      subset_pred: quantorsMod.subset_pred,
+      disjoint_pred: quantorsMod.disjoint_pred,
+      map_set: quantorsMod.map_set,
+      set_union: quantorsMod.set_union,
+      set_inter: quantorsMod.set_inter,
+      set_diff: quantorsMod.set_diff,
       expect: quantorsMod.expect,
       variance: quantorsMod.variance,
+      stddev: quantorsMod.stddev,
       quantile: quantorsMod.quantile,
       prob: quantorsMod.prob,
+      cond_prob: quantorsMod.cond_prob,
+      entropy: quantorsMod.entropy,
       sample: quantorsMod.sample,
       almost_all: quantorsMod.almost_all,
       argmax: quantorsMod.argmax,
@@ -1805,12 +1906,21 @@
       max_of: quantorsMod.max_of,
       min_of: quantorsMod.min_of,
       best_response: quantorsMod.best_response,
+      pareto: quantorsMod.pareto,
+      is_monotone: quantorsMod.is_monotone,
+      integrate: quantorsMod.integrate,
       fix: quantorsMod.fix,
       globally: quantorsMod.globally,
       eventually: quantorsMod.eventually,
       until: quantorsMod.until,
+      weak_until: quantorsMod.weak_until,
+      release: quantorsMod.release,
+      eventually_always: quantorsMod.eventually_always,
+      always_eventually: quantorsMod.always_eventually,
       neighbors: quantorsMod.neighbors,
       nearest: quantorsMod.nearest,
+      ball: quantorsMod.ball,
+      diameter: quantorsMod.diameter,
       grad: quantorsMod.grad,
       laplacian: quantorsMod.laplacian,
       math: mathMod,
@@ -2272,7 +2382,7 @@
         opsUsed: ops,
         series,
         kpis: Array.from(kpiMap.entries()).map(([label, value]) => ({ label, value })),
-        logs: [...logs, `✖ Ошибка выполнения (стр. ${line}): ${msg}`],
+        logs: [...logs, `Ошибка выполнения (стр. ${line}): ${msg}`],
         sceneFrames,
         gridFrames,
         gridWidth,

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../shared/latex.css?v=1" />
-  <link rel="stylesheet" href="simulations.css?v=5" />
+  <link rel="stylesheet" href="simulations.css?v=6" />
 </head>
 <body>
   <!-- Верхняя панель -->
@@ -23,9 +23,10 @@
     </div>
 
     <div class="topbar-right">
-      <button type="button" class="flat-btn accent-outline" id="btn-open-templates" title="Загрузить готовый пример из блоков">📚 Шаблоны</button>
-      <button type="button" class="flat-btn accent-outline" id="btn-run-chain" title="Запустить все связанные симуляции от входов к выходам">⚡ Цепочка</button>
-      <button type="button" class="flat-btn primary" id="btn-run-active" title="Выполнить симуляцию в безопасной песочнице (Ctrl+Enter)">▶ Запустить</button>
+      <button type="button" class="flat-btn quantor-outline" id="btn-toggle-quantors-win" title="Открыть или скрыть отдельное окно палитры кванторов и логики">Окно кванторов</button>
+      <button type="button" class="flat-btn accent-outline" id="btn-open-templates" title="Загрузить готовый пример из блоков">Шаблоны</button>
+      <button type="button" class="flat-btn accent-outline" id="btn-run-chain" title="Запустить все связанные симуляции от входов к выходам">Цепочка</button>
+      <button type="button" class="flat-btn primary" id="btn-run-active" title="Выполнить симуляцию в безопасной песочнице (Ctrl+Enter)">Запустить</button>
       <button type="button" class="flat-btn ghost" id="btn-python-contract" title="Контракт изолированной песочницы Docker + AST">Sandbox API</button>
       <button type="button" class="flat-btn ghost" id="btn-export-workspace" title="Экспорт всех симуляций в JSON">Экспорт</button>
       <button type="button" class="flat-btn ghost" id="btn-import-workspace" title="Импорт проекта симуляций из JSON">Импорт</button>
@@ -44,8 +45,9 @@
     <aside class="palette-sidebar">
       <div class="sidebar-top-tabs">
         <div class="segmented full-w" id="left-tab-switch">
-          <button type="button" class="seg-btn active" data-left-tab="palette">🧩 Палитра блоков</button>
-          <button type="button" class="seg-btn" data-left-tab="chain">🔗 Цепочка</button>
+          <button type="button" class="seg-btn active" data-left-tab="palette">Блоки</button>
+          <button type="button" class="seg-btn" data-left-tab="quantors">Кванторы</button>
+          <button type="button" class="seg-btn" data-left-tab="chain">Цепочка</button>
         </div>
       </div>
 
@@ -59,6 +61,19 @@
         <div class="palette-footer">
           <button type="button" class="flat-btn accent-outline full-w" id="btn-create-custom-block">+ Создать свой блок</button>
         </div>
+      </div>
+
+      <!-- Вкладка Палитры кванторов и логических операций -->
+      <div class="left-pane hidden" id="left-pane-quantors" data-quantors-view="docked">
+        <div class="panel-header">
+          <span class="panel-title">Кванторы и логика (<span data-q-role="count">0</span>)</span>
+          <button type="button" class="flat-btn xs quantor-outline" id="btn-popout-quantors" title="Вынести палитру кванторов в отдельное окно">В окно</button>
+        </div>
+        <div class="q-subcat-grid" data-q-role="subcats"></div>
+        <div class="palette-search-wrap">
+          <input type="text" class="flat-input" data-q-role="search" placeholder="Поиск квантора, символа, логики..." autocomplete="off" />
+        </div>
+        <div class="q-list" data-q-role="list"></div>
       </div>
 
       <!-- Вкладка Симуляций и Цепочек (Вывод → Вход) -->
@@ -85,8 +100,8 @@
         </div>
         <div class="toolbar-group">
           <div class="segmented" id="center-mode-switch">
-            <button type="button" class="seg-btn active" data-center-mode="blocks">🧩 Холст блоков</button>
-            <button type="button" class="seg-btn" data-center-mode="ai">✨ AI (Gemini)</button>
+            <button type="button" class="seg-btn active" data-center-mode="blocks">Холст блоков</button>
+            <button type="button" class="seg-btn" data-center-mode="ai">AI (Gemini)</button>
           </div>
           <button type="button" class="flat-btn sm ghost" id="btn-clear-blocks" title="Очистить все блоки на слайде">Очистить</button>
         </div>
@@ -124,12 +139,12 @@
       <div class="right-pane code-pane" id="code-pane">
         <div class="pane-header">
           <div class="pane-title-group">
-            <span class="pane-title">💻 Python (песочница)</span>
+            <span class="pane-title">Python (песочница)</span>
             <span class="sync-pill" id="code-sync-pill" title="Синхронизировано с блоками">Синхр.</span>
           </div>
           <div class="pane-actions">
             <button type="button" class="flat-btn sm" id="btn-code-to-blocks" title="Разобрать Python-код и собрать визуальные блоки">← В блоки</button>
-            <button type="button" class="flat-btn sm primary" id="btn-code-run" title="Запустить код в безопасной песочнице (Ctrl+Enter)">▶ Выполнить</button>
+            <button type="button" class="flat-btn sm primary" id="btn-code-run" title="Запустить код в безопасной песочнице (Ctrl+Enter)">Выполнить</button>
             <button type="button" class="flat-btn xs ghost" id="btn-expand-code" title="Развернуть / свернуть редактор кода">⤢</button>
           </div>
         </div>
@@ -143,7 +158,7 @@
       <div class="right-pane stage-pane" id="stage-pane">
         <div class="pane-header">
           <div class="pane-title-group">
-            <span class="pane-title">📊 Результат</span>
+            <span class="pane-title">Результат</span>
             <div class="segmented" id="output-mode-switch">
               <button type="button" class="seg-btn active" data-out-mode="visual">Графика</button>
               <button type="button" class="seg-btn" data-out-mode="text">Текст / Лог</button>
@@ -170,10 +185,10 @@
           <div class="stage-visual-pane" id="stage-visual-pane">
             <div class="player-bar hidden" id="player-bar">
               <div class="player-controls">
-                <button type="button" class="flat-btn xs primary" id="btn-play-pause">▶ Пуск</button>
+                <button type="button" class="flat-btn xs primary" id="btn-play-pause">Пуск</button>
                 <button type="button" class="flat-btn xs" id="btn-step-prev">←</button>
                 <button type="button" class="flat-btn xs" id="btn-step-next">→</button>
-                <button type="button" class="flat-btn xs" id="btn-step-reset">⏮</button>
+                <button type="button" class="flat-btn xs" id="btn-step-reset">Сброс</button>
                 <span class="step-readout" id="step-readout">0 / 0</span>
               </div>
               <div class="player-sliders">
@@ -192,7 +207,7 @@
               <pre id="sim-ascii" class="sim-ascii hidden"></pre>
               <div class="stage-empty-state" id="stage-empty-state">
                 <div class="empty-title">Ожидание запуска симуляции</div>
-                <div class="empty-sub">Соберите блоки на пустом слайде или напишите код Python и нажмите <strong>▶ Запустить</strong> (<code>Ctrl+Enter</code>).</div>
+                <div class="empty-sub">Соберите блоки на пустом слайде или напишите код Python и нажмите <strong>Запустить</strong> (<code>Ctrl+Enter</code>).</div>
               </div>
             </div>
 
@@ -296,16 +311,40 @@
     </div>
   </div>
 
+  <!-- Отдельное плавающее окно палитры кванторов и логических операций -->
+  <aside class="quantors-window hidden" id="quantors-window" data-quantors-view="floating" aria-label="Окно кванторов">
+    <div class="qwin-header" id="quantors-window-drag">
+      <div class="qwin-title-group">
+        <span class="qwin-title">Кванторы и логика</span>
+        <span class="meta-pill" data-q-role="count">0</span>
+      </div>
+      <div class="qwin-actions">
+        <button type="button" class="flat-btn xs ghost" id="btn-dock-quantors" title="Вернуть в левую панель">В панель</button>
+        <button type="button" class="icon-close" id="btn-close-quantors-win" title="Закрыть окно">&times;</button>
+      </div>
+    </div>
+    <div class="q-subcat-grid" data-q-role="subcats"></div>
+    <div class="palette-search-wrap">
+      <input type="text" class="flat-input" data-q-role="search" placeholder="Поиск квантора, символа, логики..." autocomplete="off" />
+    </div>
+    <div class="q-list" data-q-role="list"></div>
+    <div class="qwin-footer muted">Наведите на любой квантор для пояснения и примера; перетащите на холст или нажмите +.</div>
+  </aside>
+
+  <!-- Всплывающее пояснение и пример при наведении на квантор -->
+  <div class="q-tooltip hidden" id="quantor-tooltip" role="tooltip"></div>
+
   <div class="toast" id="toast"></div>
 
   <script src="../config.js?v=2"></script>
   <script src="../shared/ai-chat.js?v=2"></script>
-  <script src="quantors/quantor-core.js?v=1"></script>
-  <script src="quantors/quantor-solvers.js?v=1"></script>
-  <script src="quantors/quantor-spatial.js?v=1"></script>
+  <script src="quantors/quantor-core.js?v=2"></script>
+  <script src="quantors/quantor-solvers.js?v=2"></script>
+  <script src="quantors/quantor-spatial.js?v=2"></script>
+  <script src="quantors/quantor-catalog.js?v=1"></script>
   <script src="sims-engine.js?v=3"></script>
-  <script src="sims-sandbox.js?v=2"></script>
-  <script src="sims-blocks.js?v=2"></script>
-  <script src="sims-ui.js?v=5"></script>
+  <script src="sims-sandbox.js?v=3"></script>
+  <script src="sims-blocks.js?v=3"></script>
+  <script src="sims-ui.js?v=6"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-/* SCS Platform — Quantors Solvers: оптимизация, неподвижная точка (Fix) и темпоральные кванторы (G, F, X, U) */
+/* SCS Platform — Quantors Solvers: оптимизация, порядок, Парето, интеграл, Fix и темпоральная логика LTL */
 (function (global) {
   "use strict";
 
@@ -21,7 +21,7 @@
         bestX = x;
       }
     }
-    // Локальное уточнение вокруг найденной точки
+    // Локальное уточнение вокруг найденной точки (тернарный поиск)
     const dx = (hi - lo) / n;
     let l = Math.max(lo, bestX - dx);
     let r = Math.min(hi, bestX + dx);
@@ -60,9 +60,53 @@
   Q.max_of = (domain, fn) => optimizeOver(domain, fn, true).value;
   Q.min_of = (domain, fn) => optimizeOver(domain, fn, false).value;
 
-  // Наилучший ответ (Best Response) игрока i при фиксированных действиях остальных
+  // Наилучший ответ (Best Response) игрока при фиксированных действиях остальных
   Q.best_response = function (strategyDomain, payoffFn, othersStrategies) {
     return Q.argmax(strategyDomain, (si) => payoffFn(si, othersStrategies));
+  };
+
+  // Фронт Парето по двум критериям f1, f2 (максимизация)
+  Q.pareto = function (domain, fn1, fn2) {
+    const arr = Array.isArray(domain) ? domain : Array.from(domain || []);
+    const pts = arr.map((x, i) => ({ x, v1: Number(fn1(x, i)), v2: Number(fn2(x, i)) }));
+    const out = [];
+    for (let i = 0; i < pts.length; i++) {
+      let dominated = false;
+      for (let j = 0; j < pts.length; j++) {
+        if (i === j) continue;
+        if (pts[j].v1 >= pts[i].v1 && pts[j].v2 >= pts[i].v2 && (pts[j].v1 > pts[i].v1 || pts[j].v2 > pts[i].v2)) {
+          dominated = true;
+          break;
+        }
+      }
+      if (!dominated) out.push(pts[i].x);
+    }
+    return out;
+  };
+
+  // Монотонность последовательности (порядок)
+  Q.is_monotone = function (domain, dir = "inc") {
+    const arr = Array.isArray(domain) ? domain : Array.from(domain || []);
+    for (let i = 0; i + 1 < arr.length; i++) {
+      const a = Number(arr[i]), b = Number(arr[i + 1]);
+      if (dir === "dec" && a < b) return false;
+      if (dir === "strict_inc" && a >= b) return false;
+      if (dir === "strict_dec" && a <= b) return false;
+      if ((dir === "inc" || !dir) && a > b) return false;
+    }
+    return true;
+  };
+
+  // Определённый интеграл (метод трапеций)
+  Q.integrate = function (lo, hi, steps, fn) {
+    const a = Number(lo), b = Number(hi);
+    const n = Math.max(1, Math.min(2000, Math.round(Number(steps) || 100)));
+    const h = (b - a) / n;
+    let sum = 0.5 * (Number(fn(a)) + Number(fn(b)));
+    for (let i = 1; i < n; i++) {
+      sum += Number(fn(a + i * h));
+    }
+    return sum * h;
   };
 
   /* === 2. Квантор неподвижной точки: Fix(T) === */
@@ -100,7 +144,7 @@
     return { state, converged: false, iterations: maxIter, error: null };
   };
 
-  /* === 3. Темпоральные кванторы (LTL по траектории состояний) === */
+  /* === 3. Темпоральные и асимптотические кванторы (LTL по траектории состояний) === */
   Q.globally = function (trajectory, pred) {
     return Q.forall(trajectory, pred);
   };
@@ -121,5 +165,55 @@
       if (!predP(arr[i], i)) return false;
     }
     return false;
+  };
+
+  // Weak Until: P W Q  <=>  (P U Q) v G(P)
+  Q.weak_until = function (trajectory, predP, predQ) {
+    const arr = Array.isArray(trajectory) ? trajectory : [];
+    for (let i = 0; i < arr.length; i++) {
+      if (predQ(arr[i], i)) return true;
+      if (!predP(arr[i], i)) return false;
+    }
+    return true;
+  };
+
+  // Release: P R Q  (Q держится, пока P его не освободит, либо всегда)
+  Q.release = function (trajectory, predP, predQ) {
+    const arr = Array.isArray(trajectory) ? trajectory : [];
+    for (let i = 0; i < arr.length; i++) {
+      if (!predQ(arr[i], i)) return false;
+      if (predP(arr[i], i)) return true;
+    }
+    return true;
+  };
+
+  // FG (◇□ / кофинитный квантор Фреше): начиная с некоторого шага и до конца (хвост >= minTail) выполняется всегда
+  Q.eventually_always = function (trajectory, pred, minTail = 2) {
+    const arr = Array.isArray(trajectory) ? trajectory : [];
+    if (!arr.length) return false;
+    const req = Math.max(1, Math.min(arr.length, Math.trunc(Number(minTail) || 2)));
+    let tailOk = 0;
+    for (let i = arr.length - 1; i >= 0; i--) {
+      if (pred(arr[i], i)) tailOk++;
+      else break;
+    }
+    return tailOk >= req;
+  };
+
+  // GF (□◇ / рекуррентность): выполняется неоднократно (>= minHits) и вновь достигается во второй половине траектории
+  Q.always_eventually = function (trajectory, pred, minHits = 2) {
+    const arr = Array.isArray(trajectory) ? trajectory : [];
+    if (!arr.length) return false;
+    const req = Math.max(1, Math.min(arr.length, Math.trunc(Number(minHits) || 2)));
+    const halfStart = Math.floor(arr.length / 2);
+    let hits = 0;
+    let tailHit = false;
+    for (let i = 0; i < arr.length; i++) {
+      if (pred(arr[i], i)) {
+        hits++;
+        if (i >= halfStart) tailHit = true;
+      }
+    }
+    return hits >= req && tailHit;
   };
 })(window);
