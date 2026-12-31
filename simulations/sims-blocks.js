@@ -181,8 +181,17 @@
     },
     econ_nash: {
       cat: "econ", color: "#9333ea", title: "Равновесие Нэша (Хотеллинг)",
-      parts: ["Нэш →", { f: "res", w: 54 }, "фирмы", { f: "firms", w: 54 }, "классы", { f: "consumers", w: 68 }, "L=", { f: "L", w: 56 }],
-      defaults: { res: "res", firms: "firms", consumers: "consumers", L: "1000" }
+      parts: [
+        "Нэш →", { f: "res", w: 50 },
+        "фирмы", { f: "firms", w: 50 },
+        "классы", { f: "consumers", w: 62 },
+        "L=", { f: "L", w: 50 },
+        "изд.", { f: "quadratic", w: 88, kind: "select", opts: [
+          { v: "False", l: "Линейные" },
+          { v: "True", l: "Квадратич." }
+        ] }
+      ],
+      defaults: { res: "res", firms: "firms", consumers: "consumers", L: "1000", quadratic: "False" }
     },
     econ_salop: {
       cat: "econ", color: "#9333ea", title: "Круговой город Салопа",
@@ -387,9 +396,11 @@
       case "econ_firm":
         lines.push(`${pad}${f.list || "firms"}.append(Firm(${q(f.name || "A")}, ${f.pos || "0.2"}, ${f.cost || "10"}))`);
         break;
-      case "econ_nash":
-        lines.push(`${pad}${f.res || "res"} = optimize.nash_equilibrium(${f.firms || "firms"}, ${f.consumers || "consumers"}, market_size=${f.L || "1000"})`);
+      case "econ_nash": {
+        const isQuad = String(f.quadratic) === "True" || f.quadratic === true;
+        lines.push(`${pad}${f.res || "res"} = optimize.nash_equilibrium(${f.firms || "firms"}, ${f.consumers || "consumers"}, market_size=${f.L || "1000"}, quadratic=${isQuad ? "True" : "False"})`);
         break;
+      }
       case "econ_salop":
         lines.push(`${pad}${f.res || "res"} = optimize.salop_equilibrium(${f.consumers || "consumers"}, marginal_cost=${f.c || "10"}, fixed_cost=${f.F || "125"})`);
         break;
@@ -539,11 +550,14 @@
           });
         }
         if (callee === "optimize.nash_equilibrium") {
+          const quadNode = getKwOrArg(v, 3, "quadratic");
+          const quadVal = quadNode && ((quadNode.type === "Literal" && quadNode.value === true) || exprToSource(quadNode) === "True") ? "True" : "False";
           return createBlock("econ_nash", {
             res: varName,
             firms: exprToSource(getKwOrArg(v, 0, "firms")) || "firms",
             consumers: exprToSource(getKwOrArg(v, 1, "consumers")) || "consumers",
-            L: exprToSource(getKwOrArg(v, 2, "market_size")) || "1000"
+            L: exprToSource(getKwOrArg(v, 2, "market_size")) || "1000",
+            quadratic: quadVal
           });
         }
         if (callee === "optimize.salop_equilibrium") {
@@ -870,18 +884,21 @@
   }
 
   async function askAiAssistant(userMessage, currentCode, validationErrors) {
-    if (!global.SCSAiChat || typeof global.SCSAiChat.sendChat !== "function") {
+    if (!global.SCSAiChat || typeof global.SCSAiChat.ask !== "function") {
       throw new Error("Модуль AI-чата (shared/ai-chat.js) не подключён.");
     }
     const errText = (validationErrors || []).map(e => `Строка ${e.line}: ${e.msg}`).join("\n");
-    const fullPrompt = [
-      AI_SYSTEM_PROMPT,
-      currentCode?.trim() ? `\n--- ТЕКУЩИЙ КОД СИМУЛЯЦИИ ---\n\`\`\`python\n${currentCode}\n\`\`\`` : "\n--- ХОЛСТ ПОКА ПУСТ ---",
-      errText ? `\n--- ОШИБКИ ВАЛИДАТОРА ---\n${errText}` : "",
-      `\n--- ЗАПРОС ПОЛЬЗОВАТЕЛЯ ---\n${userMessage}`
-    ].filter(Boolean).join("\n");
+    const context = [
+      currentCode?.trim() ? `ТЕКУЩИЙ КОД СИМУЛЯЦИИ:\n\`\`\`python\n${currentCode}\n\`\`\`` : "ХОЛСТ ПОКА ПУСТ.",
+      errText ? `ОШИБКИ ВАЛИДАТОРА:\n${errText}` : ""
+    ].filter(Boolean).join("\n\n");
 
-    const reply = await global.SCSAiChat.sendChat(fullPrompt);
+    const { reply } = await global.SCSAiChat.ask({
+      message: `${AI_SYSTEM_PROMPT}\n\nЗАПРОС ПОЛЬЗОВАТЕЛЯ:\n${userMessage}`,
+      context,
+      history: [],
+      contextLimit: 20000
+    });
     return { reply, code: extractPythonCodeBlock(reply) };
   }
 
