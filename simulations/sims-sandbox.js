@@ -1772,7 +1772,9 @@
           const rhs = inner.slice(barIdx + 1).trim();
           if (!rhs) throw new SandboxRuntimeError(`Пустое условие в множестве «${s}»`, line);
 
-          lhs = lhs.replace(/^∀\s*/u, "").trim();
+          // Совместимость со старыми записями: допускаем ∀x и Vx как префикс,
+          // но в подсказках и примерах используем корректную запись {x | P(x)}.
+          lhs = lhs.replace(/^(?:∀\s*|V\s+|V(?=[a-zа-яё_](?:\b|\s|∈)))/u, "").trim();
           let varName = "x";
           let baseSet = SQ.universe("R");
           const mIn = lhs.match(/^([^\s∈]+)\s*(?:∈|\bin\b)\s*(.+)$/);
