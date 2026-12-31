@@ -1,4 +1,4 @@
-/* SCS Platform — Конструктор симуляций (Scratch Drag-and-Drop + Живой безопасный Python + Универсальная сцена) */
+/* SCS Platform — Конструктор симуляций (Drag-and-Drop блоки + Кванторы + Живой безопасный Python + Универсальная сцена) */
 (function () {
   "use strict";
 
@@ -112,13 +112,13 @@
       }
     } catch {}
 
-    // СТАРТ ПО УМОЛЧАНИЮ: абсолютно пустой слайд Scratch!
+    // СТАРТ ПО УМОЛЧАНИЮ: абсолютно пустой слайд конструктора!
     const fresh = createEmptySim("Пустая симуляция #1");
     sims = [fresh];
     activeSimId = fresh.id;
   }
 
-  /* === Операции над деревом Scratch-блоков === */
+  /* === Операции над деревом визуальных блоков === */
   function findBlockLocation(list, blockId, parentId = null, prop = "root") {
     if (!Array.isArray(list)) return null;
     for (let i = 0; i < list.length; i++) {
@@ -175,7 +175,7 @@
     const pill = document.getElementById("code-sync-pill");
     if (pill && sim) {
       pill.textContent = sim.codeSynced ? "Синхр." : "Ручной";
-      pill.title = sim.codeSynced ? "Код синхронизирован со Scratch-блоками" : "Код отредактирован вручную — нажмите «← В блоки» для переноса на холст";
+      pill.title = sim.codeSynced ? "Код синхронизирован с блоками" : "Код отредактирован вручную — нажмите «← В блоки» для переноса на холст";
       pill.classList.toggle("is-manual", !sim.codeSynced);
     }
   }
@@ -797,7 +797,7 @@
   }
 
   /* =====================================================================
-     ОТРИСОВКА ПАЛИТРЫ SCRATCH И ХОЛСТА С DRAG-AND-DROP
+     ОТРИСОВКА ПАЛИТРЫ БЛОКОВ И ХОЛСТА С DRAG-AND-DROP
      ===================================================================== */
   function getAllBlockDefsForCat(catId) {
     const q = paletteQuery.trim().toLowerCase();
@@ -879,7 +879,7 @@
         if (!sim) return;
         sim.blocks.push(B.createBlock(btn.dataset.addType, {}, null, null, customBlocks));
         syncBlocksToCode(sim);
-        renderScratchCanvas();
+        renderBlocksCanvas();
       });
     });
 
@@ -908,7 +908,7 @@
         const cur = getActiveSim();
         if (cur) {
           syncBlocksToCode(cur);
-          renderScratchCanvas();
+          renderBlocksCanvas();
         }
         saveState();
         renderPalette();
@@ -944,7 +944,7 @@
     grip.textContent = "⋮⋮";
     head.appendChild(grip);
 
-    // Собираем текстовые подписи и редактируемые inline-поля (пилюли Scratch)
+    // Собираем текстовые подписи и редактируемые inline-поля (пилюли блока)
     const parts = def
       ? def.parts
       : (cDef
@@ -1008,7 +1008,7 @@
       if (!loc) return;
       loc.list.splice(loc.index + 1, 0, B.cloneBlockDeep(blk));
       syncBlocksToCode(sim);
-      renderScratchCanvas();
+      renderBlocksCanvas();
     });
     const delBtn = document.createElement("button");
     delBtn.type = "button";
@@ -1021,7 +1021,7 @@
       if (!loc) return;
       loc.list.splice(loc.index, 1);
       syncBlocksToCode(sim);
-      renderScratchCanvas();
+      renderBlocksCanvas();
     });
     tools.appendChild(dupBtn);
     tools.appendChild(delBtn);
@@ -1133,7 +1133,7 @@
     }
     dragState = null;
     syncBlocksToCode(sim);
-    renderScratchCanvas();
+    renderBlocksCanvas();
   }
 
   function handleDropIntoSlot(sim, parentId, prop) {
@@ -1152,11 +1152,11 @@
     }
     dragState = null;
     syncBlocksToCode(sim);
-    renderScratchCanvas();
+    renderBlocksCanvas();
   }
 
-  function renderScratchCanvas() {
-    const canvasEl = document.getElementById("scratch-canvas");
+  function renderBlocksCanvas() {
+    const canvasEl = document.getElementById("blocks-canvas");
     const sim = getActiveSim();
     if (!canvasEl || !sim) return;
 
@@ -1167,7 +1167,7 @@
       const hero = document.createElement("div");
       hero.className = "empty-slide-hero";
       hero.innerHTML = `
-        <div class="empty-slide-badge">Пустой слайд · Scratch + Python</div>
+        <div class="empty-slide-badge">Пустой слайд · Блоки + Кванторы + Python</div>
         <div class="empty-slide-title">Соберите любую симуляцию из блоков</div>
         <div class="empty-slide-desc">
           Перетащите цветные блоки из палитры слева прямо сюда (или вложите их внутрь циклов и условий) — рядом сразу напишется безопасный Python-код. Также вы можете писать код вручную справа или создать свой блок.
@@ -1181,12 +1181,12 @@
       hero.querySelector("#empty-add-var")?.addEventListener("click", () => {
         sim.blocks.push(B.createBlock("var_set", { name: "x", expr: "10" }));
         syncBlocksToCode(sim);
-        renderScratchCanvas();
+        renderBlocksCanvas();
       });
       hero.querySelector("#empty-add-loop")?.addEventListener("click", () => {
         sim.blocks.push(B.createBlock("repeat_n", { count: "50", var: "t" }, []));
         syncBlocksToCode(sim);
-        renderScratchCanvas();
+        renderBlocksCanvas();
       });
       hero.querySelector("#empty-open-tpls")?.addEventListener("click", openTemplatesModal);
       canvasEl.appendChild(hero);
@@ -1292,7 +1292,7 @@
     if (nameInput && sim) nameInput.value = sim.name;
     renderTabs();
     renderChainSidebar();
-    renderScratchCanvas();
+    renderBlocksCanvas();
     renderCodeEditor(sim);
     renderValidationBar();
     renderStage();
@@ -1391,7 +1391,7 @@
       selectSimulation(s2.id);
       runSimulation(s1.id, false);
       runSimulation(s2.id, true);
-      showToast("Создана 2-звенная цепочка из Scratch-блоков");
+      showToast("Создана 2-звенная цепочка из блоков");
       return;
     }
 
@@ -1473,7 +1473,7 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "flat-btn sm primary";
-        btn.textContent = "✓ Собрать в Scratch-блоки и запустить";
+        btn.textContent = "✓ Собрать в блоки и запустить";
         btn.addEventListener("click", () => {
           sim.code = code;
           const parsed = B.pythonToBlocks(code);
@@ -1483,11 +1483,11 @@
           } else {
             sim.codeSynced = false;
           }
-          renderScratchCanvas();
+          renderBlocksCanvas();
           renderCodeEditor(sim);
           setCenterMode("blocks");
           runSimulation(sim.id, true);
-          showToast("Код AI собран в Scratch-блоки и запущен");
+          showToast("Код AI собран в блоки и запущен");
         });
         row.appendChild(btn);
         waitDiv.appendChild(row);
@@ -1502,8 +1502,8 @@
 
   /* === Привязка всех событий === */
   function bindEvents() {
-    // Drop прямо на корневой Scratch-холст (пустой слайд или конец списка)
-    const canvasEl = document.getElementById("scratch-canvas");
+    // Drop прямо на корневой холст блоков (пустой слайд или конец списка)
+    const canvasEl = document.getElementById("blocks-canvas");
     canvasEl?.addEventListener("dragover", (e) => {
       if (!dragState) return;
       e.preventDefault();
@@ -1548,7 +1548,7 @@
       sim.blocks = [];
       syncBlocksToCode(sim);
       outputs.delete(sim.id);
-      renderScratchCanvas();
+      renderBlocksCanvas();
       renderStage();
       showToast("Слайд очищен");
     });
@@ -1592,10 +1592,10 @@
       }
       sim.blocks = parsed.blocks;
       sim.codeSynced = true;
-      renderScratchCanvas();
+      renderBlocksCanvas();
       updateBlockBadges(sim);
       saveState();
-      showToast(`Собрано Scratch-блоков: ${countBlocksTree(sim.blocks)}`);
+      showToast(`Собрано блоков: ${countBlocksTree(sim.blocks)}`);
     });
 
     document.getElementById("btn-code-run")?.addEventListener("click", () => runSimulation(activeSimId, true));
@@ -1604,7 +1604,7 @@
     document.getElementById("btn-add-sim")?.addEventListener("click", addNewEmptySimulation);
     document.getElementById("btn-open-templates")?.addEventListener("click", openTemplatesModal);
 
-    // Модалка «Создать свой Scratch-блок»
+    // Модалка «Создать свой блок»
     document.getElementById("btn-create-custom-block")?.addEventListener("click", () => {
       document.getElementById("custom-block-modal")?.classList.remove("hidden");
       document.getElementById("cb-title")?.focus();
@@ -1713,7 +1713,7 @@
       const blob = new Blob([JSON.stringify({ version: 3, exportedAt: new Date().toISOString(), customBlocks, sims }, null, 2)], { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = "scs-simulations-scratch.json";
+      a.download = "scs-simulations.json";
       a.click();
       URL.revokeObjectURL(a.href);
       showToast("Проект экспортирован в JSON");

@@ -1,4 +1,4 @@
-/* SCS Platform — Конструктор симуляций (Scratch Drag-and-Drop + Безопасный Python) */
+/* SCS Platform — Конструктор симуляций (Drag-and-Drop блоки + Кванторы + Безопасный Python) */
 :root {
   --bg: #0b0f19;
   --surface: #121826;
@@ -198,7 +198,7 @@ html, body {
   overflow: hidden;
 }
 
-/* === КОЛОНКА 1: Палитра Scratch-блоков === */
+/* === КОЛОНКА 1: Палитра блоков === */
 .palette-sidebar {
   width: 254px;
   background: var(--surface);
@@ -264,7 +264,7 @@ html, body {
   flex-shrink: 0;
 }
 
-/* Блок в палитре (Scratch-стиль с выступом) */
+/* Блок в палитре (визуальный стиль с выступом) */
 .pal-block {
   position: relative;
   background: var(--blk-color, #6366f1);
@@ -320,7 +320,7 @@ html, body {
 .sim-card-meta { font-size: 10.5px; color: var(--text-muted); display: flex; justify-content: space-between; }
 .chain-config-box { padding: 8px; display: flex; flex-direction: column; gap: 7px; font-size: 11.5px; }
 
-/* === КОЛОНКА 2: Холст Scratch-блоков (Пустой слайд) === */
+/* === КОЛОНКА 2: Холст блоков (Пустой слайд) === */
 .canvas-column {
   flex: 1.05;
   min-width: 0;
@@ -374,7 +374,7 @@ html, body {
   white-space: nowrap;
 }
 
-.scratch-stage-wrap {
+.blocks-stage-wrap {
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -383,7 +383,7 @@ html, body {
   background-size: 18px 18px;
   padding: 14px;
 }
-.scratch-canvas {
+.blocks-canvas {
   min-height: 100%;
   display: flex;
   flex-direction: column;
@@ -393,7 +393,7 @@ html, body {
   border-radius: 8px;
   transition: background 0.14s ease, outline 0.14s ease;
 }
-.scratch-canvas.is-drag-over {
+.blocks-canvas.is-drag-over {
   background: rgba(99, 102, 241, 0.08);
   outline: 2px dashed var(--accent);
   outline-offset: -4px;
@@ -429,7 +429,7 @@ html, body {
 .empty-slide-desc { font-size: 12.5px; color: var(--text-muted); line-height: 1.5; }
 .empty-slide-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
 
-/* === Настоящие Scratch-блоки на холсте (с замками и С-контейнерами) === */
+/* === Визуальные блоки на холсте (с замками и С-контейнерами) === */
 .ws-block {
   position: relative;
   width: max-content;
@@ -481,7 +481,7 @@ html, body {
   border-radius: 7px 7px 7px 0;
 }
 
-/* Выступ Scratch-пазла сверху/снизу */
+/* Выступ пазла сверху/снизу */
 .ws-block-head::before {
   content: "";
   position: absolute;
@@ -736,15 +736,15 @@ html, body {
   scrollbar-color: var(--border-strong) transparent;
 }
 .code-textarea::-webkit-scrollbar,
-.scratch-stage-wrap::-webkit-scrollbar,
+.blocks-stage-wrap::-webkit-scrollbar,
 .palette-blocks::-webkit-scrollbar,
 .report-pre::-webkit-scrollbar { width: 7px; height: 7px; }
 .code-textarea::-webkit-scrollbar-track,
-.scratch-stage-wrap::-webkit-scrollbar-track,
+.blocks-stage-wrap::-webkit-scrollbar-track,
 .palette-blocks::-webkit-scrollbar-track,
 .report-pre::-webkit-scrollbar-track { background: transparent; }
 .code-textarea::-webkit-scrollbar-thumb,
-.scratch-stage-wrap::-webkit-scrollbar-thumb,
+.blocks-stage-wrap::-webkit-scrollbar-thumb,
 .palette-blocks::-webkit-scrollbar-thumb,
 .report-pre::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
 .code-textarea:focus { outline: none; }

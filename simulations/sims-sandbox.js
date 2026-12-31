@@ -2,7 +2,7 @@
 (function (global) {
   "use strict";
 
-  const ALLOWED_IMPORTS = new Set(["scs_sim", "math", "random", "statistics", "numpy", "np"]);
+  const ALLOWED_IMPORTS = new Set(["scs_sim", "math", "random", "statistics", "numpy", "np", "quantors", "Q"]);
 
   const FORBIDDEN_NAMES = new Set([
     "eval", "exec", "compile", "open", "__import__", "getattr", "setattr", "delattr",
@@ -19,7 +19,8 @@
 
   const KEYWORDS = new Set([
     "if", "elif", "else", "for", "in", "while", "def", "return", "break", "continue",
-    "pass", "and", "or", "not", "True", "False", "None", "import", "from", "as", "is"
+    "pass", "and", "or", "not", "True", "False", "None", "import", "from", "as", "is",
+    "lambda"
   ]);
 
   const DEGRADATION = {
@@ -473,6 +474,24 @@
     }
 
     function parseExpr() {
+      if (matchKw("lambda")) {
+        const line = peek().line;
+        idx++;
+        const params = [];
+        if (!matchOp(":")) {
+          while (peek().type !== "EOF") {
+            const pName = eat("IDENT").value;
+            let defVal = null;
+            if (matchOp("=")) { idx++; defVal = parseExpr(); }
+            params.push({ name: pName, defaultValue: defVal });
+            if (matchOp(",")) idx++;
+            else break;
+          }
+        }
+        eat("OP", ":");
+        const body = parseExpr();
+        return { type: "Lambda", params, body, line };
+      }
       const expr = parseOr();
       if (matchKw("if")) {
         const line = peek().line;
@@ -600,7 +619,19 @@
               idx++;
               kwargs.push({ key: k, value: parseExpr() });
             } else {
-              args.push(parseExpr());
+              const argExpr = parseExpr();
+              if (matchKw("for")) {
+                const genLine = argExpr.line;
+                idx++;
+                const target = eat("IDENT").value;
+                eat("KW", "in");
+                const iter = parseOr();
+                let cond = null;
+                if (matchKw("if")) { idx++; cond = parseExpr(); }
+                args.push({ type: "ListComp", expr: argExpr, target, iter, cond, line: genLine });
+              } else {
+                args.push(argExpr);
+              }
             }
             if (matchOp(",")) idx++;
             else break;
@@ -649,6 +680,16 @@
         idx++;
         if (matchOp(")")) { idx++; return { type: "Tuple", items: [], line }; }
         const first = parseExpr();
+        if (matchKw("for")) {
+          idx++;
+          const target = eat("IDENT").value;
+          eat("KW", "in");
+          const iter = parseOr();
+          let cond = null;
+          if (matchKw("if")) { idx++; cond = parseExpr(); }
+          eat("OP", ")");
+          return { type: "ListComp", expr: first, target, iter, cond, line };
+        }
         if (matchOp(",")) {
           const items = [first];
           while (matchOp(",")) {
@@ -754,7 +795,7 @@
           if (!ALLOWED_IMPORTS.has(root)) {
             errors.push({
               line: node.line,
-              msg: `Запрещённый системный импорт «import ${item.module}» (в песочнице разрешены: scs_sim, math, random, statistics, numpy).`
+              msg: `Запрещённый системный импорт «import ${item.module}» (в песочнице разрешены: scs_sim, quantors, math, random, statistics, numpy).`
             });
           }
         }
@@ -764,7 +805,7 @@
         if (!ALLOWED_IMPORTS.has(root)) {
           errors.push({
             line: node.line,
-            msg: `Запрещённый импорт «from ${node.module} import ...» (разрешены: scs_sim, math, random, statistics, numpy).`
+            msg: `Запрещённый импорт «from ${node.module} import ...» (разрешены: scs_sim, quantors, math, random, statistics, numpy).`
           });
         }
       }
@@ -1450,6 +1491,120 @@
     npMod.clip = makeNative(([v, lo, hi]) => Math.max(Number(lo), Math.min(Number(hi), Number(v))));
     npMod.random = randomMod;
 
+    // Модуль quantors / Q (мост к window.SCSQuantors: логические, кардинальные, оптимизация, Fix, LTL, пространственные)
+    function isCallable(v) {
+      return Boolean(v && (v.__scsFunc || v.__scsNative));
+    }
+
+    function toJsFn(fn, line) {
+      if (!isCallable(fn)) {
+        throw new SandboxRuntimeError("Квантор ожидает функцию (например, lambda x: ...)", line);
+      }
+      return (...callArgs) => {
+        tick(line);
+        return callValue(fn, callArgs, Object.create(null), line);
+      };
+    }
+
+    function toJsPred(fn, line) {
+      const f = toJsFn(fn, line);
+      return (...callArgs) => isTruthy(f(...callArgs));
+    }
+
+    function toJsNumFn(fn, line) {
+      const f = toJsFn(fn, line);
+      return (...callArgs) => Number(f(...callArgs));
+    }
+
+    function unwrapInterval(domain) {
+      if (domain && domain.__scsDict && domain.map && typeof domain.map.lo === "number" && typeof domain.map.hi === "number") {
+        return { lo: domain.map.lo, hi: domain.map.hi, steps: domain.map.steps };
+      }
+      return domain;
+    }
+
+    function requireQuantors(line) {
+      const SQ = global.SCSQuantors;
+      if (!SQ) throw new SandboxRuntimeError("Модуль кванторов (SCSQuantors) не загружен.", line);
+      return SQ;
+    }
+
+    const fnInterval = makeNative((args, kw) => {
+      const lo = Number(kw.lo ?? args[0] ?? 0);
+      const hi = Number(kw.hi ?? args[1] ?? 1);
+      const steps = Math.max(8, Math.min(500, Math.round(Number(kw.steps ?? args[2] ?? 64))));
+      return makeDict([["lo", lo], ["hi", hi], ["steps", steps]]);
+    });
+
+    const quantorsMod = Object.create(null);
+    quantorsMod.__scsModule = "quantors";
+    quantorsMod.interval = fnInterval;
+    quantorsMod.forall = makeNative(([dom, pred], _kw, line) => requireQuantors(line).forall(dom, toJsPred(pred, line)));
+    quantorsMod.exists = makeNative(([dom, pred], _kw, line) => requireQuantors(line).exists(dom, toJsPred(pred, line)));
+    quantorsMod.not_exists = makeNative(([dom, pred], _kw, line) => requireQuantors(line).not_exists(dom, toJsPred(pred, line)));
+    quantorsMod.exists_unique = makeNative(([dom, pred], _kw, line) => requireQuantors(line).exists_unique(dom, toJsPred(pred, line)));
+    quantorsMod.count_where = makeNative(([dom, pred], _kw, line) => requireQuantors(line).count_where(dom, toJsPred(pred, line)));
+    quantorsMod.at_least = makeNative(([dom, k, pred], _kw, line) => requireQuantors(line).at_least(dom, Number(k), toJsPred(pred, line)));
+    quantorsMod.exactly = makeNative(([dom, k, pred], _kw, line) => requireQuantors(line).exactly(dom, Number(k), toJsPred(pred, line)));
+    quantorsMod.most = makeNative(([dom, pred, thr], kw, line) => requireQuantors(line).most(dom, toJsPred(pred, line), kw.threshold ?? thr ?? 0.5));
+    quantorsMod.filter = makeNative(([dom, pred], _kw, line) => requireQuantors(line).filter(dom, toJsPred(pred, line)));
+    quantorsMod.sum = makeNative(([dom, fn, wFn], _kw, line) => requireQuantors(line).sum(dom, fn ? toJsNumFn(fn, line) : null, wFn ? toJsNumFn(wFn, line) : null));
+    quantorsMod.expect = makeNative(([dom, fn, wFn], _kw, line) => requireQuantors(line).expect(dom, fn ? toJsNumFn(fn, line) : null, wFn ? toJsNumFn(wFn, line) : null));
+    quantorsMod.variance = makeNative(([dom, fn, wFn], _kw, line) => requireQuantors(line).variance(dom, fn ? toJsNumFn(fn, line) : null, wFn ? toJsNumFn(wFn, line) : null));
+    quantorsMod.quantile = makeNative(([dom, alpha, fn], kw, line) => {
+      const a = kw.alpha ?? alpha ?? 0.5;
+      const f = kw.fn ?? fn ?? null;
+      return requireQuantors(line).quantile(dom, a, f ? toJsNumFn(f, line) : null);
+    });
+    quantorsMod.prob = makeNative(([samples, pred], _kw, line) => requireQuantors(line).prob(samples, toJsPred(pred, line)));
+    quantorsMod.sample = makeNative(([dom], _kw, line) => requireQuantors(line).sample(dom, rng));
+    quantorsMod.almost_all = makeNative(([samples, pred, eps], kw, line) => requireQuantors(line).almost_all(samples, toJsPred(pred, line), kw.eps ?? eps ?? 0.05));
+    quantorsMod.argmax = makeNative(([dom, fn], _kw, line) => requireQuantors(line).argmax(unwrapInterval(dom), toJsNumFn(fn, line)));
+    quantorsMod.argmin = makeNative(([dom, fn], _kw, line) => requireQuantors(line).argmin(unwrapInterval(dom), toJsNumFn(fn, line)));
+    quantorsMod.max_of = makeNative(([dom, fn], _kw, line) => requireQuantors(line).max_of(unwrapInterval(dom), toJsNumFn(fn, line)));
+    quantorsMod.min_of = makeNative(([dom, fn], _kw, line) => requireQuantors(line).min_of(unwrapInterval(dom), toJsNumFn(fn, line)));
+    quantorsMod.best_response = makeNative(([dom, payoff, others], _kw, line) => requireQuantors(line).best_response(unwrapInterval(dom), toJsNumFn(payoff, line), others));
+    quantorsMod.fix = makeNative(([initState, op, maxIter, tol, damping], kw, line) => {
+      const opts = {
+        maxIter: kw.max_iter ?? kw.maxIter ?? maxIter ?? 80,
+        tol: kw.tol ?? tol ?? 1e-4,
+        damping: kw.damping ?? damping ?? 0.7
+      };
+      const r = requireQuantors(line).fix(initState, toJsFn(op, line), opts);
+      return makeDict([
+        ["state", r.state],
+        ["converged", Boolean(r.converged)],
+        ["iterations", r.iterations],
+        ["error", r.error]
+      ]);
+    });
+    quantorsMod.globally = makeNative(([traj, pred], _kw, line) => requireQuantors(line).globally(traj, toJsPred(pred, line)));
+    quantorsMod.eventually = makeNative(([traj, pred], _kw, line) => requireQuantors(line).finally(traj, toJsPred(pred, line)));
+    quantorsMod.finally = quantorsMod.eventually;
+    quantorsMod.next = makeNative(([traj, t, pred], _kw, line) => requireQuantors(line).next(traj, Number(t), toJsPred(pred, line)));
+    quantorsMod.until = makeNative(([traj, predP, predQ], _kw, line) => requireQuantors(line).until(traj, toJsPred(predP, line), toJsPred(predQ, line)));
+    quantorsMod.neighbors = makeNative(([grid, x, y, mode, wrap], kw, line) => {
+      if (!grid || grid.__scsType !== "Grid") throw new SandboxRuntimeError("neighbors() ожидает объект Grid(...)", line);
+      const opts = {
+        mode: String(kw.mode ?? mode ?? "moore"),
+        wrap: (kw.wrap ?? wrap) !== false
+      };
+      return requireQuantors(line).neighbors(grid, Math.floor(Number(x)), Math.floor(Number(y)), opts);
+    });
+    quantorsMod.nearest = makeNative(([pt, cands, distFn], kw, line) => {
+      const df = kw.dist_fn ?? kw.distFn ?? distFn ?? null;
+      return requireQuantors(line).nearest(pt, cands, df ? toJsNumFn(df, line) : undefined);
+    });
+    quantorsMod.grad = makeNative(([grid, x, y, wrap], kw, line) => {
+      if (!grid || grid.__scsType !== "Grid") throw new SandboxRuntimeError("grad() ожидает объект Grid(...)", line);
+      const r = requireQuantors(line).grad(grid, Math.floor(Number(x)), Math.floor(Number(y)), (kw.wrap ?? wrap) !== false);
+      return makeDict([["gx", r.gx], ["gy", r.gy], ["norm", r.norm]]);
+    });
+    quantorsMod.laplacian = makeNative(([grid, x, y, wrap], kw, line) => {
+      if (!grid || grid.__scsType !== "Grid") throw new SandboxRuntimeError("laplacian() ожидает объект Grid(...)", line);
+      return requireQuantors(line).laplacian(grid, Math.floor(Number(x)), Math.floor(Number(y)), (kw.wrap ?? wrap) !== false);
+    });
+
     // Модуль scs_sim
     const scsSimMod = Object.create(null);
     scsSimMod.__scsModule = "scs_sim";
@@ -1458,6 +1613,9 @@
     scsSimMod.Activity = makeNative(fnActivity);
     scsSimMod.generate_classes = makeNative(fnGenerateClasses);
     scsSimMod.optimize = optimizeMod;
+    scsSimMod.quantors = quantorsMod;
+    scsSimMod.Q = quantorsMod;
+    scsSimMod.interval = fnInterval;
     scsSimMod.Grid = makeNative(fnGrid);
     scsSimMod.Agent = makeNative(fnAgent);
     scsSimMod.plot = makeNative(([n, y, x]) => fnPlot(n, y, x));
@@ -1474,6 +1632,8 @@
 
     const MODULES = {
       scs_sim: scsSimMod,
+      quantors: quantorsMod,
+      Q: quantorsMod,
       math: mathMod,
       random: randomMod,
       statistics: statsMod,
@@ -1512,19 +1672,61 @@
       throw new SandboxRuntimeError("len(): объект не имеет длины");
     });
     G.abs = makeNative(([x]) => Math.abs(Number(x)));
-    G.min = makeNative((args) => {
+    G.min = makeNative((args, kw, line) => {
       const arr = (args.length === 1 && Array.isArray(args[0])) ? args[0] : args;
-      if (!arr.length) throw new SandboxRuntimeError("min(): пустой набор");
+      if (!arr.length) throw new SandboxRuntimeError("min(): пустой набор", line);
+      if (kw && kw.key) {
+        let best = arr[0];
+        let bestK = Number(callValue(kw.key, [best], Object.create(null), line));
+        for (let i = 1; i < arr.length; i++) {
+          const k = Number(callValue(kw.key, [arr[i]], Object.create(null), line));
+          if (k < bestK) { bestK = k; best = arr[i]; }
+        }
+        return best;
+      }
       return Math.min(...arr.map(Number));
     });
-    G.max = makeNative((args) => {
+    G.max = makeNative((args, kw, line) => {
       const arr = (args.length === 1 && Array.isArray(args[0])) ? args[0] : args;
-      if (!arr.length) throw new SandboxRuntimeError("max(): пустой набор");
+      if (!arr.length) throw new SandboxRuntimeError("max(): пустой набор", line);
+      if (kw && kw.key) {
+        let best = arr[0];
+        let bestK = Number(callValue(kw.key, [best], Object.create(null), line));
+        for (let i = 1; i < arr.length; i++) {
+          const k = Number(callValue(kw.key, [arr[i]], Object.create(null), line));
+          if (k > bestK) { bestK = k; best = arr[i]; }
+        }
+        return best;
+      }
       return Math.max(...arr.map(Number));
     });
-    G.sum = makeNative(([arr, init = 0]) => {
-      if (!Array.isArray(arr)) throw new SandboxRuntimeError("sum(): ожидается список");
-      return arr.reduce((a, b) => a + Number(b), Number(init));
+    G.sum = makeNative(([arr, initOrFn = 0, wFn = null], _kw, line) => {
+      if (isCallable(initOrFn)) {
+        return requireQuantors(line).sum(arr, toJsNumFn(initOrFn, line), wFn ? toJsNumFn(wFn, line) : null);
+      }
+      if (!Array.isArray(arr)) throw new SandboxRuntimeError("sum(): ожидается список", line);
+      return arr.reduce((a, b) => a + Number(b), Number(initOrFn));
+    });
+    G.all = makeNative((args, _kw, line) => {
+      if (args.length >= 2 && isCallable(args[1])) {
+        return requireQuantors(line).forall(args[0], toJsPred(args[1], line));
+      }
+      const arr = Array.isArray(args[0]) ? args[0] : [];
+      for (let i = 0; i < arr.length; i++) if (!isTruthy(arr[i])) return false;
+      return true;
+    });
+    G.any = makeNative((args, _kw, line) => {
+      if (args.length >= 2 && isCallable(args[1])) {
+        return requireQuantors(line).exists(args[0], toJsPred(args[1], line));
+      }
+      const arr = Array.isArray(args[0]) ? args[0] : [];
+      for (let i = 0; i < arr.length; i++) if (isTruthy(arr[i])) return true;
+      return false;
+    });
+    G.filter = makeNative(([a, b], _kw, line) => {
+      if (isCallable(b)) return requireQuantors(line).filter(a, toJsPred(b, line));
+      if (isCallable(a)) return requireQuantors(line).filter(b, toJsPred(a, line));
+      throw new SandboxRuntimeError("filter(): ожидается функция-предикат и список", line);
     });
     G.round = makeNative(([x, d = 0]) => {
       const f = Math.pow(10, Math.round(Number(d) || 0));
@@ -1546,15 +1748,22 @@
       for (let i = 0; i < n; i++) out.push(args.map(a => a[i]));
       return out;
     });
-    G.sorted = makeNative(([arr], kw) => {
-      if (!Array.isArray(arr)) throw new SandboxRuntimeError("sorted(): ожидается список");
-      const cp = arr.slice().sort((a, b) => (a > b ? 1 : a < b ? -1 : 0));
+    G.sorted = makeNative(([arr], kw, line) => {
+      if (!Array.isArray(arr)) throw new SandboxRuntimeError("sorted(): ожидается список", line);
+      const cp = arr.slice();
+      if (kw && kw.key) {
+        const keyed = cp.map(item => ({ item, k: callValue(kw.key, [item], Object.create(null), line) }));
+        keyed.sort((a, b) => (a.k > b.k ? 1 : a.k < b.k ? -1 : 0));
+        if (kw.reverse) keyed.reverse();
+        return keyed.map(x => x.item);
+      }
+      cp.sort((a, b) => (a > b ? 1 : a < b ? -1 : 0));
       if (kw.reverse) cp.reverse();
       return cp;
     });
     G.print = makeNative((args) => fnPrint(...args));
 
-    // Прямой доступ к функциям SDK и математики без обязательного импорта (удобно для Scratch-блоков!)
+    // Прямой доступ к функциям SDK, кванторам и математике без обязательного импорта (удобно для визуальных блоков!)
     Object.assign(G, {
       plot: scsSimMod.plot,
       kpi: scsSimMod.kpi,
@@ -1574,6 +1783,36 @@
       Activity: scsSimMod.Activity,
       generate_classes: scsSimMod.generate_classes,
       optimize: optimizeMod,
+      quantors: quantorsMod,
+      Q: quantorsMod,
+      interval: fnInterval,
+      forall: quantorsMod.forall,
+      exists: quantorsMod.exists,
+      not_exists: quantorsMod.not_exists,
+      exists_unique: quantorsMod.exists_unique,
+      count_where: quantorsMod.count_where,
+      at_least: quantorsMod.at_least,
+      exactly: quantorsMod.exactly,
+      most: quantorsMod.most,
+      expect: quantorsMod.expect,
+      variance: quantorsMod.variance,
+      quantile: quantorsMod.quantile,
+      prob: quantorsMod.prob,
+      sample: quantorsMod.sample,
+      almost_all: quantorsMod.almost_all,
+      argmax: quantorsMod.argmax,
+      argmin: quantorsMod.argmin,
+      max_of: quantorsMod.max_of,
+      min_of: quantorsMod.min_of,
+      best_response: quantorsMod.best_response,
+      fix: quantorsMod.fix,
+      globally: quantorsMod.globally,
+      eventually: quantorsMod.eventually,
+      until: quantorsMod.until,
+      neighbors: quantorsMod.neighbors,
+      nearest: quantorsMod.nearest,
+      grad: quantorsMod.grad,
+      laplacian: quantorsMod.laplacian,
       math: mathMod,
       random: randomMod,
       sin: mathMod.sin,
@@ -1720,7 +1959,7 @@
     function callValue(callee, args, kwargs, line) {
       if (!callee) throw new SandboxRuntimeError(`Попытка вызвать None как функцию (строка ${line})`, line);
       if (callee.__scsNative) {
-        try { return callee.fn(args, kwargs); }
+        try { return callee.fn(args, kwargs, line); }
         catch (err) {
           if (err instanceof SandboxRuntimeError) throw err;
           throw new SandboxRuntimeError(err.message || String(err), line);
@@ -1737,6 +1976,7 @@
           else throw new SandboxRuntimeError(`Функция ${callee.name}() требует аргумент «${p.name}»`, line);
         });
         try {
+          if (callee.exprBody) return evalExpr(callee.exprBody, fnScope);
           const sig = execBlock(callee.body, fnScope);
           if (sig instanceof ReturnSignal) return sig.value;
           return null;
@@ -1788,6 +2028,15 @@
       tick(node.line);
       switch (node.type) {
         case "Literal": return node.value;
+        case "Lambda":
+          return {
+            __scsFunc: true,
+            name: "<lambda>",
+            params: node.params,
+            exprBody: node.body,
+            body: null,
+            closure: scope
+          };
         case "FString": return evalFString(node.template, scope, node.line);
         case "Name": return lookup(scope, node.id, node.line);
         case "Tuple":

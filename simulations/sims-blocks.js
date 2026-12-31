@@ -1,4 +1,4 @@
-/* SCS Platform — Система Scratch-блоков, пользовательские блоки, двусторонний мост «Блоки ↔ Python» и AI */
+/* SCS Platform — Система визуальных блоков, пользовательские блоки, двусторонний мост «Блоки ↔ Python» и AI */
 (function (global) {
   "use strict";
 
@@ -7,18 +7,19 @@
     return "blk-" + Date.now().toString(36) + "-" + (blockSeq++);
   }
 
-  /* === 1. Категории палитры Scratch === */
+  /* === 1. Категории палитры блоков === */
   const CATEGORIES = [
     { id: "vars", label: "Переменные", color: "#ea580c" },
     { id: "control", label: "Циклы / Если", color: "#d97706" },
     { id: "math", label: "Математика", color: "#16a34a" },
     { id: "scene", label: "2D / Сетка", color: "#2563eb" },
     { id: "econ", label: "Экономика", color: "#9333ea" },
+    { id: "quantors", label: "Кванторы", color: "#e11d48" },
     { id: "output", label: "Вывод / Код", color: "#0891b2" },
     { id: "custom", label: "Мои блоки", color: "#db2777" }
   ];
 
-  /* === 2. Каталог встроенных Scratch-блоков === */
+  /* === 2. Каталог встроенных визуальных блоков === */
   // Формат parts: строки (текст) или объекты { f: "fieldName", w: pxWidth, kind?: "text"|"number"|"select"|"color", opts?: [...] }
   const BLOCK_DEFS = {
     // --- Переменные ---
@@ -48,7 +49,7 @@
       defaults: { var: "upstream" }
     },
 
-    // --- Управление (C-блоки с вложенностью, как в Scratch!) ---
+    // --- Управление (C-блоки с вложенностью) ---
     repeat_n: {
       cat: "control", color: "#d97706", title: "Повторить N раз",
       isContainer: true,
@@ -209,6 +210,96 @@
       defaults: { res: "res", acts: "acts", R: "12" }
     },
 
+    // --- Кванторы (логические, кардинальные, оптимизация, Fix, LTL, пространственные) ---
+    q_forall: {
+      cat: "quantors", color: "#e11d48", title: "∀ Для всех",
+      parts: ["∀", { f: "x", w: 36 }, "∈", { f: "domain", w: 68 }, ":", { f: "cond", w: 112 }, "→", { f: "res", w: 52 }],
+      defaults: { x: "x", domain: "items", cond: "x >= 0", res: "all_ok" }
+    },
+    q_exists: {
+      cat: "quantors", color: "#e11d48", title: "∃ Существует",
+      parts: ["∃", { f: "x", w: 36 }, "∈", { f: "domain", w: 68 }, ":", { f: "cond", w: 112 }, "→", { f: "res", w: 52 }],
+      defaults: { x: "x", domain: "items", cond: "x > 5", res: "found" }
+    },
+    q_exists_unique: {
+      cat: "quantors", color: "#e11d48", title: "∃! Единственный",
+      parts: ["∃!", { f: "x", w: 36 }, "∈", { f: "domain", w: 68 }, ":", { f: "cond", w: 112 }, "→", { f: "res", w: 52 }],
+      defaults: { x: "x", domain: "items", cond: "x == 5", res: "uniq" }
+    },
+    q_count_where: {
+      cat: "quantors", color: "#e11d48", title: "# Подсчёт по условию",
+      parts: ["#{", { f: "x", w: 34 }, "∈", { f: "domain", w: 66 }, "|", { f: "cond", w: 105 }, "} →", { f: "res", w: 50 }],
+      defaults: { x: "x", domain: "items", cond: "x > 0", res: "cnt" }
+    },
+    q_most: {
+      cat: "quantors", color: "#e11d48", title: "Most (большинство)",
+      parts: ["Most", { f: "x", w: 34 }, "∈", { f: "domain", w: 64 }, "≥", { f: "thr", w: 42 }, ":", { f: "cond", w: 100 }, "→", { f: "res", w: 48 }],
+      defaults: { x: "x", domain: "items", thr: "0.5", cond: "x > 0", res: "maj" }
+    },
+    q_filter: {
+      cat: "quantors", color: "#e11d48", title: "{x | P(x)} Фильтр",
+      parts: ["{", { f: "x", w: 34 }, "∈", { f: "domain", w: 66 }, "|", { f: "cond", w: 105 }, "} →", { f: "res", w: 54 }],
+      defaults: { x: "x", domain: "items", cond: "x > 0", res: "filtered" }
+    },
+    q_interval: {
+      cat: "quantors", color: "#e11d48", title: "Интервал [a, b]",
+      parts: ["Интервал [", { f: "lo", w: 44 }, ",", { f: "hi", w: 44 }, "] шагов", { f: "steps", w: 44 }, "→", { f: "res", w: 52 }],
+      defaults: { lo: "0", hi: "10", steps: "64", res: "dom" }
+    },
+    q_argmax: {
+      cat: "quantors", color: "#e11d48", title: "arg max f(x)",
+      parts: ["argmax", { f: "x", w: 34 }, "∈", { f: "domain", w: 68 }, "f=", { f: "expr", w: 118 }, "→", { f: "res", w: 52 }],
+      defaults: { x: "x", domain: "dom", expr: "-(x - 5)**2", res: "x_opt" }
+    },
+    q_argmin: {
+      cat: "quantors", color: "#e11d48", title: "arg min f(x)",
+      parts: ["argmin", { f: "x", w: 34 }, "∈", { f: "domain", w: 68 }, "f=", { f: "expr", w: 118 }, "→", { f: "res", w: 52 }],
+      defaults: { x: "x", domain: "dom", expr: "(x - 3)**2", res: "x_min" }
+    },
+    q_expect: {
+      cat: "quantors", color: "#e11d48", title: "E[f(x)] Матожидание",
+      parts: ["E[", { f: "expr", w: 86 }, "]", { f: "x", w: 34 }, "∈", { f: "domain", w: 68 }, "→", { f: "res", w: 52 }],
+      defaults: { expr: "x", x: "x", domain: "items", res: "mu" }
+    },
+    q_prob: {
+      cat: "quantors", color: "#e11d48", title: "P(условие) Вероятность",
+      parts: ["P(", { f: "x", w: 34 }, "∈", { f: "domain", w: 68 }, ":", { f: "cond", w: 105 }, ") →", { f: "res", w: 48 }],
+      defaults: { x: "x", domain: "items", cond: "x > 0", res: "p_ok" }
+    },
+    q_quantile: {
+      cat: "quantors", color: "#e11d48", title: "Quantile(α) Квантиль",
+      parts: ["Quantile α=", { f: "alpha", w: 42 }, "по", { f: "domain", w: 68 }, "→", { f: "res", w: 52 }],
+      defaults: { alpha: "0.95", domain: "items", res: "q95" }
+    },
+    q_fix: {
+      cat: "quantors", color: "#e11d48", title: "Fix (неподвижная точка)",
+      parts: ["Fix(старт", { f: "init", w: 44 }, ",", { f: "x", w: 34 }, "↦", { f: "op", w: 120 }, ") →", { f: "res", w: 52 }],
+      defaults: { init: "1.0", x: "x", op: "0.5 * (x + 2 / x)", res: "fp" }
+    },
+    q_globally: {
+      cat: "quantors", color: "#e11d48", title: "G (всегда на траектории)",
+      parts: ["G (", { f: "x", w: 34 }, "∈", { f: "traj", w: 68 }, ":", { f: "cond", w: 105 }, ") →", { f: "res", w: 50 }],
+      defaults: { x: "v", traj: "history", cond: "v >= 0", res: "inv_ok" }
+    },
+    q_finally: {
+      cat: "quantors", color: "#e11d48", title: "F (в итоге достигается)",
+      parts: ["F (", { f: "x", w: 34 }, "∈", { f: "traj", w: 68 }, ":", { f: "cond", w: 105 }, ") →", { f: "res", w: 54 }],
+      defaults: { x: "v", traj: "history", cond: "v > 10", res: "reached" }
+    },
+    q_neighbors: {
+      cat: "quantors", color: "#e11d48", title: "N(x, y) Соседи сетки",
+      parts: ["Соседи", { f: "grid", w: 54 }, "(", { f: "x", w: 36 }, ",", { f: "y", w: 36 }, ")", { f: "mode", w: 86, kind: "select", opts: [
+        { v: "moore", l: "Мур (8)" },
+        { v: "von_neumann", l: "Нейман (4)" }
+      ] }, "→", { f: "res", w: 48 }],
+      defaults: { grid: "grid", x: "5", y: "5", mode: "moore", res: "nb" }
+    },
+    q_nearest: {
+      cat: "quantors", color: "#e11d48", title: "Nearest (ближайший)",
+      parts: ["Nearest к", { f: "point", w: 48 }, "в", { f: "candidates", w: 72 }, "→", { f: "res", w: 52 }],
+      defaults: { point: "5.2", candidates: "items", res: "near" }
+    },
+
     // --- Вывод и кастомный код ---
     out_plot: {
       cat: "output", color: "#0891b2", title: "Точка на график",
@@ -255,7 +346,7 @@
     return copy;
   }
 
-  /* === 3. Генератор чистого Python из дерева Scratch-блоков (Блоки → Python) === */
+  /* === 3. Генератор чистого Python из дерева блоков (Блоки → Python) === */
   function q(s) {
     return `"${String(s ?? "").replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
   }
@@ -411,6 +502,58 @@
         lines.push(`${pad}${f.res || "res"} = optimize.thunen_rings(${f.acts || "acts"}, max_dist=${f.R || "12"})`);
         break;
 
+      case "q_forall":
+        lines.push(`${pad}${f.res || "all_ok"} = Q.forall(${f.domain || "items"}, lambda ${f.x || "x"}: ${f.cond || "True"})`);
+        break;
+      case "q_exists":
+        lines.push(`${pad}${f.res || "found"} = Q.exists(${f.domain || "items"}, lambda ${f.x || "x"}: ${f.cond || "False"})`);
+        break;
+      case "q_exists_unique":
+        lines.push(`${pad}${f.res || "uniq"} = Q.exists_unique(${f.domain || "items"}, lambda ${f.x || "x"}: ${f.cond || "False"})`);
+        break;
+      case "q_count_where":
+        lines.push(`${pad}${f.res || "cnt"} = Q.count_where(${f.domain || "items"}, lambda ${f.x || "x"}: ${f.cond || "True"})`);
+        break;
+      case "q_most":
+        lines.push(`${pad}${f.res || "maj"} = Q.most(${f.domain || "items"}, lambda ${f.x || "x"}: ${f.cond || "True"}, ${f.thr || "0.5"})`);
+        break;
+      case "q_filter":
+        lines.push(`${pad}${f.res || "filtered"} = Q.filter(${f.domain || "items"}, lambda ${f.x || "x"}: ${f.cond || "True"})`);
+        break;
+      case "q_interval":
+        lines.push(`${pad}${f.res || "dom"} = interval(${f.lo || "0"}, ${f.hi || "10"}, ${f.steps || "64"})`);
+        break;
+      case "q_argmax":
+        lines.push(`${pad}${f.res || "x_opt"} = Q.argmax(${f.domain || "dom"}, lambda ${f.x || "x"}: ${f.expr || "x"})`);
+        break;
+      case "q_argmin":
+        lines.push(`${pad}${f.res || "x_min"} = Q.argmin(${f.domain || "dom"}, lambda ${f.x || "x"}: ${f.expr || "x"})`);
+        break;
+      case "q_expect":
+        lines.push(`${pad}${f.res || "mu"} = Q.expect(${f.domain || "items"}, lambda ${f.x || "x"}: ${f.expr || "x"})`);
+        break;
+      case "q_prob":
+        lines.push(`${pad}${f.res || "p_ok"} = Q.prob(${f.domain || "items"}, lambda ${f.x || "x"}: ${f.cond || "True"})`);
+        break;
+      case "q_quantile":
+        lines.push(`${pad}${f.res || "q95"} = Q.quantile(${f.domain || "items"}, ${f.alpha || "0.95"})`);
+        break;
+      case "q_fix":
+        lines.push(`${pad}${f.res || "fp"} = Q.fix(${f.init || "1.0"}, lambda ${f.x || "x"}: ${f.op || "x"})["state"]`);
+        break;
+      case "q_globally":
+        lines.push(`${pad}${f.res || "inv_ok"} = Q.globally(${f.traj || "history"}, lambda ${f.x || "v"}: ${f.cond || "True"})`);
+        break;
+      case "q_finally":
+        lines.push(`${pad}${f.res || "reached"} = Q.eventually(${f.traj || "history"}, lambda ${f.x || "v"}: ${f.cond || "True"})`);
+        break;
+      case "q_neighbors":
+        lines.push(`${pad}${f.res || "nb"} = Q.neighbors(${f.grid || "grid"}, ${f.x || "5"}, ${f.y || "5"}, mode=${q(f.mode || "moore")})`);
+        break;
+      case "q_nearest":
+        lines.push(`${pad}${f.res || "near"} = Q.nearest(${f.point || "5.2"}, ${f.candidates || "items"})`);
+        break;
+
       case "out_plot":
         lines.push(`${pad}plot(${q(f.series || "Серия")}, ${f.expr || "0"})`);
         break;
@@ -437,7 +580,30 @@
     return out.join("\n");
   }
 
-  /* === 4. Обратный мост: Python AST → Дерево Scratch-блоков (Python → Блоки) === */
+  /* === 4. Обратный мост: Python AST → Дерево блоков (Python → Блоки) === */
+  function exprPrec(node) {
+    if (!node) return 100;
+    switch (node.type) {
+      case "Lambda": return 0;
+      case "Ternary": return 1;
+      case "BoolOp": return node.op === "or" ? 2 : 3;
+      case "UnaryOp": return node.op === "not" ? 4 : 8;
+      case "Compare": return 5;
+      case "BinOp":
+        if (node.op === "+" || node.op === "-") return 6;
+        if (node.op === "*" || node.op === "/" || node.op === "//" || node.op === "%") return 7;
+        if (node.op === "**") return 9;
+        return 6;
+      default: return 10;
+    }
+  }
+
+  function wrapExpr(node, parentPrec, strict = false) {
+    const s = exprToSource(node);
+    const p = exprPrec(node);
+    return (strict ? p <= parentPrec : p < parentPrec) ? `(${s})` : s;
+  }
+
   function exprToSource(node) {
     if (!node) return "";
     switch (node.type) {
@@ -446,22 +612,43 @@
         if (typeof node.value === "boolean") return node.value ? "True" : "False";
         if (node.value === null) return "None";
         return String(node.value);
+      case "Lambda": {
+        const ps = (node.params || []).map(p => p.defaultValue ? `${p.name}=${exprToSource(p.defaultValue)}` : p.name).join(", ");
+        return `lambda ${ps}: ${exprToSource(node.body)}`;
+      }
+      case "ListComp":
+        return `[${exprToSource(node.expr)} for ${node.target} in ${exprToSource(node.iter)}${node.cond ? ` if ${exprToSource(node.cond)}` : ""}]`;
       case "FString": return `f"${node.template}"`;
       case "Name": return node.id;
-      case "UnaryOp": return node.op === "not" ? `not ${exprToSource(node.arg)}` : `${node.op}${exprToSource(node.arg)}`;
-      case "BinOp": return `${exprToSource(node.left)} ${node.op} ${exprToSource(node.right)}`;
-      case "BoolOp": return `${exprToSource(node.left)} ${node.op} ${exprToSource(node.right)}`;
+      case "UnaryOp": {
+        const p = exprPrec(node);
+        return node.op === "not"
+          ? `not ${wrapExpr(node.arg, p)}`
+          : `${node.op}${wrapExpr(node.arg, p)}`;
+      }
+      case "BinOp": {
+        const p = exprPrec(node);
+        const leftStrict = node.op === "**";
+        const rightStrict = node.op === "-" || node.op === "/" || node.op === "//" || node.op === "%";
+        return `${wrapExpr(node.left, p, leftStrict)} ${node.op} ${wrapExpr(node.right, p, rightStrict)}`;
+      }
+      case "BoolOp": {
+        const p = exprPrec(node);
+        return `${wrapExpr(node.left, p)} ${node.op} ${wrapExpr(node.right, p)}`;
+      }
       case "Compare": {
-        let s = exprToSource(node.left);
-        node.ops.forEach((op, i) => { s += ` ${op} ${exprToSource(node.comparators[i])}`; });
+        let s = wrapExpr(node.left, 5, true);
+        node.ops.forEach((op, i) => { s += ` ${op} ${wrapExpr(node.comparators[i], 5, true)}`; });
         return s;
       }
-      case "Ternary": return `${exprToSource(node.body)} if ${exprToSource(node.test)} else ${exprToSource(node.orelse)}`;
+      case "Ternary": return `${wrapExpr(node.body, 2)} if ${wrapExpr(node.test, 2)} else ${wrapExpr(node.orelse, 1)}`;
       case "List": return `[${node.items.map(exprToSource).join(", ")}]`;
       case "Tuple": return node.items.map(exprToSource).join(", ");
       case "Dict": return `{${node.entries.map(e => `${exprToSource(e.key)}: ${exprToSource(e.value)}`).join(", ")}}`;
       case "Attr": return `${exprToSource(node.obj)}.${node.attr}`;
       case "Index": return `${exprToSource(node.obj)}[${exprToSource(node.index)}]`;
+      case "Slice":
+        return `${exprToSource(node.obj)}[${node.start ? exprToSource(node.start) : ""}:${node.stop ? exprToSource(node.stop) : ""}${node.step ? `:${exprToSource(node.step)}` : ""}]`;
       case "Call": {
         const args = node.args.map(exprToSource);
         const kw = (node.kwargs || []).map(k => `${k.key}=${exprToSource(k.value)}`);
@@ -575,6 +762,106 @@
             R: exprToSource(getKwOrArg(v, 1, "max_dist")) || "12"
           });
         }
+        const qName = callee.startsWith("Q.") ? callee.slice(2) : (callee.startsWith("quantors.") ? callee.slice(9) : callee);
+        const lam = (node) => node?.type === "Lambda" ? { x: node.params?.[0]?.name || "x", body: exprToSource(node.body) } : null;
+        if (qName === "interval") {
+          return createBlock("q_interval", {
+            res: varName,
+            lo: exprToSource(getKwOrArg(v, 0, "lo")) || "0",
+            hi: exprToSource(getKwOrArg(v, 1, "hi")) || "10",
+            steps: exprToSource(getKwOrArg(v, 2, "steps")) || "64"
+          });
+        }
+        if (qName === "forall" && lam(v.args[1])) {
+          const l = lam(v.args[1]);
+          return createBlock("q_forall", { res: varName, domain: exprToSource(v.args[0]) || "items", x: l.x, cond: l.body });
+        }
+        if (qName === "exists" && lam(v.args[1])) {
+          const l = lam(v.args[1]);
+          return createBlock("q_exists", { res: varName, domain: exprToSource(v.args[0]) || "items", x: l.x, cond: l.body });
+        }
+        if (qName === "exists_unique" && lam(v.args[1])) {
+          const l = lam(v.args[1]);
+          return createBlock("q_exists_unique", { res: varName, domain: exprToSource(v.args[0]) || "items", x: l.x, cond: l.body });
+        }
+        if (qName === "count_where" && lam(v.args[1])) {
+          const l = lam(v.args[1]);
+          return createBlock("q_count_where", { res: varName, domain: exprToSource(v.args[0]) || "items", x: l.x, cond: l.body });
+        }
+        if (qName === "most" && lam(v.args[1])) {
+          const l = lam(v.args[1]);
+          return createBlock("q_most", {
+            res: varName,
+            domain: exprToSource(v.args[0]) || "items",
+            x: l.x,
+            cond: l.body,
+            thr: exprToSource(getKwOrArg(v, 2, "threshold")) || "0.5"
+          });
+        }
+        if ((qName === "filter") && lam(v.args[1])) {
+          const l = lam(v.args[1]);
+          return createBlock("q_filter", { res: varName, domain: exprToSource(v.args[0]) || "items", x: l.x, cond: l.body });
+        }
+        if (qName === "argmax" && lam(v.args[1])) {
+          const l = lam(v.args[1]);
+          return createBlock("q_argmax", { res: varName, domain: exprToSource(v.args[0]) || "dom", x: l.x, expr: l.body });
+        }
+        if (qName === "argmin" && lam(v.args[1])) {
+          const l = lam(v.args[1]);
+          return createBlock("q_argmin", { res: varName, domain: exprToSource(v.args[0]) || "dom", x: l.x, expr: l.body });
+        }
+        if (qName === "expect" && lam(v.args[1])) {
+          const l = lam(v.args[1]);
+          return createBlock("q_expect", { res: varName, domain: exprToSource(v.args[0]) || "items", x: l.x, expr: l.body });
+        }
+        if (qName === "prob" && lam(v.args[1])) {
+          const l = lam(v.args[1]);
+          return createBlock("q_prob", { res: varName, domain: exprToSource(v.args[0]) || "items", x: l.x, cond: l.body });
+        }
+        if (qName === "quantile") {
+          return createBlock("q_quantile", {
+            res: varName,
+            domain: exprToSource(v.args[0]) || "items",
+            alpha: exprToSource(getKwOrArg(v, 1, "alpha")) || "0.95"
+          });
+        }
+        if (qName === "globally" && lam(v.args[1])) {
+          const l = lam(v.args[1]);
+          return createBlock("q_globally", { res: varName, traj: exprToSource(v.args[0]) || "history", x: l.x, cond: l.body });
+        }
+        if ((qName === "eventually" || qName === "finally") && lam(v.args[1])) {
+          const l = lam(v.args[1]);
+          return createBlock("q_finally", { res: varName, traj: exprToSource(v.args[0]) || "history", x: l.x, cond: l.body });
+        }
+        if (qName === "neighbors") {
+          return createBlock("q_neighbors", {
+            res: varName,
+            grid: exprToSource(v.args[0]) || "grid",
+            x: exprToSource(v.args[1]) || "5",
+            y: exprToSource(v.args[2]) || "5",
+            mode: strVal(getKwOrArg(v, 3, "mode"), "moore")
+          });
+        }
+        if (qName === "nearest") {
+          return createBlock("q_nearest", {
+            res: varName,
+            point: exprToSource(v.args[0]) || "5.2",
+            candidates: exprToSource(v.args[1]) || "items"
+          });
+        }
+      }
+      if (v.type === "Index" && v.obj?.type === "Call" && v.index?.type === "Literal" && v.index.value === "state") {
+        const innerCallee = exprToSource(v.obj.callee);
+        const qInner = innerCallee.startsWith("Q.") ? innerCallee.slice(2) : (innerCallee.startsWith("quantors.") ? innerCallee.slice(9) : innerCallee);
+        if (qInner === "fix" && v.obj.args[1]?.type === "Lambda") {
+          const lamNode = v.obj.args[1];
+          return createBlock("q_fix", {
+            res: varName,
+            init: exprToSource(v.obj.args[0]) || "1.0",
+            x: lamNode.params?.[0]?.name || "x",
+            op: exprToSource(lamNode.body) || "x"
+          });
+        }
       }
       const exprStr = exprToSource(v);
       const isFormula = /[+\-*/]|sin|cos|sqrt|exp|log/.test(exprStr) && !/^-?\d+(\.\d+)?$/.test(exprStr);
@@ -682,7 +969,7 @@
     }
   }
 
-  /* === 5. Библиотека шаблонов (все шаблоны — НАСТОЯЩИЕ Scratch-блоки, которые можно менять!) === */
+  /* === 5. Библиотека шаблонов (все шаблоны — настоящие визуальные блоки, которые можно менять!) === */
   const TEMPLATES = [
     {
       id: "tpl-empty",
@@ -806,7 +1093,7 @@
       id: "tpl-life",
       title: "Игра в жизнь (Пушка Госпера)",
       badge: "2D-сетка · Автомат",
-      desc: "Клеточный автомат Конвея (B3/S23), собранный из 4 Scratch-блоков: Grid + Повторить + step_life + emit_frame.",
+      desc: "Клеточный автомат Конвея (B3/S23), собранный из 4 визуальных блоков: Grid + Повторить + step_life + emit_frame.",
       buildBlocks: () => [
         createBlock("grid_create", { var: "grid", w: "44", h: "30", pattern: "glider-gun" }),
         createBlock("grid_emit", { grid: "grid" }),
@@ -848,6 +1135,36 @@
       ]
     },
     {
+      id: "tpl-quantors",
+      title: "Язык кванторов (∀, ∃, Most, argmax, Fix, G, F)",
+      badge: "Кванторы · Анализ",
+      desc: "Стохастическая траектория и проверка инвариантов (G, F, Most, E), оптимизация argmax на интервале и неподвижная точка Fix(T).",
+      buildBlocks: () => [
+        createBlock("rand_seed", { seed: "42" }),
+        createBlock("list_create", { name: "history", items: "" }),
+        createBlock("var_set", { name: "val", expr: "10" }),
+        createBlock("repeat_n", { count: "40", var: "t" }, [
+          createBlock("rand_uniform", { var: "shock", min: "-1.2", max: "1.6" }),
+          createBlock("math_calc", { var: "val", formula: "max(0, val + shock)" }),
+          createBlock("list_append", { list: "history", expr: "val" }),
+          createBlock("out_plot", { series: "Траектория", expr: "val" })
+        ]),
+        createBlock("q_globally", { x: "v", traj: "history", cond: "v >= 0", res: "safe" }),
+        createBlock("q_finally", { x: "v", traj: "history", cond: "v > 15", res: "reached" }),
+        createBlock("q_most", { x: "v", domain: "history", thr: "0.5", cond: "v >= 10", res: "majority_up" }),
+        createBlock("q_expect", { expr: "v", x: "v", domain: "history", res: "avg_v" }),
+        createBlock("q_interval", { lo: "0", hi: "10", steps: "64", res: "dom" }),
+        createBlock("q_argmax", { x: "x", domain: "dom", expr: "-(x - 3.7)**2 + 12", res: "x_opt" }),
+        createBlock("q_fix", { init: "1.0", x: "x", op: "0.5 * (x + 2 / x)", res: "sqrt2" }),
+        createBlock("out_kpi", { label: "G (v ≥ 0)", expr: "safe" }),
+        createBlock("out_kpi", { label: "F (v > 15)", expr: "reached" }),
+        createBlock("out_kpi", { label: "E[v] среднее", expr: "round(avg_v, 2)" }),
+        createBlock("out_kpi", { label: "argmax x*", expr: "round(x_opt, 3)" }),
+        createBlock("out_kpi", { label: "Fix (√2)", expr: "round(sqrt2, 5)" }),
+        createBlock("out_print", { expr: 'f"G={safe}, F={reached}, Most(>=10)={majority_up}, E={avg_v:.2f}, x*={x_opt:.3f}, Fix={sqrt2:.5f}"' })
+      ]
+    },
+    {
       id: "tpl-chain",
       title: "Цепочка: Спрос → Выручка (A → B)",
       badge: "Цепочка (2 звена)",
@@ -858,24 +1175,25 @@
   ];
 
   /* === 6. AI-ассистент (генерация ЛЮБОЙ симуляции на безопасном Python scs_sim) === */
-  const AI_SYSTEM_PROMPT = `Ты — AI-ассистент Студии симуляций SCS Platform (аналог Scratch + безопасный Python).
+  const AI_SYSTEM_PROMPT = `Ты — AI-ассистент Студии симуляций SCS Platform (визуальный конструктор блоков + язык кванторов + безопасный Python).
 Пользователь может описать ЛЮБУЮ симуляцию: физику, экологию, эпидемии, экономику, финансы, вероятности, клеточные автоматы, орбиты, очереди и т.д.
 Верни чистый, готовый к запуску код Python в одном блоке \`\`\`python ... \`\`\`.
 
-Доступные встроенные функции безопасной песочницы (импорты не обязательны, разрешены только math, random, statistics, numpy, scs_sim):
+Доступные встроенные функции безопасной песочницы (импорты не обязательны, разрешены только math, random, statistics, numpy, scs_sim, quantors):
 - plot("Название кривой", значение) — строит график по шагам (можно вызывать для нескольких серий).
 - kpi("Название метрики", значение) — карточка итоговой метрики.
 - print(...) — текстовый лог.
 - clear_scene(), draw_point(x, y, "#color", r), draw_line(x1, y1, x2, y2, "#color"), draw_circle(x, y, r, "#color"), commit_frame() — покадровая 2D-анимация в координатах [0..100].
 - g = Grid(44, 30, "glider-gun"|"random"|"forest"|"center"|"empty"); g.step_life("B3/S23"); g.step_diffuse(0.22); g.step_forest(0.015, 0.002); emit_frame(g).
 - ConsumerClass(name, share, transport_cost, valuation=50), Firm(name, pos, cost), generate_classes(count, t_min, t_max), optimize.nash_equilibrium(firms, consumers, market_size=1000), optimize.salop_equilibrium(...), optimize.thunen_rings(...).
+- Язык кванторов Q (quantors): Q.forall(dom, lambda x: ...), Q.exists(dom, lambda x: ...), Q.not_exists(...), Q.exists_unique(...), Q.count_where(...), Q.at_least(dom, k, fn), Q.exactly(dom, k, fn), Q.most(dom, fn, 0.5), Q.filter(dom, fn), Q.expect(dom, fn), Q.variance(dom, fn), Q.quantile(dom, alpha), Q.prob(samples, fn), Q.almost_all(samples, fn, 0.05), interval(lo, hi, steps), Q.argmax(dom, fn), Q.argmin(dom, fn), Q.max_of(dom, fn), Q.min_of(dom, fn), Q.best_response(...), Q.fix(init, lambda x: ...)["state"], Q.globally(traj, fn), Q.eventually(traj, fn), Q.until(traj, p, q), Q.neighbors(grid, x, y, mode="moore"), Q.nearest(pt, cands), Q.grad(grid, x, y), Q.laplacian(grid, x, y).
 - get_upstream() — получить данные из связанной симуляции.
-- Математика: sin, cos, sqrt, exp, log, pi, random.uniform(a, b), random.randint(a, b), random.gauss(mu, s), abs, min, max, round, sum, len.
+- Математика: sin, cos, sqrt, exp, log, pi, random.uniform(a, b), random.randint(a, b), random.gauss(mu, s), abs, min, max, round, sum, len, all, any, lambda.
 
 ВАЖНО:
 - НЕ используй запрещённые импорты (os, sys, subprocess, open, eval, exec).
 - Держи циклы в пределах до 1 000–3 000 итераций, чтобы расчёт шёл мгновенно.
-- Пиши простой и чистый код без лишних классов, чтобы его можно было сразу разобрать в Scratch-блоки!`;
+- Пиши простой и чистый код без лишних классов, чтобы его можно было сразу разобрать в визуальные блоки!`;
 
   function extractPythonCodeBlock(text) {
     const str = String(text || "");
