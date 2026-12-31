@@ -603,6 +603,18 @@
           <span>Редактор презентаций</span>
         </span>
       </button>
+
+      <button class="nav-btn" id="nav-simulations" onclick="window.location.href='simulations/simulations.html'">
+        <span class="nav-btn-left">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7"></rect>
+            <rect x="14" y="3" width="7" height="7"></rect>
+            <rect x="3" y="14" width="7" height="7"></rect>
+            <polygon points="15 14 21 17.5 15 21 15 14"></polygon>
+          </svg>
+          <span>Симуляции</span>
+        </span>
+      </button>
     </nav>
 
     <div class="status-box" id="db-status">
@@ -967,6 +979,7 @@
             <div class="header-actions" style="justify-content:center;">
               <a class="btn primary" href="editor.html?new=1">+ Новая работа</a>
               <a class="btn subtle-accent" href="presentations/slides.html?new=1">+ Новая презентация</a>
+              <a class="btn" href="simulations/simulations.html">Симуляции</a>
             </div>
           </div>
         `;
@@ -1015,6 +1028,7 @@
               <div class="view-subtitle">Управление личными и публичными работами</div>
             </div>
             <div class="header-actions">
+              <a class="btn" href="simulations/simulations.html">Симуляции</a>
               <a class="btn subtle-accent" href="presentations/slides.html?new=1">+ Презентация</a>
               <a class="btn primary" href="editor.html?new=1">+ Новая работа</a>
             </div>
@@ -1094,6 +1108,7 @@
             </div>
             <div class="header-actions">
               <button type="button" class="btn" onclick="switchView('archive')">Архив всех работ</button>
+              <a class="btn" href="simulations/simulations.html">Симуляции</a>
               <a class="btn subtle-accent" href="presentations/slides.html?new=1">+ Презентация</a>
               <a class="btn primary" href="editor.html?new=1">+ Новая работа</a>
             </div>
