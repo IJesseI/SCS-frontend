@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SCS Platform — Студия симуляций</title>
+  <title>SCS Platform — Конструктор симуляций (Scratch + Python)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../shared/latex.css?v=1" />
-  <link rel="stylesheet" href="simulations.css?v=3" />
+  <link rel="stylesheet" href="simulations.css?v=4" />
 </head>
 <body>
   <!-- Верхняя панель -->
@@ -23,10 +23,10 @@
     </div>
 
     <div class="topbar-right">
-      <button type="button" class="flat-btn accent-outline" id="btn-open-templates" title="Библиотека готовых моделей и шаблонов">📚 Шаблоны</button>
-      <button type="button" class="flat-btn accent-outline" id="btn-run-chain" title="Последовательно запустить все связанные симуляции от входов к выходам">⚡ Цепочка</button>
-      <button type="button" class="flat-btn primary" id="btn-run-active" title="Рассчитать текущую симуляцию (Ctrl+Enter)">▶ Запустить</button>
-      <button type="button" class="flat-btn ghost" id="btn-python-contract" title="Контракт изолированной Python-песочницы для бэкенда">Sandbox API</button>
+      <button type="button" class="flat-btn accent-outline" id="btn-open-templates" title="Загрузить готовый пример из Scratch-блоков">📚 Шаблоны</button>
+      <button type="button" class="flat-btn accent-outline" id="btn-run-chain" title="Запустить все связанные симуляции от входов к выходам">⚡ Цепочка</button>
+      <button type="button" class="flat-btn primary" id="btn-run-active" title="Выполнить симуляцию в безопасной песочнице (Ctrl+Enter)">▶ Запустить</button>
+      <button type="button" class="flat-btn ghost" id="btn-python-contract" title="Контракт изолированной песочницы Docker + AST">Sandbox API</button>
       <button type="button" class="flat-btn ghost" id="btn-export-workspace" title="Экспорт всех симуляций в JSON">Экспорт</button>
       <button type="button" class="flat-btn ghost" id="btn-import-workspace" title="Импорт проекта симуляций из JSON">Импорт</button>
       <button type="button" class="flat-btn ghost" id="btn-theme-toggle" title="Переключить тему">Тема</button>
@@ -35,183 +35,240 @@
 
   <input type="file" id="sim-import-input" accept=".json,application/json" class="hidden" />
 
-  <!-- Полоса вкладок симуляций -->
+  <!-- Вкладки симуляций (как в блокноте / редакторе) -->
   <div class="sim-tabs-strip" id="sim-tabs-strip" role="tablist" aria-label="Симуляции"></div>
 
-  <!-- Основной макет: Левый список + Цепочка | Центр (Визуализация / Текстовый итог) | Правая Студия (Блоки ↔ Код Python ↔ AI) -->
-  <div class="sim-workspace">
-    <!-- Левая колонка -->
-    <aside class="sim-sidebar">
-      <div class="panel-header">
-        <span class="panel-title" id="sims-count-title">Симуляции (1)</span>
-        <button type="button" class="flat-btn sm primary" id="btn-add-sim">+ Новая</button>
+  <!-- 3-колоночная студия Scratch + Живой Python + Результат -->
+  <div class="studio-workspace">
+    <!-- КОЛОНКА 1: Палитра Scratch-блоков + вкладка Цепочек -->
+    <aside class="palette-sidebar">
+      <div class="sidebar-top-tabs">
+        <div class="segmented full-w" id="left-tab-switch">
+          <button type="button" class="seg-btn active" data-left-tab="palette">🧩 Палитра блоков</button>
+          <button type="button" class="seg-btn" data-left-tab="chain">🔗 Цепочка</button>
+        </div>
       </div>
 
-      <div class="sim-list" id="sim-list"></div>
-
-      <div class="panel-header pipeline-header">
-        <span class="panel-title">Цепочка (Вывод → Вход)</span>
+      <!-- Вкладка Палитры Scratch -->
+      <div class="left-pane" id="left-pane-palette">
+        <div class="cat-grid" id="palette-categories"></div>
+        <div class="palette-search-wrap">
+          <input type="text" id="palette-search" class="flat-input" placeholder="Поиск блока..." autocomplete="off" />
+        </div>
+        <div class="palette-blocks" id="palette-blocks"></div>
+        <div class="palette-footer">
+          <button type="button" class="flat-btn accent-outline full-w" id="btn-create-custom-block">+ Создать свой блок</button>
+        </div>
       </div>
-      <div class="pipeline-box" id="pipeline-box"></div>
+
+      <!-- Вкладка Симуляций и Цепочек (Вывод → Вход) -->
+      <div class="left-pane hidden" id="left-pane-chain">
+        <div class="panel-header">
+          <span class="panel-title" id="sims-count-title">Симуляции (1)</span>
+          <button type="button" class="flat-btn sm primary" id="btn-add-sim">+ Пустая</button>
+        </div>
+        <div class="sim-list" id="sim-list"></div>
+        <div class="panel-header pipeline-header">
+          <span class="panel-title">Вход из другой симуляции</span>
+        </div>
+        <div class="chain-config-box" id="chain-config-box"></div>
+      </div>
     </aside>
 
-    <!-- Центральная область вывода -->
-    <main class="sim-main">
-      <div class="sim-toolbar">
+    <!-- КОЛОНКА 2: Пустой слайд / Холст Scratch-блоков + вкладка AI -->
+    <section class="canvas-column">
+      <div class="col-toolbar">
         <div class="toolbar-group">
           <input type="text" id="sim-name-input" class="sim-name-input" placeholder="Название симуляции..." />
-          <span class="sim-model-badge" id="sim-model-badge">Игра в жизнь</span>
-          <span class="sim-paradigm-badge" id="sim-paradigm-badge">step</span>
+          <span class="meta-pill" id="blocks-count-badge">0 блоков</span>
           <span class="sim-link-badge hidden" id="sim-link-badge"></span>
         </div>
-
         <div class="toolbar-group">
-          <div class="segmented" id="output-mode-switch" role="group" aria-label="Режим результата">
-            <button type="button" class="seg-btn active" data-out-mode="animation">Анимация / Графика</button>
-            <button type="button" class="seg-btn" data-out-mode="text">Текстовый итог</button>
-            <button type="button" class="seg-btn" data-out-mode="split">Оба сразу</button>
+          <div class="segmented" id="center-mode-switch">
+            <button type="button" class="seg-btn active" data-center-mode="blocks">🧩 Холст блоков</button>
+            <button type="button" class="seg-btn" data-center-mode="ai">✨ AI (Gemini)</button>
           </div>
-
-          <div class="segmented" id="visual-style-switch" role="group" aria-label="Вид поля">
-            <button type="button" class="seg-btn active" data-vis-style="canvas">Canvas</button>
-            <button type="button" class="seg-btn" data-vis-style="ascii">Консоль (ASCII)</button>
-          </div>
+          <button type="button" class="flat-btn sm ghost" id="btn-clear-blocks" title="Очистить все блоки на слайде">Очистить</button>
         </div>
       </div>
 
-      <!-- Плашка умной деградации (render_mode: "text_only") -->
-      <div class="degradation-banner hidden" id="degradation-banner">
-        <div class="degradation-text" id="degradation-text"></div>
-        <button type="button" class="flat-btn sm" id="btn-force-visual">Показать графику всё равно</button>
+      <!-- Режим 1: Scratch-холст (пустой слайд по умолчанию!) -->
+      <div class="scratch-stage-wrap" id="center-pane-blocks">
+        <div class="scratch-canvas" id="scratch-canvas" data-drop-root="true"></div>
       </div>
 
-      <!-- Сцена результата -->
-      <div class="sim-stage-split" id="sim-stage-split">
-        <!-- Панель графики / анимации -->
-        <section class="sim-pane sim-anim-pane" id="sim-anim-pane">
-          <div class="player-bar" id="player-bar">
-            <div class="player-controls">
-              <button type="button" class="flat-btn sm primary" id="btn-play-pause" title="Пуск / Пауза (Пробел)">▶ Пуск</button>
-              <button type="button" class="flat-btn sm" id="btn-step-prev" title="Шаг назад">←</button>
-              <button type="button" class="flat-btn sm" id="btn-step-next" title="Шаг вперёд">→</button>
-              <button type="button" class="flat-btn sm" id="btn-step-reset" title="К начальному кадру">⏮</button>
-              <span class="step-readout" id="step-readout">Шаг 0 / 0</span>
-            </div>
-
-            <div class="player-sliders">
-              <label class="inline-range" title="Скорость воспроизведения (FPS)">
-                <span>FPS: <strong id="fps-val">12</strong></span>
-                <input type="range" id="fps-slider" min="1" max="30" value="12" />
-              </label>
-              <button type="button" class="flat-btn sm ghost" id="btn-clear-grid" title="Очистить стартовое поле и нарисовать мышью">Очистить поле</button>
-            </div>
-          </div>
-
-          <div class="timeline-row" id="timeline-row">
-            <input type="range" id="frame-scrubber" min="0" max="0" value="0" />
-          </div>
-
-          <div class="viewport-box" id="viewport-box">
-            <canvas id="sim-canvas" class="sim-canvas"></canvas>
-            <pre id="sim-ascii" class="sim-ascii hidden"></pre>
-            <div class="viewport-hint" id="viewport-hint">Кликните или проведите мышью по полю, чтобы нарисовать клетки вручную</div>
-          </div>
-
-          <div class="metrics-strip">
-            <div class="kpi-row" id="sim-kpi-row"></div>
-            <div class="sparkline-card">
-              <div class="sparkline-head">
-                <span id="sparkline-title">Динамика по шагам</span>
-                <span id="sparkline-meta" class="muted"></span>
-              </div>
-              <canvas id="sim-chart-canvas" class="sim-chart-canvas" width="600" height="76"></canvas>
-            </div>
-          </div>
-        </section>
-
-        <!-- Панель текстового итога -->
-        <section class="sim-pane sim-report-pane hidden" id="sim-report-pane">
-          <div class="report-toolbar">
-            <div class="segmented" id="report-tab-switch">
-              <button type="button" class="seg-btn active" data-rep-tab="summary">Текстовый отчёт</button>
-              <button type="button" class="seg-btn" data-rep-tab="ascii">ASCII-снимок</button>
-              <button type="button" class="seg-btn" data-rep-tab="json">JSON (вывод)</button>
-            </div>
-            <div class="report-actions">
-              <button type="button" class="flat-btn sm accent-outline" id="btn-copy-report">Копировать</button>
-              <button type="button" class="flat-btn sm" id="btn-download-txt">Скачать</button>
-              <button type="button" class="flat-btn sm" id="btn-create-chained" title="Создать новую симуляцию, на вход которой подан вывод этой">+ Вход для новой →</button>
-            </div>
-          </div>
-
-          <div class="report-kpi-grid" id="report-kpi-grid"></div>
-          <pre class="report-pre" id="sim-report-pre"></pre>
-        </section>
-      </div>
-    </main>
-
-    <!-- Правая Студия: Единый движок — 3 входа (Блоки ↔ Код Python ↔ AI-ассистент) -->
-    <aside class="sim-studio-panel">
-      <div class="studio-tabs-header">
-        <div class="segmented studio-mode-switch" id="studio-mode-switch" role="tablist">
-          <button type="button" class="seg-btn active" data-studio-mode="blocks">🧩 Блоки</button>
-          <button type="button" class="seg-btn" data-studio-mode="code">💻 Код Python</button>
-          <button type="button" class="seg-btn" data-studio-mode="ai">✨ AI (Gemini)</button>
+      <!-- Режим 2: AI-ассистент (генерирует код и собирает Scratch-блоки) -->
+      <div class="ai-stage-wrap hidden" id="center-pane-ai">
+        <div class="ai-quick-prompts" id="ai-quick-prompts">
+          <button type="button" class="flat-btn sm" data-ai-prompt="Сделай симуляцию орбиты планеты вокруг звезды с гравитацией и покадровой 2D-анимацией (draw_point, commit_frame) и графиком скорости.">Орбита планеты (2D)</button>
+          <button type="button" class="flat-btn sm" data-ai-prompt="Сделай модель очереди в магазине на 120 минут со случайным приходом клиентов и графиком длины очереди.">Очередь клиентов</button>
+          <button type="button" class="flat-btn sm" data-ai-prompt="Сделай модель Хотеллинга с 3 фирмами (A=0.15, B=0.5, C=0.85) и 2 классами потребителей (60% t=1.0, 40% t=4.5).">Хотеллинг (3 фирмы)</button>
+          <button type="button" class="flat-btn sm" data-ai-prompt="Исправь ошибки и предупреждения песочницы в текущем Python-коде.">Исправить ошибки</button>
         </div>
+        <div class="ai-chat-messages" id="sim-ai-messages">
+          <div class="ai-msg assistant">
+            Опишите <strong>любую</strong> симуляцию (физику, биологию, экономику, вероятности, клеточный автомат) — я напишу безопасный Python-код и соберу из него перетаскиваемые Scratch-блоки.
+          </div>
+        </div>
+        <form class="ai-chat-form" id="sim-ai-form">
+          <input type="text" id="sim-ai-input" class="flat-input" placeholder="Опишите симуляцию, которую хотите создать..." autocomplete="off" />
+          <button type="submit" class="flat-btn primary" id="sim-ai-send">Отправить →</button>
+        </form>
       </div>
+    </section>
 
-      <!-- Вкладка 1: Визуальный редактор блоков (Scratch-стиль) -->
-      <div class="studio-pane" id="studio-pane-blocks">
-        <div class="inspector-body" id="sim-inspector-body"></div>
-      </div>
-
-      <!-- Вкладка 2: Кодовый режим (Python scs_sim с номерами строк и обратным мостом в Блоки) -->
-      <div class="studio-pane hidden" id="studio-pane-code">
-        <div class="code-toolbar">
-          <span class="muted">SDK: <code>scs_sim</code> (двусторонний мост ↔ Блоки)</span>
-          <div style="display:flex;gap:5px;">
-            <button type="button" class="flat-btn sm" id="btn-code-to-blocks" title="Разобрать Python-код и обновить визуальные блоки">→ В блоки</button>
-            <button type="button" class="flat-btn sm primary" id="btn-code-run">▶ Выполнить</button>
+    <!-- КОЛОНКА 3: Живой код Python (сверху) + Сцена результата (снизу) + Безопасность (подвал) -->
+    <section class="right-column" id="right-column">
+      <!-- Верхняя зона: Живой код Python (синхронизируется при перетаскивании блоков и редактируется вручную) -->
+      <div class="right-pane code-pane" id="code-pane">
+        <div class="pane-header">
+          <div class="pane-title-group">
+            <span class="pane-title">💻 Python (песочница)</span>
+            <span class="sync-pill" id="code-sync-pill" title="Синхронизировано с Scratch-блоками">Синхр.</span>
+          </div>
+          <div class="pane-actions">
+            <button type="button" class="flat-btn sm" id="btn-code-to-blocks" title="Разобрать Python-код и собрать визуальные Scratch-блоки">← В блоки</button>
+            <button type="button" class="flat-btn sm primary" id="btn-code-run" title="Запустить код в безопасной песочнице (Ctrl+Enter)">▶ Выполнить</button>
+            <button type="button" class="flat-btn xs ghost" id="btn-expand-code" title="Развернуть / свернуть редактор кода">⤢</button>
           </div>
         </div>
         <div class="code-editor-shell">
           <pre class="code-gutter" id="code-gutter" aria-hidden="true">1</pre>
-          <textarea id="sim-code-editor" class="code-textarea" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+          <textarea id="sim-code-editor" class="code-textarea" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="# Перетащите блоки слева — код появится здесь.&#10;# Или напишите свой безопасный Python-код:&#10;# x = 10&#10;# for t in range(50):&#10;#     x = x * 1.05&#10;#     plot(&quot;Рост&quot;, x)"></textarea>
         </div>
       </div>
 
-      <!-- Вкладка 3: AI-ассистент (генерация scs_sim кода, оптимизация в классы, исправление ошибок) -->
-      <div class="studio-pane hidden" id="studio-pane-ai">
-        <div class="ai-quick-prompts" id="ai-quick-prompts">
-          <button type="button" class="flat-btn sm" data-ai-prompt="Сделай модель Хотеллинга с тремя фирмами (A=0.15, B=0.5, C=0.85) и двумя классами потребителей: чувствительными к цене (60%, t=1.0) и чувствительными к расстоянию (40%, t=5.0).">Хотеллинг: 3 фирмы + 2 класса</button>
-          <button type="button" class="flat-btn sm" data-ai-prompt="Оптимизируй текущую модель: сгруппируй агентов в классы ConsumerClass или generate_classes и убери медленные циклы.">Оптимизировать в классы</button>
-          <button type="button" class="flat-btn sm" data-ai-prompt="Исправь ошибки и предупреждения валидатора в текущем коде scs_sim (проверь сумму долей = 1.0, позиции и издержки).">Исправить ошибки</button>
-        </div>
-        <div class="ai-chat-messages" id="sim-ai-messages">
-          <div class="ai-msg assistant">
-            Опишите экономическую или дискретную модель словами — я сгенерирую код на <code>scs_sim</code>, а вы сможете в один клик собрать из него визуальные блоки и запустить расчёт.
+      <!-- Нижняя зона: Сцена результата симуляции (Графика / 2D-анимация / Сетка / Текстовый итог) -->
+      <div class="right-pane stage-pane" id="stage-pane">
+        <div class="pane-header">
+          <div class="pane-title-group">
+            <span class="pane-title">📊 Результат</span>
+            <div class="segmented" id="output-mode-switch">
+              <button type="button" class="seg-btn active" data-out-mode="visual">Графика</button>
+              <button type="button" class="seg-btn" data-out-mode="text">Текст / Лог</button>
+              <button type="button" class="seg-btn" data-out-mode="split">Оба</button>
+            </div>
+          </div>
+          <div class="pane-actions">
+            <div class="segmented hidden" id="visual-style-switch">
+              <button type="button" class="seg-btn active" data-vis-style="canvas">Canvas</button>
+              <button type="button" class="seg-btn" data-vis-style="ascii">ASCII</button>
+            </div>
+            <button type="button" class="flat-btn xs ghost" id="btn-expand-stage" title="Развернуть / свернуть результат">⤢</button>
           </div>
         </div>
-        <form class="ai-chat-form" id="sim-ai-form">
-          <input type="text" id="sim-ai-input" class="insp-input" placeholder="Например: модель Салопа с 5 фирмами и F=80..." autocomplete="off" />
-          <button type="submit" class="flat-btn primary" id="sim-ai-send">→</button>
-        </form>
+
+        <!-- Плашка умной деградации (render_mode: "text_only") -->
+        <div class="degradation-banner hidden" id="degradation-banner">
+          <div class="degradation-text" id="degradation-text"></div>
+          <button type="button" class="flat-btn xs" id="btn-force-visual">Показать графику</button>
+        </div>
+
+        <div class="stage-content" id="stage-content">
+          <!-- Визуальная панель -->
+          <div class="stage-visual-pane" id="stage-visual-pane">
+            <div class="player-bar hidden" id="player-bar">
+              <div class="player-controls">
+                <button type="button" class="flat-btn xs primary" id="btn-play-pause">▶ Пуск</button>
+                <button type="button" class="flat-btn xs" id="btn-step-prev">←</button>
+                <button type="button" class="flat-btn xs" id="btn-step-next">→</button>
+                <button type="button" class="flat-btn xs" id="btn-step-reset">⏮</button>
+                <span class="step-readout" id="step-readout">0 / 0</span>
+              </div>
+              <div class="player-sliders">
+                <label class="inline-range">
+                  <span>FPS: <strong id="fps-val">15</strong></span>
+                  <input type="range" id="fps-slider" min="1" max="30" value="15" />
+                </label>
+              </div>
+            </div>
+            <div class="timeline-row hidden" id="timeline-row">
+              <input type="range" id="frame-scrubber" min="0" max="0" value="0" />
+            </div>
+
+            <div class="viewport-box" id="viewport-box">
+              <canvas id="sim-canvas" class="sim-canvas hidden"></canvas>
+              <pre id="sim-ascii" class="sim-ascii hidden"></pre>
+              <div class="stage-empty-state" id="stage-empty-state">
+                <div class="empty-title">Ожидание запуска симуляции</div>
+                <div class="empty-sub">Соберите блоки на пустом слайде или напишите код Python и нажмите <strong>▶ Запустить</strong> (<code>Ctrl+Enter</code>).</div>
+              </div>
+            </div>
+
+            <div class="kpi-row hidden" id="sim-kpi-row"></div>
+          </div>
+
+          <!-- Панель текстового отчёта / лога / JSON -->
+          <div class="stage-report-pane hidden" id="stage-report-pane">
+            <div class="report-toolbar">
+              <div class="segmented" id="report-tab-switch">
+                <button type="button" class="seg-btn active" data-rep-tab="summary">Отчёт</button>
+                <button type="button" class="seg-btn" data-rep-tab="logs">Лог</button>
+                <button type="button" class="seg-btn" data-rep-tab="ascii">ASCII</button>
+                <button type="button" class="seg-btn" data-rep-tab="json">JSON</button>
+              </div>
+              <div class="report-actions">
+                <button type="button" class="flat-btn xs" id="btn-copy-report">Копировать</button>
+                <button type="button" class="flat-btn xs" id="btn-download-txt">Скачать</button>
+                <button type="button" class="flat-btn xs accent-outline" id="btn-create-chained">+ Вход для новой →</button>
+              </div>
+            </div>
+            <pre class="report-pre" id="sim-report-pre"></pre>
+          </div>
+        </div>
       </div>
 
-      <!-- Живая панель пре-ран валидации (работает и в Блоках, и в Коде) -->
+      <!-- Живая панель безопасности песочницы -->
       <div class="validation-bar is-ok" id="studio-validation-bar"></div>
-    </aside>
+    </section>
   </div>
 
-  <!-- Модалка библиотеки готовых шаблонов -->
+  <!-- Модалка создания своего Scratch-блока -->
+  <div class="modal-backdrop hidden" id="custom-block-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Создать свой Scratch-блок</h2>
+        <button type="button" class="icon-close" data-close-modal="custom-block-modal">&times;</button>
+      </div>
+      <div class="modal-desc">
+        Задайте название, параметры и шаблон безопасного Python-кода. Новый блок сразу появится в категории <strong>«Мои блоки»</strong> и его можно перетаскивать на холст!
+      </div>
+      <form id="custom-block-form" class="custom-block-form">
+        <label class="field-label">
+          <span>Название блока</span>
+          <input type="text" id="cb-title" class="flat-input" placeholder="Например: Гравитация" required />
+        </label>
+        <div class="form-row-2">
+          <label class="field-label">
+            <span>Параметры (через запятую)</span>
+            <input type="text" id="cb-params" class="flat-input" placeholder="g, dt" value="g, dt" />
+          </label>
+          <label class="field-label">
+            <span>Цвет блока</span>
+            <input type="color" id="cb-color" class="color-picker" value="#db2777" />
+          </label>
+        </div>
+        <label class="field-label">
+          <span>Шаблон Python-кода (используйте {имя_параметра})</span>
+          <textarea id="cb-template" class="flat-textarea" rows="3" placeholder="vy = vy - {g} * {dt}" required>vy = vy - {g} * {dt}</textarea>
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="flat-btn" data-close-modal="custom-block-modal">Отмена</button>
+          <button type="submit" class="flat-btn primary">Создать блок</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Модалка библиотеки блочных шаблонов -->
   <div class="modal-backdrop hidden" id="templates-modal">
     <div class="modal-card wide">
       <div class="modal-header">
-        <h2>Библиотека шаблонов симуляций</h2>
+        <h2>Примеры симуляций из Scratch-блоков</h2>
         <button type="button" class="icon-close" data-close-modal="templates-modal">&times;</button>
       </div>
       <div class="modal-desc">
-        Выберите готовый рабочий сценарий — он откроется в новой вкладке сразу с визуальными блоками и Python-кодом <code>scs_sim</code>.
+        Каждый шаблон — это обычная программа из перетаскиваемых Scratch-блоков. Вы можете редактировать, добавлять, удалять блоки или менять сгенерированный код Python как угодно.
       </div>
       <div class="templates-grid" id="templates-grid"></div>
       <div class="modal-footer">
@@ -220,15 +277,15 @@
     </div>
   </div>
 
-  <!-- Модалка с готовым Python / Docker Sandbox контрактом -->
+  <!-- Модалка контракта Docker-песочницы -->
   <div class="modal-backdrop hidden" id="python-modal">
     <div class="modal-card wide">
       <div class="modal-header">
-        <h2>Контракт изолированной Python-песочницы (Docker + AST)</h2>
+        <h2>Безопасная песочница (AST в браузере + Docker на сервере)</h2>
         <button type="button" class="icon-close" data-close-modal="python-modal">&times;</button>
       </div>
       <div class="modal-desc">
-        Все три режима студии (Блоки, Код, AI) сходятся в один Python-скрипт на базе <code>scs_sim</code>. Сейчас модели исполняются мгновенно в браузере, а для запуска произвольного Python-кода на сервере используйте эфемерный контейнер без сети и с AST-фильтром:
+        Сейчас код выполняется в изолированном AST-интерпретаторе без <code>eval</code> / <code>Function</code>, с блокировкой системных импортов и лимитом 250 000 операций. Для серверного запуска используйте Docker-раннер:
       </div>
       <pre class="code-modal-pre" id="python-contract-code"></pre>
       <div class="modal-footer">
@@ -241,10 +298,10 @@
   <div class="toast" id="toast"></div>
 
   <script src="../config.js?v=2"></script>
-  <script src="../latex.js?v=10"></script>
   <script src="../shared/ai-chat.js?v=2"></script>
   <script src="sims-engine.js?v=3"></script>
-  <script src="sims-studio.js?v=1"></script>
-  <script src="sims-ui.js?v=3"></script>
+  <script src="sims-sandbox.js?v=1"></script>
+  <script src="sims-blocks.js?v=1"></script>
+  <script src="sims-ui.js?v=4"></script>
 </body>
 </html>
