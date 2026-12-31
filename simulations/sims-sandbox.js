@@ -1122,6 +1122,7 @@
     const logs = [];
     const kpiMap = new Map();
     const series = Object.create(null);
+    const bars = [];
     let totalPlotPoints = 0;
     const gridFrames = [];
     let gridWidth = 0, gridHeight = 0, gridKind = "life";
@@ -1180,6 +1181,90 @@
         logs.push("... (вывод лога ограничен 2 000 строками)");
         degradedReason = degradedReason || "Слишком длинный консольный вывод (> 2 000 строк).";
       }
+      return null;
+    };
+
+    const fnShow = (label, value) => {
+      const key = String(label || "Ответ");
+      fnKpi(key, value);
+      fnPrint(`${key} = ${formatValue(value)}`);
+      return value;
+    };
+
+    const fnCheck = (label, cond) => {
+      const key = String(label || "Проверка");
+      const ok = isTruthy(cond);
+      const text = ok ? "Да (True)" : "Нет (False)";
+      fnKpi(key, text);
+      fnPrint(`${key}: ${text}`);
+      return ok;
+    };
+
+    const fnShowSet = (label, dom, line) => {
+      const SQ = requireQuantors(line);
+      const ms = SQ.toMathSet(dom);
+      const card = SQ.cardinality(ms);
+      const samples = ms.toArray().slice(0, 6).map(formatValue).join(", ");
+      const key = String(label || "Множество");
+      fnKpi(`${key} (|${key}|)`, card);
+      fnPrint(`${key} = ${ms.label} | мощность: ${card}${samples ? ` | примеры: [${samples}${ms.toArray().length > 6 ? ", ..." : ""}]` : ""}`);
+      return ms;
+    };
+
+    const fnBar = (label, value, color = "") => {
+      const y = Number(value);
+      if (!Number.isFinite(y)) return null;
+      if (bars.length < 60) {
+        bars.push({ label: String(label || `Эл. ${bars.length + 1}`), value: y, color: String(color || "") });
+      }
+      return y;
+    };
+
+    const fnPlotSeries = (name, data, line) => {
+      const arr = Array.isArray(data)
+        ? data
+        : (data && data.__scsType === "MathSet" ? data.toArray() : null);
+      if (!arr) throw new SandboxRuntimeError("plot_series() ожидает список или множество", line);
+      for (let i = 0; i < arr.length; i++) {
+        const y = Number(arr[i]);
+        if (Number.isFinite(y)) fnPlot(name, y, i);
+      }
+      return null;
+    };
+
+    const fnPlotFunc = (name, fn, loOrSet = 0, hi = 10, steps = 60, line = 1) => {
+      if (!isCallable(fn)) throw new SandboxRuntimeError("plot_func() ожидает функцию (например, lambda x: x**2)", line);
+      const key = String(name || "f(x)");
+      if (loOrSet && loOrSet.__scsType === "MathSet") {
+        const pts = loOrSet.toArray();
+        for (let i = 0; i < pts.length; i++) {
+          tick(line);
+          const x = Number(pts[i]);
+          if (!Number.isFinite(x)) continue;
+          const y = Number(callValue(fn, [x], Object.create(null), line));
+          if (Number.isFinite(y)) fnPlot(key, y, x);
+        }
+        return null;
+      }
+      const a = Number(loOrSet), b = Number(hi);
+      const n = Math.max(4, Math.min(400, Math.round(Number(steps) || 60)));
+      for (let i = 0; i <= n; i++) {
+        tick(line);
+        const x = a + ((b - a) * i) / n;
+        const y = Number(callValue(fn, [x], Object.create(null), line));
+        if (Number.isFinite(y)) fnPlot(key, y, x);
+      }
+      return null;
+    };
+
+    const fnTableRow = (...args) => {
+      if (!args.length) return null;
+      fnPrint("| " + args.map(formatValue).join(" | ") + " |");
+      return null;
+    };
+
+    const fnHeading = (title) => {
+      fnPrint(`\n--- ${String(title || "Раздел")} ---`);
       return null;
     };
 
@@ -1577,6 +1662,18 @@
     quantorsMod.conv_impl = makeNative(([p, q], _kw, line) => requireQuantors(line).conv_impl(isTruthy(p), isTruthy(q)));
     quantorsMod.big_and = makeNative(([vals], _kw, line) => requireQuantors(line).big_and(Array.isArray(vals) ? vals.map(isTruthy) : []));
     quantorsMod.big_or = makeNative(([vals], _kw, line) => requireQuantors(line).big_or(Array.isArray(vals) ? vals.map(isTruthy) : []));
+    quantorsMod.deduce = makeNative(([cond, val, fallback], _kw, line) => requireQuantors(line).deduce(isTruthy(cond), val, fallback === undefined ? null : fallback));
+    quantorsMod.ite = makeNative(([cond, tVal, eVal], _kw, line) => requireQuantors(line).ite(isTruthy(cond), tVal, eVal));
+    quantorsMod.cases = makeNative(([c1, v1, c2, v2, fb], _kw, line) => requireQuantors(line).cases(isTruthy(c1), v1, isTruthy(c2), v2, fb === undefined ? null : fb));
+    quantorsMod.modus_ponens = makeNative(([p, pq, val, fb], _kw, line) => requireQuantors(line).modus_ponens(isTruthy(p), isTruthy(pq), val === undefined ? true : val, fb === undefined ? null : fb));
+    quantorsMod.modus_tollens = makeNative(([notQ, pq], _kw, line) => requireQuantors(line).modus_tollens(isTruthy(notQ), isTruthy(pq)));
+    quantorsMod.assert_rule = makeNative(([cond, label]) => {
+      const ok = isTruthy(cond);
+      const lbl = String(label || "Утверждение");
+      fnKpi(lbl, ok ? "Выполнено" : "Нарушено");
+      fnPrint(`${ok ? "[OK]" : "[Нарушено]"} ${lbl}`);
+      return ok;
+    });
 
     // 2. Классические кванторы (логика 1-го порядка)
     quantorsMod.forall = makeNative(([dom, pred], _kw, line) => requireQuantors(line).forall(dom, toJsPred(pred, line)));
@@ -1840,6 +1937,14 @@
     scsSimMod.Agent = makeNative(fnAgent);
     scsSimMod.plot = makeNative(([n, y, x]) => fnPlot(n, y, x));
     scsSimMod.kpi = makeNative(([l, v]) => fnKpi(l, v));
+    scsSimMod.show = makeNative(([l, v]) => fnShow(l, v));
+    scsSimMod.check = makeNative(([l, c]) => fnCheck(l, c));
+    scsSimMod.show_set = makeNative(([l, d], _kw, line) => fnShowSet(l, d, line));
+    scsSimMod.bar = makeNative(([l, v, c]) => fnBar(l, v, c));
+    scsSimMod.plot_series = makeNative(([n, d], _kw, line) => fnPlotSeries(n, d, line));
+    scsSimMod.plot_func = makeNative(([n, fn, lo, hi, steps], _kw, line) => fnPlotFunc(n, fn, lo, hi, steps, line));
+    scsSimMod.table_row = makeNative((args) => fnTableRow(...args));
+    scsSimMod.heading = makeNative(([t]) => fnHeading(t));
     scsSimMod.emit_frame = makeNative(([g, k]) => fnEmitFrame(g, k));
     scsSimMod.clear_scene = makeNative(() => fnClearScene());
     scsSimMod.draw_point = makeNative((a, kw) => fnDrawPoint(kw.x ?? a[0], kw.y ?? a[1], kw.color ?? a[2], kw.r ?? a[3], kw.label ?? a[4]));
@@ -1992,6 +2097,14 @@
     Object.assign(G, {
       plot: scsSimMod.plot,
       kpi: scsSimMod.kpi,
+      show: scsSimMod.show,
+      check: scsSimMod.check,
+      show_set: scsSimMod.show_set,
+      bar: scsSimMod.bar,
+      plot_series: scsSimMod.plot_series,
+      plot_func: scsSimMod.plot_func,
+      table_row: scsSimMod.table_row,
+      heading: scsSimMod.heading,
       emit_frame: scsSimMod.emit_frame,
       clear_scene: scsSimMod.clear_scene,
       draw_point: scsSimMod.draw_point,
@@ -2023,6 +2136,12 @@
       conv_impl: quantorsMod.conv_impl,
       big_and: quantorsMod.big_and,
       big_or: quantorsMod.big_or,
+      deduce: quantorsMod.deduce,
+      ite: quantorsMod.ite,
+      cases: quantorsMod.cases,
+      modus_ponens: quantorsMod.modus_ponens,
+      modus_tollens: quantorsMod.modus_tollens,
+      assert_rule: quantorsMod.assert_rule,
       forall: quantorsMod.forall,
       exists: quantorsMod.exists,
       not_exists: quantorsMod.not_exists,
@@ -2623,6 +2742,7 @@
     else if (gridFrames.length) primaryVisual = "grid";
     else if (sceneFrames.length) primaryVisual = "scene";
     else if (seriesNames.length) primaryVisual = "chart";
+    else if (bars.length) primaryVisual = "bars";
     else if (logs.length || kpis.length) primaryVisual = "text";
     else primaryVisual = "empty";
 
@@ -2670,15 +2790,20 @@
         summaryLines.push("");
         summaryLines.push(`2D-СЕТКА: ${gridWidth}×${gridHeight}, кадров: ${gridFrames.length}`);
       }
+      if (bars.length) {
+        summaryLines.push("");
+        summaryLines.push("СТОЛБЧАТАЯ ДИАГРАММА (BARS):");
+        bars.forEach(b => summaryLines.push(`  • ${b.label}: ${formatValue(b.value)}`));
+      }
       if (logs.length) {
         summaryLines.push("");
         summaryLines.push(`КОНСОЛЬНЫЙ ЛОГ (${logs.length} стр.):`);
         summaryLines.push(...logs.slice(0, 120));
         if (logs.length > 120) summaryLines.push(`... ещё ${logs.length - 120} стр.`);
       }
-      if (!kpis.length && !seriesNames.length && !sceneFrames.length && !gridFrames.length && !logs.length) {
+      if (!kpis.length && !seriesNames.length && !bars.length && !sceneFrames.length && !gridFrames.length && !logs.length) {
         summaryLines.push("");
-        summaryLines.push("Код выполнен успешно, но не вызваны функции вывода (plot, kpi, print, draw_point или emit_frame).");
+        summaryLines.push("Код выполнен успешно, но не вызваны функции вывода (show, check, plot, plot_func, bar, kpi или print).");
       }
     }
 
@@ -2706,6 +2831,7 @@
       elapsedMs,
       opsUsed: ops,
       series,
+      bars,
       kpis,
       logs,
       sceneFrames,

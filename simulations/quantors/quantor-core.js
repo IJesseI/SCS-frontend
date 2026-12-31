@@ -42,6 +42,13 @@
     return false;
   };
 
+  /* === 1b. Правила вывода и следствия (из True → значение / вывод) === */
+  Q.deduce = (cond, val, fallback = null) => (Boolean(cond) ? val : fallback);
+  Q.ite = (cond, thenVal, elseVal) => (Boolean(cond) ? thenVal : elseVal);
+  Q.cases = (c1, v1, c2, v2, fallback = null) => (Boolean(c1) ? v1 : (Boolean(c2) ? v2 : fallback));
+  Q.modus_ponens = (p, implPQ, val = true, fallback = null) => (Boolean(p) && Boolean(implPQ) ? val : fallback);
+  Q.modus_tollens = (notQ, implPQ) => Boolean(notQ) && Boolean(implPQ);
+
   /* === 2. Классические логические кванторы (логика 1-го порядка) === */
   Q.forall = function (domain, pred) {
     const arr = toArray(domain);
