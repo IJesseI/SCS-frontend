@@ -416,11 +416,12 @@
 
   let shapeGradSeq = 0;
 
-  function buildShapeSvg(kind, wIn, hIn, fill, stroke, strokeWidth, gradOpts) {
-    const w = Math.max(6, Number(wIn) || 120);
-    const h = Math.max(4, Number(hIn) || 80);
-    const sw = Math.max(0, Number(strokeWidth ?? 2));
-    const p = Math.max(1, sw / 2 + 0.5);
+  function buildShapeSvg(kind, wIn, hIn, fill, stroke, strokeWidth, gradOpts, shapeOpts) {
+    const w = Math.max(2, Number(wIn) || 120);
+    const h = Math.max(2, Number(hIn) || 80);
+    const hasStroke = Boolean(stroke && stroke !== "transparent" && Number(strokeWidth ?? 2) > 0);
+    const sw = hasStroke ? Number(strokeWidth ?? 2) : 0;
+    const p = hasStroke ? Math.min(Math.min(w, h) * 0.45, Math.max(0.5, sw / 2)) : 0;
     let defs = "";
     let f = escAttr(fill || "transparent");
     if (gradOpts && gradOpts.enabled && gradOpts.color1 && gradOpts.color2 && gradOpts.color1 !== "transparent") {
@@ -433,14 +434,17 @@
       defs = `<defs><linearGradient id="${gid}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><stop offset="0%" stop-color="${escAttr(gradOpts.color1)}"/><stop offset="100%" stop-color="${escAttr(gradOpts.color2)}"/></linearGradient></defs>`;
       f = `url(#${gid})`;
     }
-    const st = escAttr(stroke || "transparent");
+    const st = escAttr(hasStroke ? stroke : "none");
     const common = `fill="${f}" stroke="${st}" stroke-width="${sw}" stroke-linejoin="round"`;
     let inner = "";
 
     switch (kind) {
       case "rounded": {
-        const r = Math.min(20, w * 0.2, h * 0.2);
-        inner = `<rect x="${p}" y="${p}" width="${Math.max(1, w - 2 * p)}" height="${Math.max(1, h - 2 * p)}" rx="${r}" ry="${r}" ${common}/>`;
+        const customR = shapeOpts && Number.isFinite(Number(shapeOpts.borderRadius)) ? Number(shapeOpts.borderRadius) : null;
+        const r = customR !== null
+          ? Math.max(0, Math.min(w / 2, h / 2, customR))
+          : Math.min(20, w * 0.2, h * 0.2);
+        inner = `<rect x="${p}" y="${p}" width="${Math.max(1, w - 2 * p)}" height="${Math.max(1, h - 2 * p)}" rx="${r.toFixed(1)}" ry="${r.toFixed(1)}" ${common}/>`;
         break;
       }
       case "pill": {
@@ -501,9 +505,48 @@
         inner = `<path fill-rule="evenodd" d="M ${cx - rx},${cy} a ${rx},${ry} 0 1,0 ${2 * rx},0 a ${rx},${ry} 0 1,0 ${-2 * rx},0 Z M ${cx - irx},${cy} a ${irx},${iry} 0 1,0 ${2 * irx},0 a ${irx},${iry} 0 1,0 ${-2 * irx},0 Z" ${common}/>`;
         break;
       }
-      case "line":
-        inner = `<line x1="${p}" y1="${h / 2}" x2="${w - p}" y2="${h / 2}" stroke="${st}" stroke-width="${Math.max(2, sw)}" stroke-linecap="round"/>`;
+      case "line": {
+        const lm = shapeOpts?.lineMeta;
+        const lineSw = Math.max(1, sw || 2);
+        if (lm) {
+          let ax = Number(lm.x1 ?? 0) * w;
+          let ay = Number(lm.y1 ?? 0.5) * h;
+          let bx = Number(lm.x2 ?? 1) * w;
+          let by = Number(lm.y2 ?? 0.5) * h;
+          const dx = bx - ax;
+          const dy = by - ay;
+          const len = Math.hypot(dx, dy) || 1;
+          const ux = dx / len;
+          const uy = dy / len;
+          const px = -uy;
+          const py = ux;
+          const headLen = Math.min(len * 0.4, Math.max(7, lineSw * 4.5));
+          const headHalfW = headLen * 0.46;
+          const hasHead = Boolean(lm.headEnd && lm.headEnd !== "none");
+          const hasTail = Boolean(lm.tailEnd && lm.tailEnd !== "none");
+          const lx1 = hasHead ? ax + ux * (headLen * 0.78) : ax;
+          const ly1 = hasHead ? ay + uy * (headLen * 0.78) : ay;
+          const lx2 = hasTail ? bx - ux * (headLen * 0.78) : bx;
+          const ly2 = hasTail ? by - uy * (headLen * 0.78) : by;
+          const dashMap = {
+            dash: "7 5", sysDash: "6 4", lgDash: "12 6", dot: "2.5 3.5", sysDot: "2.5 3.5",
+            dashDot: "9 4 2.5 4", lgDashDot: "12 4 2.5 4"
+          };
+          const dashAttr = lm.dash && dashMap[lm.dash] ? ` stroke-dasharray="${dashMap[lm.dash]}"` : "";
+          inner = `<line x1="${lx1.toFixed(1)}" y1="${ly1.toFixed(1)}" x2="${lx2.toFixed(1)}" y2="${ly2.toFixed(1)}" stroke="${st}" stroke-width="${lineSw}" stroke-linecap="butt"${dashAttr}/>`;
+          if (hasTail) {
+            const tx = bx - ux * headLen, ty = by - uy * headLen;
+            inner += `<polygon points="${bx.toFixed(1)},${by.toFixed(1)} ${(tx + px * headHalfW).toFixed(1)},${(ty + py * headHalfW).toFixed(1)} ${(tx - px * headHalfW).toFixed(1)},${(ty - py * headHalfW).toFixed(1)}" fill="${st}"/>`;
+          }
+          if (hasHead) {
+            const hx = ax + ux * headLen, hy = ay + uy * headLen;
+            inner += `<polygon points="${ax.toFixed(1)},${ay.toFixed(1)} ${(hx + px * headHalfW).toFixed(1)},${(hy + py * headHalfW).toFixed(1)} ${(hx - px * headHalfW).toFixed(1)},${(hy - py * headHalfW).toFixed(1)}" fill="${st}"/>`;
+          }
+        } else {
+          inner = `<line x1="${p}" y1="${h / 2}" x2="${w - p}" y2="${h / 2}" stroke="${st}" stroke-width="${Math.max(2, sw)}" stroke-linecap="round"/>`;
+        }
         break;
+      }
       case "dashed-line":
         inner = `<line x1="${p}" y1="${h / 2}" x2="${w - p}" y2="${h / 2}" stroke="${st}" stroke-width="${Math.max(2, sw)}" stroke-dasharray="10 6" stroke-linecap="round"/>`;
         break;

@@ -262,7 +262,12 @@
           node.style.background = bg;
         }
         node.style.border = st.borderWidth ? `${st.borderWidth}px solid ${bd}` : "none";
-        node.style.padding = `${Number(st.padding ?? 10)}px`;
+        if (st.paddingTop !== undefined || st.paddingLeft !== undefined || st.paddingRight !== undefined || st.paddingBottom !== undefined) {
+          const basePad = Number(st.padding ?? 0);
+          node.style.padding = `${Number(st.paddingTop ?? basePad)}px ${Number(st.paddingRight ?? basePad)}px ${Number(st.paddingBottom ?? basePad)}px ${Number(st.paddingLeft ?? basePad)}px`;
+        } else {
+          node.style.padding = `${Number(st.padding ?? 10)}px`;
+        }
         node.style.color = col;
         let ff = st.fontFamily || theme.bodyFont;
         if (master && master.headingFont && el.data?.role === "title") ff = master.headingFont;
@@ -274,6 +279,9 @@
         node.style.textDecoration = st.textDecoration || "none";
         node.style.textAlign = st.textAlign || "left";
         node.style.lineHeight = String(st.lineHeight || 1.35);
+        if (st.letterSpacing) node.style.letterSpacing = `${Number(st.letterSpacing)}px`;
+        const vAlignCss = st.verticalAlign === "middle" ? "center" : (st.verticalAlign === "bottom" ? "flex-end" : "flex-start");
+        node.style.setProperty("--txt-valign", vAlignCss);
 
         if (isEditing) {
           const ta = document.createElement("textarea");
@@ -295,7 +303,12 @@
         } else {
           const content = document.createElement("div");
           content.className = "el-text-content";
-          content.innerHTML = renderRichSlideText(el.data?.text || "");
+          if (el.data?.plainText) {
+            const rawLines = String(el.data?.text || "").split("\n");
+            content.innerHTML = rawLines.map(line => (line === "" ? "<br>" : `<div>${esc(line)}</div>`)).join("");
+          } else {
+            content.innerHTML = renderRichSlideText(el.data?.text || "");
+          }
           node.appendChild(content);
         }
       } else if (el.type === "formula") {
@@ -475,7 +488,8 @@
         node.style.fontWeight = String(st.fontWeight || 600);
         const box = document.createElement("div");
         box.className = "el-shape-box";
-        box.innerHTML = T.buildShapeSvg(el.data?.shapeKind || "rect", el.w, el.h, fill, stroke, sw, gradOpts);
+        const shapeOpts = { borderRadius: st.borderRadius, lineMeta: el.data?.lineMeta };
+        box.innerHTML = T.buildShapeSvg(el.data?.shapeKind || "rect", el.w, el.h, fill, stroke, sw, gradOpts, shapeOpts);
 
         if (isEditing) {
           const ta = document.createElement("textarea");
