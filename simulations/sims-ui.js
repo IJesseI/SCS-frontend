@@ -175,7 +175,7 @@
     const pill = document.getElementById("code-sync-pill");
     if (pill && sim) {
       pill.textContent = sim.codeSynced ? "Синхр." : "Ручной";
-      pill.title = sim.codeSynced ? "Код синхронизирован со Scratch-блоками" : "Код отредактирован вручную — нажмите «← В блоки» для переноса на холст";
+      pill.title = sim.codeSynced ? "Код синхронизирован с блоками" : "Код отредактирован вручную — нажмите «← В блоки» для переноса на холст";
       pill.classList.toggle("is-manual", !sim.codeSynced);
     }
   }
@@ -1167,7 +1167,7 @@
       const hero = document.createElement("div");
       hero.className = "empty-slide-hero";
       hero.innerHTML = `
-        <div class="empty-slide-badge">Пустой слайд · Scratch + Python</div>
+        <div class="empty-slide-badge">Пустой слайд · Блоки + Python</div>
         <div class="empty-slide-title">Соберите любую симуляцию из блоков</div>
         <div class="empty-slide-desc">
           Перетащите цветные блоки из палитры слева прямо сюда (или вложите их внутрь циклов и условий) — рядом сразу напишется безопасный Python-код. Также вы можете писать код вручную справа или создать свой блок.
@@ -1391,7 +1391,7 @@
       selectSimulation(s2.id);
       runSimulation(s1.id, false);
       runSimulation(s2.id, true);
-      showToast("Создана 2-звенная цепочка из Scratch-блоков");
+      showToast("Создана 2-звенная цепочка из блоков");
       return;
     }
 
@@ -1473,7 +1473,7 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "flat-btn sm primary";
-        btn.textContent = "✓ Собрать в Scratch-блоки и запустить";
+        btn.textContent = "✓ Собрать в блоки и запустить";
         btn.addEventListener("click", () => {
           sim.code = code;
           const parsed = B.pythonToBlocks(code);
@@ -1487,7 +1487,7 @@
           renderCodeEditor(sim);
           setCenterMode("blocks");
           runSimulation(sim.id, true);
-          showToast("Код AI собран в Scratch-блоки и запущен");
+          showToast("Код AI собран в блоки и запущен");
         });
         row.appendChild(btn);
         waitDiv.appendChild(row);
@@ -1595,7 +1595,7 @@
       renderScratchCanvas();
       updateBlockBadges(sim);
       saveState();
-      showToast(`Собрано Scratch-блоков: ${countBlocksTree(sim.blocks)}`);
+      showToast(`Собрано блоков: ${countBlocksTree(sim.blocks)}`);
     });
 
     document.getElementById("btn-code-run")?.addEventListener("click", () => runSimulation(activeSimId, true));

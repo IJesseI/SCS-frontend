@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SCS Platform — Конструктор симуляций (Scratch + Python)</title>
+  <title>SCS Platform — Конструктор симуляций (Блоки + Python)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -23,7 +23,7 @@
     </div>
 
     <div class="topbar-right">
-      <button type="button" class="flat-btn accent-outline" id="btn-open-templates" title="Загрузить готовый пример из Scratch-блоков">📚 Шаблоны</button>
+      <button type="button" class="flat-btn accent-outline" id="btn-open-templates" title="Загрузить готовый пример из блоков">📚 Шаблоны</button>
       <button type="button" class="flat-btn accent-outline" id="btn-run-chain" title="Запустить все связанные симуляции от входов к выходам">⚡ Цепочка</button>
       <button type="button" class="flat-btn primary" id="btn-run-active" title="Выполнить симуляцию в безопасной песочнице (Ctrl+Enter)">▶ Запустить</button>
       <button type="button" class="flat-btn ghost" id="btn-python-contract" title="Контракт изолированной песочницы Docker + AST">Sandbox API</button>
@@ -107,7 +107,7 @@
         </div>
         <div class="ai-chat-messages" id="sim-ai-messages">
           <div class="ai-msg assistant">
-            Опишите <strong>любую</strong> симуляцию (физику, биологию, экономику, вероятности, клеточный автомат) — я напишу безопасный Python-код и соберу из него перетаскиваемые Scratch-блоки.
+            Опишите <strong>любую</strong> симуляцию (физику, биологию, экономику, вероятности, клеточный автомат) — я напишу безопасный Python-код и соберу из него перетаскиваемые блоки.
           </div>
         </div>
         <form class="ai-chat-form" id="sim-ai-form">
@@ -124,10 +124,10 @@
         <div class="pane-header">
           <div class="pane-title-group">
             <span class="pane-title">💻 Python (песочница)</span>
-            <span class="sync-pill" id="code-sync-pill" title="Синхронизировано с Scratch-блоками">Синхр.</span>
+            <span class="sync-pill" id="code-sync-pill" title="Синхронизировано с блоками">Синхр.</span>
           </div>
           <div class="pane-actions">
-            <button type="button" class="flat-btn sm" id="btn-code-to-blocks" title="Разобрать Python-код и собрать визуальные Scratch-блоки">← В блоки</button>
+            <button type="button" class="flat-btn sm" id="btn-code-to-blocks" title="Разобрать Python-код и собрать визуальные блоки">← В блоки</button>
             <button type="button" class="flat-btn sm primary" id="btn-code-run" title="Запустить код в безопасной песочнице (Ctrl+Enter)">▶ Выполнить</button>
             <button type="button" class="flat-btn xs ghost" id="btn-expand-code" title="Развернуть / свернуть редактор кода">⤢</button>
           </div>
@@ -227,7 +227,7 @@
   <div class="modal-backdrop hidden" id="custom-block-modal">
     <div class="modal-card">
       <div class="modal-header">
-        <h2>Создать свой Scratch-блок</h2>
+        <h2>Создать свой блок</h2>
         <button type="button" class="icon-close" data-close-modal="custom-block-modal">&times;</button>
       </div>
       <div class="modal-desc">
@@ -264,11 +264,11 @@
   <div class="modal-backdrop hidden" id="templates-modal">
     <div class="modal-card wide">
       <div class="modal-header">
-        <h2>Примеры симуляций из Scratch-блоков</h2>
+        <h2>Примеры симуляций из блоков</h2>
         <button type="button" class="icon-close" data-close-modal="templates-modal">&times;</button>
       </div>
       <div class="modal-desc">
-        Каждый шаблон — это обычная программа из перетаскиваемых Scratch-блоков. Вы можете редактировать, добавлять, удалять блоки или менять сгенерированный код Python как угодно.
+        Каждый шаблон — это обычная программа из перетаскиваемых блоков. Вы можете редактировать, добавлять, удалять блоки или менять сгенерированный код Python как угодно.
       </div>
       <div class="templates-grid" id="templates-grid"></div>
       <div class="modal-footer">
@@ -299,12 +299,9 @@
 
   <script src="../config.js?v=2"></script>
   <script src="../shared/ai-chat.js?v=2"></script>
-  <script src="quantors/quantor-core.js?v=1"></script>
-  <script src="quantors/quantor-solvers.js?v=1"></script>
-  <script src="quantors/quantor-spatial.js?v=1"></script>
   <script src="sims-engine.js?v=3"></script>
   <script src="sims-sandbox.js?v=1"></script>
-  <script src="sims-blocks.js?v=1"></script>
-  <script src="sims-ui.js?v=4"></script>
+  <script src="sims-blocks.js?v=2"></script>
+  <script src="sims-ui.js?v=5"></script>
 </body>
 </html>

@@ -7,13 +7,14 @@
     return "blk-" + Date.now().toString(36) + "-" + (blockSeq++);
   }
 
-  /* === 1. Категории палитры Scratch === */
+  /* === 1. Категории палитры блоков === */
   const CATEGORIES = [
     { id: "vars", label: "Переменные", color: "#ea580c" },
     { id: "control", label: "Циклы / Если", color: "#d97706" },
     { id: "math", label: "Математика", color: "#16a34a" },
     { id: "scene", label: "2D / Сетка", color: "#2563eb" },
     { id: "econ", label: "Экономика", color: "#9333ea" },
+    { id: "quantors", label: "Кванторы", color: "#e11d48" },
     { id: "output", label: "Вывод / Код", color: "#0891b2" },
     { id: "custom", label: "Мои блоки", color: "#db2777" }
   ];
@@ -207,6 +208,48 @@
       cat: "econ", color: "#9333ea", title: "Кольца Тюнена",
       parts: ["Кольца Тюнена →", { f: "res", w: 50 }, "культуры", { f: "acts", w: 56 }, "Rmax=", { f: "R", w: 44 }],
       defaults: { res: "res", acts: "acts", R: "12" }
+    },
+
+    // --- Кванторы (∀, ∃, argmax, Fix, G, F, Most) ---
+    q_forall: {
+      cat: "quantors", color: "#e11d48", title: "∀ Для всех",
+      parts: ["∀ Для всех", { f: "x", w: 38 }, "∈", { f: "domain", w: 68 }, ":", { f: "cond", w: 110 }, "→", { f: "res", w: 50 }],
+      defaults: { x: "x", domain: "firms", cond: "x.cost >= 0", res: "ok" }
+    },
+    q_exists: {
+      cat: "quantors", color: "#e11d48", title: "∃ Существует",
+      parts: ["∃ Существует", { f: "x", w: 38 }, "∈", { f: "domain", w: 68 }, ":", { f: "cond", w: 110 }, "→", { f: "res", w: 50 }],
+      defaults: { x: "x", domain: "firms", cond: "x.cost > 20", res: "found" }
+    },
+    q_most: {
+      cat: "quantors", color: "#e11d48", title: "Most (большинство)",
+      parts: ["Most", { f: "x", w: 36 }, "∈", { f: "domain", w: 64 }, "доля ≥", { f: "thr", w: 42 }, ":", { f: "cond", w: 100 }, "→", { f: "res", w: 48 }],
+      defaults: { x: "x", domain: "items", thr: "0.5", cond: "x > 0", res: "ok" }
+    },
+    q_argmax: {
+      cat: "quantors", color: "#e11d48", title: "arg max f(x)",
+      parts: ["argmax", { f: "x", w: 36 }, "∈", { f: "domain", w: 68 }, "f=", { f: "expr", w: 115 }, "→", { f: "res", w: 52 }],
+      defaults: { x: "x", domain: "items", expr: "-(x - 5)**2", res: "x_opt" }
+    },
+    q_expect: {
+      cat: "quantors", color: "#e11d48", title: "E[f(x)] (матожидание)",
+      parts: ["E[", { f: "expr", w: 90 }, "]", { f: "x", w: 34 }, "∈", { f: "domain", w: 68 }, "→", { f: "res", w: 52 }],
+      defaults: { expr: "x", x: "x", domain: "items", res: "mu" }
+    },
+    q_fix: {
+      cat: "quantors", color: "#e11d48", title: "Fix (неподвижная точка)",
+      parts: ["Fix(", { f: "state", w: 56 }, "↦", { f: "op", w: 120 }, ") →", { f: "res", w: 52 }],
+      defaults: { state: "x", op: "0.5 * (x + 2 / x)", res: "fp" }
+    },
+    q_globally: {
+      cat: "quantors", color: "#e11d48", title: "G (всегда на траектории)",
+      parts: ["G (", { f: "x", w: 34 }, "∈", { f: "traj", w: 64 }, ":", { f: "cond", w: 105 }, ") →", { f: "res", w: 48 }],
+      defaults: { x: "v", traj: "history", cond: "v >= 0", res: "inv_ok" }
+    },
+    q_finally: {
+      cat: "quantors", color: "#e11d48", title: "F (в итоге достигается)",
+      parts: ["F (", { f: "x", w: 34 }, "∈", { f: "traj", w: 64 }, ":", { f: "cond", w: 105 }, ") →", { f: "res", w: 48 }],
+      defaults: { x: "v", traj: "history", cond: "v > 10", res: "reached" }
     },
 
     // --- Вывод и кастомный код ---
@@ -409,6 +452,37 @@
         break;
       case "econ_thunen":
         lines.push(`${pad}${f.res || "res"} = optimize.thunen_rings(${f.acts || "acts"}, max_dist=${f.R || "12"})`);
+        break;
+
+      case "q_forall":
+        lines.push(`${pad}${f.res || "ok"} = all(${f.cond || "True"} for ${f.x || "x"} in ${f.domain || "items"})`);
+        break;
+      case "q_exists":
+        lines.push(`${pad}${f.res || "found"} = any(${f.cond || "False"} for ${f.x || "x"} in ${f.domain || "items"})`);
+        break;
+      case "q_most":
+        lines.push(`${pad}${f.res || "ok"} = (sum(1 for ${f.x || "x"} in ${f.domain || "items"} if ${f.cond || "True"}) / max(1, len(${f.domain || "items"}))) >= ${f.thr || "0.5"}`);
+        break;
+      case "q_argmax":
+        lines.push(`${pad}${f.res || "x_opt"} = max(${f.domain || "items"}, key=lambda ${f.x || "x"}: ${f.expr || "x"})`);
+        break;
+      case "q_expect":
+        lines.push(`${pad}${f.res || "mu"} = sum(${f.expr || "x"} for ${f.x || "x"} in ${f.domain || "items"}) / max(1, len(${f.domain || "items"}))`);
+        break;
+      case "q_fix":
+        lines.push(`${pad}${f.state || "x"} = ${f.state || "x"} if "${f.state || "x"}" in locals() else 1.0`);
+        lines.push(`${pad}for _ in range(50):`);
+        lines.push(`${pad}    _nxt = ${f.op || f.state || "x"}`);
+        lines.push(`${pad}    if abs(_nxt - ${f.state || "x"}) < 1e-6:`);
+        lines.push(`${pad}        break`);
+        lines.push(`${pad}    ${f.state || "x"} = _nxt`);
+        lines.push(`${pad}${f.res || "fp"} = ${f.state || "x"}`);
+        break;
+      case "q_globally":
+        lines.push(`${pad}${f.res || "inv_ok"} = all(${f.cond || "True"} for ${f.x || "v"} in ${f.traj || "history"})`);
+        break;
+      case "q_finally":
+        lines.push(`${pad}${f.res || "reached"} = any(${f.cond || "True"} for ${f.x || "v"} in ${f.traj || "history"})`);
         break;
 
       case "out_plot":
