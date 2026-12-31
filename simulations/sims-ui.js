@@ -640,7 +640,8 @@
       [...d.zones].reverse().forEach((z) => {
         const rPx = Math.max(8, (z.to / d.maxDist) * maxR);
         ctx.beginPath(); ctx.arc(cx, cy, rPx, 0, Math.PI * 2);
-        ctx.fillStyle = SERIES_COLORS[z.owner % SERIES_COLORS.length];
+        const colorIdx = Number.isInteger(z.activityIdx) ? z.activityIdx : (z.owner || 0);
+        ctx.fillStyle = SERIES_COLORS[colorIdx % SERIES_COLORS.length];
         ctx.globalAlpha = 0.5; ctx.fill(); ctx.globalAlpha = 1;
         ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1; ctx.stroke();
       });
@@ -885,10 +886,33 @@
     listWrap.querySelectorAll(".pal-block-del").forEach(btn => {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
-        customBlocks = customBlocks.filter(c => c.id !== btn.dataset.delCustom);
+        const delId = btn.dataset.delCustom;
+        const cDef = customBlocks.find(c => c.id === delId);
+        // Перед удалением разворачиваем уже стоящие на холстах экземпляры в custom_code с подставленным кодом
+        const inlineDeleted = (list) => {
+          for (const blk of (list || [])) {
+            if (blk.type === delId && cDef) {
+              let code = String(cDef.template || "pass");
+              for (const pName of (cDef.params || [])) {
+                code = code.split(`{${pName}}`).join(String(blk.fields?.[pName] ?? "0"));
+              }
+              blk.type = "custom_code";
+              blk.fields = { code };
+            }
+            if (blk.children) inlineDeleted(blk.children);
+            if (blk.elseChildren) inlineDeleted(blk.elseChildren);
+          }
+        };
+        sims.forEach(s => inlineDeleted(s.blocks));
+        customBlocks = customBlocks.filter(c => c.id !== delId);
+        const cur = getActiveSim();
+        if (cur) {
+          syncBlocksToCode(cur);
+          renderScratchCanvas();
+        }
         saveState();
         renderPalette();
-        showToast("Свой блок удалён");
+        showToast("Свой блок удалён (код на холсте сохранён)");
       });
     });
   }
