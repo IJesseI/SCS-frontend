@@ -6,6 +6,7 @@
 
   function toArray(domain) {
     if (Array.isArray(domain)) return domain;
+    if (domain && domain.__scsType === "MathSet" && typeof domain.toArray === "function") return domain.toArray();
     if (domain && typeof domain[Symbol.iterator] === "function") return Array.from(domain);
     throw new Error("Квантор ожидает итерируемую область определения (список / множество).");
   }

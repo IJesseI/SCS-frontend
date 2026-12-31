@@ -6,7 +6,7 @@
     { id: "logic", label: "Логика", color: "#e11d48", desc: "Булевы связки и пропозициональные операции" },
     { id: "fol", label: "Классические", color: "#db2777", desc: "Кванторы логики 1-го порядка, дескрипции и чередование" },
     { id: "cardinal", label: "Кардинальные", color: "#9333ea", desc: "Обобщённые кванторы численности (Мостовский–Линдстрём–Хэртиг)" },
-    { id: "sets", label: "Множества", color: "#2563eb", desc: "Выделение, суммирование, произведение и операции над множествами" },
+    { id: "sets", label: "Множества", color: "#2563eb", desc: "Произвольные множества {∀x | P(x)}, ℝ/ℤ/ℕ/ℚ, интервалы и операции" },
     { id: "prob", label: "Вероятность", color: "#0891b2", desc: "Мера, вероятностные кванторы, моменты и энтропия" },
     { id: "opt", label: "Оптимизация", color: "#059669", desc: "Экстремумы, Парето, неподвижные точки, порядок и интеграл" },
     { id: "temporal", label: "Темпоральные", color: "#d97706", desc: "Линейная темпоральная логика (LTL) и асимптотические фильтры" },
@@ -304,7 +304,124 @@
       (f, pad) => `${pad}${f.res || "more"} = Q.more_than(${f.domain || "items"}, lambda ${f.x || "x"}: ${f.a || "True"}, lambda ${f.x || "x"}: ${f.b || "False"})`
     ),
 
-    /* ---------- 4. МНОЖЕСТВА И АГРЕГАЦИЯ (9) ---------- */
+    /* ---------- 4. МНОЖЕСТВА И АГРЕГАЦИЯ (22) ---------- */
+    q_set_notation: def(
+      "sets", "{∀x|P}", "Задать любое множество (мат. запись)",
+      "Задаёт произвольное множество в математической записи: {∀x | x >= π}, {Vx | x >= π}, {x ∈ ℤ | x**2 < 20}, интервал [π, ∞) или {1, 2, 3}.",
+      "A = {∀x | x >= π}:  4 ∈ A ⇒ True,  3 ∈ A ⇒ False",
+      ["Множество", { f: "spec", w: 155 }, "→", { f: "res", w: 48 }],
+      { spec: "{∀x | x >= π}", res: "A" },
+      (f, pad, q) => `${pad}${f.res || "A"} = Q.math_set(${q(f.spec || "{∀x | x >= π}")})`
+    ),
+    q_set_builder: def(
+      "sets", "{x∈U|P}", "Схема выделения {∀x ∈ U | P(x)}",
+      "Создаёт подмножество любого универсума (ℝ, ℤ, ℕ, ℚ, интервала или другого множества) по произвольному предикату P(x).",
+      "{∀x ∈ ℝ | x >= π}:  π ∈ A ⇒ True,  3.14 ∈ A ⇒ False",
+      ["{∀", { f: "x", w: 30 }, "∈", { f: "universe", w: 54 }, "|", { f: "cond", w: 112 }, "} →", { f: "res", w: 48 }],
+      { x: "x", universe: "ℝ", cond: "x >= π", res: "A" },
+      (f, pad, q) => `${pad}${f.res || "A"} = Q.set_builder(${f.universe || "ℝ"}, lambda ${f.x || "x"}: ${f.cond || "True"}, cond=${q(f.cond || "True")})`
+    ),
+    q_num_set: def(
+      "sets", "ℝ/ℤ/ℕ", "Числовое множество (ℝ, ℝ⁺, ℤ, ℕ, ℚ, ∅)",
+      "Стандартные числовые универсумы математики: действительные ℝ, положительные ℝ⁺, целые ℤ, натуральные ℕ/ℕ₀, рациональные ℚ и пустое ∅.",
+      "π ∈ ℝ ⇒ True,  π ∈ ℤ ⇒ False",
+      ["Универсум", { f: "code", w: 138, kind: "select", opts: [
+        { v: "R", l: "ℝ (действительные)" },
+        { v: "R+", l: "ℝ⁺ (положительные)" },
+        { v: "Z", l: "ℤ (целые)" },
+        { v: "N", l: "ℕ (натуральные ≥1)" },
+        { v: "N0", l: "ℕ₀ (целые ≥0)" },
+        { v: "Q", l: "ℚ (рациональные)" },
+        { v: "empty", l: "∅ (пустое)" }
+      ] }, "→", { f: "res", w: 48 }],
+      { code: "R", res: "U" },
+      (f, pad, q) => `${pad}${f.res || "U"} = Q.universe(${q(f.code || "R")})`
+    ),
+    q_math_interval: def(
+      "sets", "[a,b)", "Интервал / Луч на ℝ ([a, b], [π, ∞))",
+      "Замкнутый отрезок, открытый интервал, полуинтервал или бесконечный луч с точным учётом открытых/замкнутых границ и ±∞.",
+      "[π, ∞):  π ∈ I ⇒ True,  3 ∈ I ⇒ False",
+      [
+        { f: "lb", w: 38, kind: "select", opts: [{ v: "True", l: "[" }, { v: "False", l: "(" }] },
+        { f: "lo", w: 48 }, ",", { f: "hi", w: 48 },
+        { f: "rb", w: 38, kind: "select", opts: [{ v: "True", l: "]" }, { v: "False", l: ")" }] },
+        "→", { f: "res", w: 48 }
+      ],
+      { lb: "True", lo: "π", hi: "∞", rb: "False", res: "I" },
+      (f, pad) => `${pad}${f.res || "I"} = Q.math_interval(${f.lo || "0"}, ${f.hi || "∞"}, ${String(f.lb) !== "False" ? "True" : "False"}, ${String(f.rb) === "True" ? "True" : "False"})`
+    ),
+    q_in_set: def(
+      "sets", "∈", "Принадлежность множеству (x ∈ A)",
+      "Точно проверяет принадлежность элемента x множеству A (работает для конечных списков, интервалов и бесконечных множеств вроде {∀x | x >= π}).",
+      "4 ∈ {∀x | x >= π}  ⇒  True",
+      [{ f: "x", w: 68 }, "∈", { f: "domain", w: 72 }, "→", { f: "res", w: 48 }],
+      { x: "4", domain: "A", res: "ok" },
+      (f, pad) => `${pad}${f.res || "ok"} = Q.is_in(${f.x || "x"}, ${f.domain || "A"})`
+    ),
+    q_not_in_set: def(
+      "sets", "∉", "Непринадлежность множеству (x ∉ A)",
+      "Истинно тогда и только тогда, когда элемент x не входит в множество A.",
+      "3 ∉ {∀x | x >= π}  ⇒  True",
+      [{ f: "x", w: 68 }, "∉", { f: "domain", w: 72 }, "→", { f: "res", w: 48 }],
+      { x: "3", domain: "A", res: "ok" },
+      (f, pad) => `${pad}${f.res || "ok"} = Q.not_in(${f.x || "x"}, ${f.domain || "A"})`
+    ),
+    q_is_subset: def(
+      "sets", "A⊆B", "Подмножество (A ⊆ B)",
+      "Проверяет включение множеств A ⊆ B: каждый элемент A принадлежит множеству B.",
+      "{∀x | x >= π} ⊆ {∀x | x >= 3}  ⇒  True",
+      [{ f: "a", w: 72 }, "⊆", { f: "b", w: 72 }, "→", { f: "res", w: 48 }],
+      { a: "A", b: "B", res: "sub" },
+      (f, pad) => `${pad}${f.res || "sub"} = Q.is_subset(${f.a || "A"}, ${f.b || "B"})`
+    ),
+    q_set_eq: def(
+      "sets", "A=B", "Равенство множеств (A = B)",
+      "Аксиома объёмности: два множества равны, если A ⊆ B и B ⊆ A (порядок и повторы не важны).",
+      "{1, 2, 2} = {2, 1}  ⇒  True",
+      [{ f: "a", w: 72 }, "=", { f: "b", w: 72 }, "→", { f: "res", w: 48 }],
+      { a: "A", b: "B", res: "eq" },
+      (f, pad) => `${pad}${f.res || "eq"} = Q.set_eq(${f.a || "A"}, ${f.b || "B"})`
+    ),
+    q_set_comp: def(
+      "sets", "Aᶜ", "Дополнение множества (U \\ A)",
+      "Дополнение множества A до универсума U: {x ∈ U | x ∉ A}.",
+      "({∀x | x >= π})ᶜ в ℝ  ⇒  (-∞, π)",
+      [{ f: "a", w: 66 }, "ᶜ в", { f: "u", w: 62 }, "→", { f: "res", w: 50 }],
+      { a: "A", u: "ℝ", res: "Ac" },
+      (f, pad) => `${pad}${f.res || "Ac"} = Q.set_complement(${f.a || "A"}, ${f.u || "ℝ"})`
+    ),
+    q_set_symdiff: def(
+      "sets", "△", "Симметрическая разность (A △ B)",
+      "Элементы, принадлежащие ровно одному из множеств A или B: (A \\ B) ∪ (B \\ A).",
+      "{1, 2} △ {2, 3}  ⇒  {1, 3}",
+      [{ f: "a", w: 72 }, "△", { f: "b", w: 72 }, "→", { f: "res", w: 50 }],
+      { a: "A", b: "B", res: "sd" },
+      (f, pad) => `${pad}${f.res || "sd"} = Q.set_symdiff(${f.a || "A"}, ${f.b || "B"})`
+    ),
+    q_cartesian: def(
+      "sets", "×", "Декартово произведение (A × B)",
+      "Множество всех упорядоченных пар (a, b), где a ∈ A и b ∈ B.",
+      "{1, 2} × {3, 4}  ⇒  [(1,3), (1,4), (2,3), (2,4)]",
+      [{ f: "a", w: 72 }, "×", { f: "b", w: 72 }, "→", { f: "res", w: 50 }],
+      { a: "A", b: "B", res: "prod_ab" },
+      (f, pad) => `${pad}${f.res || "prod_ab"} = Q.cartesian(${f.a || "A"}, ${f.b || "B"})`
+    ),
+    q_powerset: def(
+      "sets", "𝒫(A)", "Булеан (2^A — все подмножества)",
+      "Множество всех подмножеств конечного множества A (мощность 2^{|A|}, ограничено |A| ≤ 12).",
+      "𝒫({1, 2})  ⇒  [[], [1], [2], [1, 2]]",
+      ["𝒫(", { f: "a", w: 76 }, ") →", { f: "res", w: 50 }],
+      { a: "A", res: "ps" },
+      (f, pad) => `${pad}${f.res || "ps"} = Q.powerset(${f.a || "A"})`
+    ),
+    q_cardinality: def(
+      "sets", "|A|", "Мощность множества (|A|)",
+      "Число уникальных элементов конечного множества либо кардинал бесконечного (ℵ₀ для счётных, 𝔠 для континуума).",
+      "|{4, 5}| ⇒ 2;  |{∀x | x >= π}| ⇒ 𝔠",
+      ["|", { f: "a", w: 76 }, "| →", { f: "res", w: 50 }],
+      { a: "A", res: "card" },
+      (f, pad) => `${pad}${f.res || "card"} = Q.cardinality(${f.a || "A"})`
+    ),
     q_filter: def(
       "sets", "{x|P}", "Квантор выделения Цермело ({x ∈ D | P})",
       "Построение подмножества всех элементов x ∈ D, удовлетворяющих условию P(x).",
@@ -735,6 +852,38 @@
     }
 
     // 4. Множества и агрегация
+    if (qn === "math_set" || qn === "set") {
+      return createBlock("q_set_notation", { res: varName, spec: strVal(a[0], "{∀x | x >= π}") });
+    }
+    if (qn === "set_builder" && lam1(a[1])) {
+      const l = lam1(a[1]);
+      return createBlock("q_set_builder", { res: varName, universe: exprToSource(a[0]) || "ℝ", x: l.x, cond: l.body });
+    }
+    if (qn === "universe") {
+      return createBlock("q_num_set", { res: varName, code: strVal(a[0], "R") });
+    }
+    if (qn === "math_interval") {
+      const lc = getKwOrArg(v, 2, "lo_closed");
+      const rc = getKwOrArg(v, 3, "hi_closed");
+      const lbVal = lc && ((lc.type === "Literal" && lc.value === false) || exprToSource(lc) === "False") ? "False" : "True";
+      const rbVal = rc && ((rc.type === "Literal" && rc.value === false) || exprToSource(rc) === "False") ? "False" : "True";
+      return createBlock("q_math_interval", {
+        res: varName,
+        lo: exprToSource(a[0]) || "π",
+        hi: exprToSource(a[1]) || "∞",
+        lb: lbVal,
+        rb: rbVal
+      });
+    }
+    if (qn === "is_in") return createBlock("q_in_set", { res: varName, x: exprToSource(a[0]) || "x", domain: exprToSource(a[1]) || "A" });
+    if (qn === "not_in") return createBlock("q_not_in_set", { res: varName, x: exprToSource(a[0]) || "x", domain: exprToSource(a[1]) || "A" });
+    if (qn === "is_subset") return createBlock("q_is_subset", { res: varName, a: exprToSource(a[0]) || "A", b: exprToSource(a[1]) || "B" });
+    if (qn === "set_eq") return createBlock("q_set_eq", { res: varName, a: exprToSource(a[0]) || "A", b: exprToSource(a[1]) || "B" });
+    if (qn === "set_complement") return createBlock("q_set_comp", { res: varName, a: exprToSource(a[0]) || "A", u: exprToSource(a[1]) || "ℝ" });
+    if (qn === "set_symdiff") return createBlock("q_set_symdiff", { res: varName, a: exprToSource(a[0]) || "A", b: exprToSource(a[1]) || "B" });
+    if (qn === "cartesian") return createBlock("q_cartesian", { res: varName, a: exprToSource(a[0]) || "A", b: exprToSource(a[1]) || "B" });
+    if (qn === "powerset") return createBlock("q_powerset", { res: varName, a: exprToSource(a[0]) || "A" });
+    if (qn === "cardinality") return createBlock("q_cardinality", { res: varName, a: exprToSource(a[0]) || "A" });
     if (qn === "filter" && lam1(a[1])) {
       const l = lam1(a[1]);
       return createBlock("q_filter", { res: varName, domain: exprToSource(a[0]) || "items", x: l.x, cond: l.body });

@@ -940,6 +940,32 @@
       ]
     },
     {
+      id: "tpl-math-sets",
+      title: "Произвольные множества и кванторы (A = {∀x | x ≥ π})",
+      badge: "Множества · Кванторы",
+      desc: "Задание бесконечного множества A = {∀x | x >= π}, целого множества B, пересечения A ∩ B, проверки принадлежности, ∀ и argmin на A.",
+      buildBlocks: () => [
+        createBlock("q_set_notation", { spec: "{∀x | x >= π}", res: "A" }),
+        createBlock("q_set_notation", { spec: "{∀x ∈ ℤ | x >= 1 and x <= 6}", res: "B" }),
+        createBlock("q_set_inter", { a: "A", b: "B", res: "C" }),
+        createBlock("q_in_set", { x: "4", domain: "A", res: "four_in_A" }),
+        createBlock("q_not_in_set", { x: "3", domain: "A", res: "three_out_A" }),
+        createBlock("q_forall", { x: "x", domain: "A", cond: "x > 3", res: "all_gt3" }),
+        createBlock("q_argmin", { x: "x", domain: "A", expr: "(x - 2)**2", res: "min_A" }),
+        createBlock("q_cardinality", { a: "A", res: "card_A" }),
+        createBlock("q_cardinality", { a: "C", res: "card_C" }),
+        createBlock("out_kpi", { label: "4 ∈ A", expr: "four_in_A" }),
+        createBlock("out_kpi", { label: "∀x∈A: x>3", expr: "all_gt3" }),
+        createBlock("out_kpi", { label: "argmin (x-2)²", expr: "round(min_A, 5)" }),
+        createBlock("out_kpi", { label: "|A|", expr: "card_A" }),
+        createBlock("out_kpi", { label: "|A ∩ B|", expr: "card_C" }),
+        createBlock("out_print", { expr: 'f"A = {A}"' }),
+        createBlock("out_print", { expr: 'f"B = {B}"' }),
+        createBlock("out_print", { expr: 'f"C = A ∩ B = {list(C)}"' }),
+        createBlock("out_print", { expr: 'f"4∈A: {four_in_A}, 3∉A: {three_out_A}, ∀x∈A x>3: {all_gt3}, min_A={min_A:.5f}, |A|={card_A}"' })
+      ]
+    },
+    {
       id: "tpl-chain",
       title: "Цепочка: Спрос → Выручка (A → B)",
       badge: "Цепочка (2 звена)",
@@ -961,7 +987,7 @@
 - clear_scene(), draw_point(x, y, "#color", r), draw_line(x1, y1, x2, y2, "#color"), draw_circle(x, y, r, "#color"), commit_frame() — покадровая 2D-анимация в координатах [0..100].
 - g = Grid(44, 30, "glider-gun"|"random"|"forest"|"center"|"empty"); g.step_life("B3/S23"); g.step_diffuse(0.22); g.step_forest(0.015, 0.002); emit_frame(g).
 - ConsumerClass(name, share, transport_cost, valuation=50), Firm(name, pos, cost), generate_classes(count, t_min, t_max), optimize.nash_equilibrium(firms, consumers, market_size=1000), optimize.salop_equilibrium(...), optimize.thunen_rings(...).
-- Язык кванторов и логики Q (quantors, 75 операторов): логика Q.neg, Q.conj, Q.disj, Q.impl, Q.equiv, Q.xor, Q.nand, Q.nor, Q.nimpl, Q.conv_impl, Q.big_and, Q.big_or; классические Q.forall, Q.exists, Q.not_exists, Q.exists_unique, Q.at_most_one, Q.forall_impl, Q.exists_and, Q.iota, Q.hilbert_eps, Q.forall2, Q.forall_exists; кардинальные Q.count_where, Q.at_least, Q.at_most, Q.exactly, Q.between_count, Q.most, Q.majority, Q.parity_mod, Q.hartig, Q.more_than; множества Q.filter, Q.sum, Q.prod, Q.subset_pred, Q.disjoint_pred, Q.map_set, Q.set_union, Q.set_inter, Q.set_diff; вероятность Q.prob, Q.cond_prob, Q.almost_all, Q.expect, Q.variance, Q.stddev, Q.quantile, Q.entropy, Q.sample; оптимизация interval(lo, hi, steps), Q.argmax, Q.argmin, Q.max_of, Q.min_of, Q.best_response, Q.fix(...)["state"], Q.pareto, Q.is_monotone, Q.integrate; темпоральные Q.globally, Q.eventually, Q.next, Q.until, Q.weak_until, Q.release, Q.eventually_always, Q.always_eventually; пространственные Q.neighbors, Q.nearest, Q.ball, Q.grad, Q.laplacian, Q.diameter.
+- Язык кванторов, множеств и логики Q (quantors, 88 операторов): произвольные множества A = Q.math_set("{∀x | x >= π}") (поддерживает {∀x | P(x)}, {Vx | P(x)}, {x ∈ ℤ | P(x)}, [π, ∞), {1, 2, 3}, ∅), Q.set_builder(ℝ, lambda x: ...), Q.universe("R"|"R+"|"Z"|"N"|"N0"|"Q"|"empty"), Q.math_interval(lo, hi, lo_closed, hi_closed), Q.is_in, Q.not_in, Q.is_subset, Q.set_eq, Q.set_complement, Q.set_symdiff, Q.cartesian, Q.powerset, Q.cardinality; предзаданы универсумы ℝ, ℝ⁺, ℤ, ℕ, ℕ₀, ℚ, ∅ и константы π, ∞ (oo), а также Unicode-операторы ≥, ≤, ≠, ∧, ∨, ¬, ∈, ∉; логика Q.neg, Q.conj, Q.disj, Q.impl, Q.equiv, Q.xor, Q.nand, Q.nor, Q.nimpl, Q.conv_impl, Q.big_and, Q.big_or; классические Q.forall, Q.exists, Q.not_exists, Q.exists_unique, Q.at_most_one, Q.forall_impl, Q.exists_and, Q.iota, Q.hilbert_eps, Q.forall2, Q.forall_exists; кардинальные Q.count_where, Q.at_least, Q.at_most, Q.exactly, Q.between_count, Q.most, Q.majority, Q.parity_mod, Q.hartig, Q.more_than; множества Q.filter, Q.sum, Q.prod, Q.subset_pred, Q.disjoint_pred, Q.map_set, Q.set_union, Q.set_inter, Q.set_diff; вероятность Q.prob, Q.cond_prob, Q.almost_all, Q.expect, Q.variance, Q.stddev, Q.quantile, Q.entropy, Q.sample; оптимизация interval(lo, hi, steps), Q.argmax, Q.argmin, Q.max_of, Q.min_of, Q.best_response, Q.fix(...)["state"], Q.pareto, Q.is_monotone, Q.integrate; темпоральные Q.globally, Q.eventually, Q.next, Q.until, Q.weak_until, Q.release, Q.eventually_always, Q.always_eventually; пространственные Q.neighbors, Q.nearest, Q.ball, Q.grad, Q.laplacian, Q.diameter.
 - get_upstream() — получить данные из связанной симуляции.
 - Математика: sin, cos, sqrt, exp, log, pi, random.uniform(a, b), random.randint(a, b), random.gauss(mu, s), abs, min, max, round, sum, len, all, any, lambda.
 
