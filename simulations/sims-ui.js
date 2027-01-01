@@ -1725,7 +1725,6 @@
     cfg.appendChild(mkField("до", "tMax", 54));
     cfg.appendChild(mkField("шагов", "steps", 42));
     cfg.appendChild(mkField("Параметры:", "params", 205));
-    cfg.appendChild(mkField("Доп. измерения:", "extraDims", 168));
 
     const addParamBtn = document.createElement("button");
     addParamBtn.type = "button";
@@ -1755,26 +1754,121 @@
     cfg.appendChild(addParamBtn);
     panel.appendChild(cfg);
 
-    const extraNote = document.createElement("div");
-    extraNote.className = "ws-param-note";
-    const updateExtraNote = () => {
-      const extras = B.parseExtraDims(blk.fields?.extraDims);
-      if (extras.length) {
-        extraNote.textContent = `Доп. измерения (${extras.map(e => e.name).join(", ")}) вычисляются, но не отображаются на графике — график использует X, Y, Z.`;
-        extraNote.style.display = "";
-      } else {
-        extraNote.style.display = "none";
-      }
-    };
-    updateExtraNote();
-    panel.appendChild(extraNote);
-    const extraInput = cfg.querySelector('[data-param-field="extraDims"]');
-    extraInput?.addEventListener("input", updateExtraNote);
+    // Дополнительные измерения: для каждого можно задать имя и уравнение
+    const extraBox = document.createElement("div");
+    extraBox.className = "ws-extra-dims";
+    const extraTitle = document.createElement("div");
+    extraTitle.className = "ws-extra-dims-title";
+    const extraRows = document.createElement("div");
+    extraRows.className = "ws-extra-dims-list";
+    const addDimBtn = document.createElement("button");
+    addDimBtn.type = "button";
+    addDimBtn.className = "flat-btn xs ws-add-param-btn";
+    addDimBtn.textContent = "+ измерение";
+    addDimBtn.title = "Добавить новое измерение и задать для него уравнение";
+    extraBox.appendChild(extraTitle);
+    extraBox.appendChild(extraRows);
+    extraBox.appendChild(addDimBtn);
+    panel.appendChild(extraBox);
 
     const sliders = document.createElement("div");
     sliders.className = "ws-param-sliders";
     panel.appendChild(sliders);
     const paramsInput = cfg.querySelector('[data-param-field="params"]');
+
+    function writeExtraDims(dims) {
+      blk.fields.extraDims = (dims || []).map(d => `${d.name} = ${d.expr}`).join("; ");
+      syncBlocksToCode(sim);
+    }
+
+    function renderExtraDims() {
+      const dims = B.parseExtraDims(blk.fields?.extraDims);
+      extraRows.innerHTML = "";
+      if (dims.length) {
+        extraTitle.textContent = `Доп. измерения (вычисляются, но не на графике): ${dims.map(d => d.name).join(", ")}`;
+      } else {
+        extraTitle.textContent = "Доп. измерения (не отображаются на графике):";
+      }
+      dims.forEach((dim, idx) => {
+        const row = document.createElement("div");
+        row.className = "ws-extra-dim-row";
+        const nameInp = document.createElement("input");
+        nameInp.type = "text";
+        nameInp.className = "ws-param-name-input";
+        nameInp.value = dim.name;
+        nameInp.title = "Имя измерения";
+        const eq = document.createElement("span");
+        eq.className = "ws-extra-dim-eq";
+        eq.textContent = "=";
+        const exprInp = document.createElement("input");
+        exprInp.type = "text";
+        exprInp.className = "ws-extra-dim-expr";
+        exprInp.value = dim.expr;
+        exprInp.placeholder = "например, cos(t)";
+        exprInp.title = "Уравнение для этого измерения (можно использовать t и параметры)";
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "ws-tool-btn del";
+        delBtn.textContent = "×";
+        delBtn.title = "Удалить измерение";
+        const commit = (run = false) => {
+          dim.name = nameInp.value.trim() || dim.name;
+          dim.expr = exprInp.value;
+          writeExtraDims(dims);
+          if (run && outputs.has(sim.id)) runSimulation(sim.id, false);
+        };
+        nameInp.addEventListener("input", () => {
+          dim.name = nameInp.value.trim();
+          writeExtraDims(dims);
+          extraTitle.textContent = dims.length
+            ? `Доп. измерения (вычисляются, но не на графике): ${dims.map(d => d.name || "?").join(", ")}`
+            : "Доп. измерения (не отображаются на графике):";
+        });
+        nameInp.addEventListener("change", () => {
+          if (!isValidIdentifierName(nameInp.value.trim()) || ["t", "x", "y", "z"].includes(nameInp.value.trim())) {
+            showToast("Некорректное или зарезервированное имя измерения");
+            nameInp.value = dim.name;
+          } else {
+            dim.name = nameInp.value.trim();
+          }
+          commit(true);
+        });
+        exprInp.addEventListener("input", () => commit(false));
+        exprInp.addEventListener("change", () => commit(true));
+        delBtn.addEventListener("click", () => {
+          dims.splice(idx, 1);
+          writeExtraDims(dims);
+          renderExtraDims();
+          if (outputs.has(sim.id)) runSimulation(sim.id, false);
+        });
+        row.appendChild(nameInp);
+        row.appendChild(eq);
+        row.appendChild(exprInp);
+        row.appendChild(delBtn);
+        extraRows.appendChild(row);
+      });
+    }
+
+    addDimBtn.addEventListener("click", () => {
+      const dims = B.parseExtraDims(blk.fields?.extraDims);
+      const params = B.parseParamSpecs(blk.fields?.params);
+      const used = new Set([...dims.map(d => d.name), ...params.map(p => p.name)]);
+      const pool = ["w", "v", "u", "q", "s", "r", "m", "n", "k", "p", ..."abcdefghijklmnopqrstuvwxyz".split("")].filter(ch => !["t", "x", "y", "z"].includes(ch));
+      let newName = pool.find(ch => !used.has(ch));
+      if (!newName) {
+        let i = 4;
+        while (used.has(`d${i}`)) i++;
+        newName = `d${i}`;
+      }
+      dims.push({ name: newName, expr: "0" });
+      writeExtraDims(dims);
+      renderExtraDims();
+      const inputs = extraRows.querySelectorAll(".ws-extra-dim-expr");
+      const last = inputs[inputs.length - 1];
+      if (last) { last.focus(); last.select(); }
+    });
+
+    renderExtraDims();
 
     function renderSliders() {
       const specs = B.parseParamSpecs(blk.fields?.params);
@@ -1797,8 +1891,9 @@
         nameEl.addEventListener("change", () => {
           const oldName = spec.name;
           const newName = nameEl.value.trim();
-          if (!isValidIdentifierName(newName) || specs.some((s, i) => i !== specIdx && s.name === newName)) {
-            showToast("Некорректное или занятое имя параметра");
+          if (!isValidIdentifierName(newName) || ["t", "x", "y", "z"].includes(newName) ||
+              specs.some((s, i) => i !== specIdx && s.name === newName)) {
+            showToast("Некорректное, зарезервированное или занятое имя параметра");
             nameEl.value = oldName;
             return;
           }
@@ -1815,6 +1910,7 @@
           }
           blk.fields.params = B.formatParamSpecs(specs);
           if (paramsInput) paramsInput.value = blk.fields.params;
+          renderExtraDims();
           syncBlocksToCode(sim);
           if (outputs.has(sim.id)) runSimulation(sim.id, false);
         });
@@ -2216,6 +2312,12 @@
     expandRight = expandRight === mode ? "none" : mode;
     const col = document.getElementById("right-column");
     if (!col) return;
+    const cp = document.getElementById("code-pane");
+    const sp = document.getElementById("stage-pane");
+    if (expandRight !== "none") {
+      if (cp) cp.style.flex = "";
+      if (sp) sp.style.flex = "";
+    }
     col.classList.toggle("expand-code", expandRight === "code");
     col.classList.toggle("expand-stage", expandRight === "stage");
     setTimeout(() => renderCurrentFrame(), 40);
@@ -2295,6 +2397,61 @@
     });
     document.addEventListener("dragend", () => {
       document.body.classList.remove("is-dragging-block");
+    });
+
+    // Перетаскиваемые разделители панелей: левая колонка, правая колонка, код/результат
+    const workEl = document.querySelector(".studio-workspace");
+    const paletteEl = document.querySelector(".palette-sidebar");
+    const rightColEl = document.getElementById("right-column");
+    const codePaneEl = document.getElementById("code-pane");
+    const stagePaneEl = document.getElementById("stage-pane");
+    const bindSplitter = (splitterEl, cursor, onMove) => {
+      if (!splitterEl) return;
+      splitterEl.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        splitterEl.classList.add("is-active");
+        document.body.style.cursor = cursor;
+        document.body.style.userSelect = "none";
+        const move = (ev) => onMove(ev);
+        const up = () => {
+          document.removeEventListener("mousemove", move);
+          document.removeEventListener("mouseup", up);
+          splitterEl.classList.remove("is-active");
+          document.body.style.cursor = "";
+          document.body.style.userSelect = "";
+          if (outputs.has(activeSimId)) renderCurrentFrame();
+        };
+        document.addEventListener("mousemove", move);
+        document.addEventListener("mouseup", up);
+      });
+    };
+    bindSplitter(document.getElementById("splitter-left"), "col-resize", (ev) => {
+      if (!workEl || !paletteEl) return;
+      const rect = workEl.getBoundingClientRect();
+      const minW = 180;
+      const maxW = Math.max(minW, rect.width - 360);
+      const w = Math.max(minW, Math.min(maxW, ev.clientX - rect.left));
+      paletteEl.style.width = `${Math.round(w)}px`;
+    });
+    bindSplitter(document.getElementById("splitter-right"), "col-resize", (ev) => {
+      if (!workEl || !rightColEl) return;
+      const rect = workEl.getBoundingClientRect();
+      const leftW = paletteEl ? paletteEl.offsetWidth : 254;
+      const minW = 260;
+      const maxW = Math.max(minW, rect.width - leftW - 320);
+      const w = Math.max(minW, Math.min(maxW, rect.right - ev.clientX));
+      rightColEl.style.flex = `0 0 ${Math.round(w)}px`;
+      rightColEl.style.width = `${Math.round(w)}px`;
+    });
+    bindSplitter(document.getElementById("splitter-code-stage"), "row-resize", (ev) => {
+      if (!rightColEl || !codePaneEl || !stagePaneEl) return;
+      const rect = rightColEl.getBoundingClientRect();
+      const minCode = 90;
+      const maxCode = Math.max(minCode, rect.height - 140);
+      const h = Math.max(minCode, Math.min(maxCode, ev.clientY - rect.top));
+      codePaneEl.style.flex = `0 0 ${Math.round(h)}px`;
+      stagePaneEl.style.flex = "1 1 0";
     });
 
     // Drop прямо на корневой холст блоков (пустой слайд или конец списка)

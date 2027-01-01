@@ -203,6 +203,27 @@ html.theme-light .flat-btn.quantor-outline { color: #be123c; background: rgba(22
   display: flex;
   overflow: hidden;
 }
+/* Перетаскиваемые разделители панелей */
+.pane-splitter {
+  flex: 0 0 5px;
+  position: relative;
+  z-index: 5;
+  background: transparent;
+  touch-action: none;
+}
+.pane-splitter-v { cursor: col-resize; width: 5px; margin: 0 -2px; }
+.pane-splitter-h { cursor: row-resize; height: 5px; margin: -2px 0; flex: 0 0 5px; }
+.pane-splitter::after {
+  content: "";
+  position: absolute;
+  background: var(--border);
+  transition: background 0.15s ease;
+}
+.pane-splitter-v::after { left: 2px; top: 0; bottom: 0; width: 1px; }
+.pane-splitter-h::after { top: 2px; left: 0; right: 0; height: 1px; }
+.pane-splitter:hover::after, .pane-splitter.is-active::after { background: var(--accent); }
+.right-column.expand-code > .pane-splitter-h,
+.right-column.expand-stage > .pane-splitter-h { display: none; }
 
 /* === КОЛОНКА 1: Палитра блоков === */
 .palette-sidebar {
@@ -653,6 +674,37 @@ html.theme-light .flat-btn.quantor-outline { color: #be123c; background: rgba(22
 .ws-param-empty { font-size: 10px; color: var(--text-muted); font-style: italic; padding: 2px 0; }
 .ws-param-note { font-size: 9.5px; line-height: 1.3; color: var(--text-muted); padding: 1px 0; }
 
+/* Дополнительные измерения параметрического уравнения */
+.ws-extra-dims {
+  border-top: 1px dashed var(--border);
+  padding-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ws-extra-dims-title { font-size: 9.8px; color: var(--text-muted); line-height: 1.3; }
+.ws-extra-dims-list { display: flex; flex-direction: column; gap: 3px; }
+.ws-extra-dim-row {
+  display: grid;
+  grid-template-columns: 38px 12px minmax(70px, 1fr) 22px;
+  align-items: center;
+  gap: 5px;
+}
+.ws-extra-dim-eq { font-size: 10.5px; color: var(--text-muted); text-align: center; }
+.ws-extra-dim-expr {
+  width: 100%;
+  min-width: 0;
+  height: 21px;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10.5px;
+}
+.ws-extra-dim-expr:focus { outline: none; border-color: var(--accent); background: var(--surface-hover); }
+
 /* Универсальный слот вложенных блоков для любого блока */
 .ws-nest-body {
   border-left-width: 6px;
@@ -1023,7 +1075,7 @@ body.is-dragging-block .ws-pill-input {
 
 /* === Модалки и тост === */
 .modal-backdrop { position: fixed; inset: 0; background: rgba(5, 8, 17, 0.72); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 200; }
-.modal-card { width: 100%; max-width: 560px; max-height: 88vh; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: var(--shadow); padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.modal-card { width: 100%; max-width: 560px; max-height: 88vh; min-width: 320px; min-height: 180px; resize: both; overflow: auto; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: var(--shadow); padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
 .modal-card.wide { max-width: 780px; }
 .modal-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
 .modal-header h2 { font-size: 15px; font-weight: 700; }
@@ -1059,8 +1111,8 @@ body.is-dragging-block .ws-pill-input {
   width: 332px;
   height: calc(100vh - 104px);
   min-width: 264px;
-  min-height: 300px;
-  max-width: 540px;
+  min-height: 240px;
+  max-width: min(92vw, 900px);
   max-height: calc(100vh - 60px);
   background: var(--surface);
   border: 1px solid var(--border-strong);

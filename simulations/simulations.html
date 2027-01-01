@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../shared/latex.css?v=1" />
-  <link rel="stylesheet" href="simulations.css?v=12" />
+  <link rel="stylesheet" href="simulations.css?v=13" />
 </head>
 <body>
   <!-- Верхняя панель -->
@@ -91,6 +91,8 @@
       </div>
     </aside>
 
+    <div class="pane-splitter pane-splitter-v" id="splitter-left" title="Перетащите, чтобы изменить ширину левой панели"></div>
+
     <!-- КОЛОНКА 2: Пустой слайд / Холст блоков + вкладка AI -->
     <section class="canvas-column">
       <div class="col-toolbar">
@@ -134,6 +136,8 @@
       </div>
     </section>
 
+    <div class="pane-splitter pane-splitter-v" id="splitter-right" title="Перетащите, чтобы изменить ширину правой колонки"></div>
+
     <!-- КОЛОНКА 3: Живой код Python (сверху) + Сцена результата (снизу) + Безопасность (подвал) -->
     <section class="right-column" id="right-column">
       <!-- Верхняя зона: Живой код Python (синхронизируется при перетаскивании блоков и редактируется вручную) -->
@@ -154,6 +158,8 @@
           <textarea id="sim-code-editor" class="code-textarea" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="# Перетащите блоки слева — код появится здесь.&#10;# Или напишите свой безопасный Python-код:&#10;# x = 10&#10;# for t in range(50):&#10;#     x = x * 1.05&#10;#     plot(&quot;Рост&quot;, x)"></textarea>
         </div>
       </div>
+
+      <div class="pane-splitter pane-splitter-h" id="splitter-code-stage" title="Перетащите, чтобы изменить высоту редактора кода"></div>
 
       <!-- Нижняя зона: Сцена результата симуляции (Графика / 2D-анимация / Сетка / Текстовый итог) -->
       <div class="right-pane stage-pane" id="stage-pane">
@@ -367,6 +373,6 @@
   <script src="sims-engine.js?v=3"></script>
   <script src="sims-sandbox.js?v=9"></script>
   <script src="sims-blocks.js?v=14"></script>
-  <script src="sims-ui.js?v=14"></script>
+  <script src="sims-ui.js?v=15"></script>
 </body>
 </html>
