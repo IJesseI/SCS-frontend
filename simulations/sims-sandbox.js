@@ -1077,6 +1077,72 @@
     return Math.abs(x - y) <= tol * scale;
   }
 
+  /* === Символьные константы (буквы без заданного значения) === */
+  function isSymbolic(v) { return Boolean(v && v.__scsType === "Sym"); }
+  function makeSymbolic(expr, prec = 5) {
+    return {
+      __scsType: "Sym", __scsSym: true,
+      expr: String(expr), prec,
+      toString() { return this.expr; },
+      valueOf() { return NaN; }
+    };
+  }
+  function symNumText(n) {
+    const x = Number(n);
+    if (!Number.isFinite(x)) return String(n);
+    return Number.isInteger(x) ? String(x) : String(Number(x.toPrecision(12)));
+  }
+  function symOperand(v, parentPrec = 0, strict = false) {
+    if (isSymbolic(v)) {
+      const p = v.prec ?? 5;
+      return (p < parentPrec || (strict && p === parentPrec)) ? `(${v.expr})` : v.expr;
+    }
+    return symNumText(v);
+  }
+  function symAddLocal(a, b) {
+    if (!isSymbolic(a) && !isSymbolic(b)) return Number(a) + Number(b);
+    if (!isSymbolic(a) && Number(a) === 0) return b;
+    if (!isSymbolic(b) && Number(b) === 0) return a;
+    return makeSymbolic(`${symOperand(a, 1)} + ${symOperand(b, 1)}`, 1);
+  }
+  function symSubLocal(a, b) {
+    if (!isSymbolic(a) && !isSymbolic(b)) return Number(a) - Number(b);
+    if (!isSymbolic(b) && Number(b) === 0) return a;
+    if (!isSymbolic(a) && Number(a) === 0) return symNegLocal(b);
+    return makeSymbolic(`${symOperand(a, 1)} - ${symOperand(b, 1, true)}`, 1);
+  }
+  function symMulLocal(a, b) {
+    if (!isSymbolic(a) && !isSymbolic(b)) return Number(a) * Number(b);
+    if ((!isSymbolic(a) && Number(a) === 0) || (!isSymbolic(b) && Number(b) === 0)) return 0;
+    if (!isSymbolic(a) && Number(a) === 1) return b;
+    if (!isSymbolic(b) && Number(b) === 1) return a;
+    if (!isSymbolic(a) && Number(a) === -1) return symNegLocal(b);
+    if (!isSymbolic(b) && Number(b) === -1) return symNegLocal(a);
+    return makeSymbolic(`${symOperand(a, 2)} * ${symOperand(b, 2)}`, 2);
+  }
+  function symDivLocal(a, b) {
+    if (!isSymbolic(a) && !isSymbolic(b)) return Number(a) / Number(b);
+    if (!isSymbolic(a) && Number(a) === 0) return 0;
+    if (!isSymbolic(b) && Number(b) === 1) return a;
+    return makeSymbolic(`${symOperand(a, 2)} / ${symOperand(b, 2, true)}`, 2);
+  }
+  function symPowLocal(a, b) {
+    if (!isSymbolic(a) && !isSymbolic(b)) return Math.pow(Number(a), Number(b));
+    if (!isSymbolic(b) && Number(b) === 1) return a;
+    if (!isSymbolic(b) && Number(b) === 0) return 1;
+    return makeSymbolic(`${symOperand(a, 3)} ** ${symOperand(b, 3, true)}`, 3);
+  }
+  function symNegLocal(a) {
+    if (!isSymbolic(a)) return -Number(a);
+    return makeSymbolic(`-${symOperand(a, 4, true)}`, 4);
+  }
+  function symFuncLocal(name, args) {
+    return makeSymbolic(`${name}(${args.map(v => symOperand(v, 0)).join(", ")})`, 5);
+  }
+  function isConstantLetter(name) {
+    return /^[A-Za-z\u0370-\u03FF]$/u.test(String(name || ""));
+  }
+
   function makeDict(entries = []) {
     const map = Object.create(null);
     for (const [k, v] of entries) map[String(k)] = v;
@@ -1085,6 +1151,7 @@
 
   function formatValue(v) {
     if (v === null || v === undefined) return "None";
+    if (isSymbolic(v)) return v.expr;
     if (typeof v === "boolean") return v ? "True" : "False";
     if (typeof v === "number") {
       if (v === Infinity) return "+∞";
@@ -1577,22 +1644,26 @@
     mathMod.__scsModule = "math";
     mathMod.pi = Math.PI;
     mathMod.e = Math.E;
-    mathMod.sin = makeNative(([x]) => Math.sin(Number(x)));
-    mathMod.cos = makeNative(([x]) => Math.cos(Number(x)));
-    mathMod.tan = makeNative(([x]) => Math.tan(Number(x)));
-    mathMod.asin = makeNative(([x]) => Math.asin(Number(x)));
-    mathMod.acos = makeNative(([x]) => Math.acos(Number(x)));
-    mathMod.atan = makeNative(([x]) => Math.atan(Number(x)));
-    mathMod.atan2 = makeNative(([y, x]) => Math.atan2(Number(y), Number(x)));
-    mathMod.sqrt = makeNative(([x]) => Math.sqrt(Math.max(0, Number(x))));
-    mathMod.exp = makeNative(([x]) => Math.exp(Number(x)));
-    mathMod.log = makeNative(([x, b]) => b !== undefined ? Math.log(Number(x)) / Math.log(Number(b)) : Math.log(Number(x)));
-    mathMod.log10 = makeNative(([x]) => Math.log10(Number(x)));
-    mathMod.floor = makeNative(([x]) => Math.floor(Number(x)));
-    mathMod.ceil = makeNative(([x]) => Math.ceil(Number(x)));
-    mathMod.fabs = makeNative(([x]) => Math.abs(Number(x)));
-    mathMod.pow = makeNative(([a, b]) => Math.pow(Number(a), Number(b)));
-    mathMod.hypot = makeNative(([a, b]) => Math.hypot(Number(a), Number(b)));
+    const symUnaryMath = (name, fn) => makeNative(([x]) => isSymbolic(x) ? symFuncLocal(name, [x]) : fn(Number(x)));
+    mathMod.sin = symUnaryMath("sin", Math.sin);
+    mathMod.cos = symUnaryMath("cos", Math.cos);
+    mathMod.tan = symUnaryMath("tan", Math.tan);
+    mathMod.asin = symUnaryMath("asin", Math.asin);
+    mathMod.acos = symUnaryMath("acos", Math.acos);
+    mathMod.atan = symUnaryMath("atan", Math.atan);
+    mathMod.atan2 = makeNative(([y, x]) => (isSymbolic(y) || isSymbolic(x)) ? symFuncLocal("atan2", [y, x]) : Math.atan2(Number(y), Number(x)));
+    mathMod.sqrt = makeNative(([x]) => isSymbolic(x) ? symFuncLocal("sqrt", [x]) : Math.sqrt(Math.max(0, Number(x))));
+    mathMod.exp = symUnaryMath("exp", Math.exp);
+    mathMod.log = makeNative(([x, b]) => {
+      if (isSymbolic(x) || isSymbolic(b)) return b !== undefined ? symFuncLocal("log", [x, b]) : symFuncLocal("log", [x]);
+      return b !== undefined ? Math.log(Number(x)) / Math.log(Number(b)) : Math.log(Number(x));
+    });
+    mathMod.log10 = makeNative(([x]) => isSymbolic(x) ? symFuncLocal("log10", [x]) : Math.log10(Number(x)));
+    mathMod.floor = makeNative(([x]) => isSymbolic(x) ? symFuncLocal("floor", [x]) : Math.floor(Number(x)));
+    mathMod.ceil = makeNative(([x]) => isSymbolic(x) ? symFuncLocal("ceil", [x]) : Math.ceil(Number(x)));
+    mathMod.fabs = makeNative(([x]) => isSymbolic(x) ? symFuncLocal("abs", [x]) : Math.abs(Number(x)));
+    mathMod.pow = makeNative(([a, b]) => (isSymbolic(a) || isSymbolic(b)) ? symPowLocal(a, b) : Math.pow(Number(a), Number(b)));
+    mathMod.hypot = makeNative(([a, b]) => (isSymbolic(a) || isSymbolic(b)) ? symFuncLocal("hypot", [a, b]) : Math.hypot(Number(a), Number(b)));
 
     // Модуль random
     const randomMod = Object.create(null);
@@ -1797,6 +1868,8 @@
       return requireQuantors(line).hilbert_eps(dom, toJsPred(pred, line));
     });
     quantorsMod.epsilon = quantorsMod.hilbert_eps;
+    quantorsMod.symbol = makeNative(([name]) => makeSymbolic(String(name ?? "x"), 5));
+    quantorsMod.constant = quantorsMod.symbol;
     quantorsMod.eps = quantorsMod.hilbert_eps;
     quantorsMod.hilbert_epsilon = quantorsMod.hilbert_eps;
     quantorsMod.forall2 = makeNative(([domA, domB, rel], _kw, line) => requireQuantors(line).forall2(domA, domB, toJsPred(rel, line)));
@@ -2125,7 +2198,7 @@
       }
       throw new SandboxRuntimeError("len(): объект не имеет длины", line);
     });
-    G.abs = makeNative(([x]) => Math.abs(Number(x)));
+    G.abs = makeNative(([x]) => isSymbolic(x) ? symFuncLocal("abs", [x]) : Math.abs(Number(x)));
     G.min = makeNative((args, kw, line) => {
       const arr = (args.length === 1 && Array.isArray(args[0])) ? args[0] : args;
       if (!arr.length) throw new SandboxRuntimeError("min(): пустой набор", line);
@@ -2183,6 +2256,7 @@
       throw new SandboxRuntimeError("filter(): ожидается функция-предикат и список", line);
     });
     G.round = makeNative(([x, d = 0]) => {
+      if (isSymbolic(x)) return makeSymbolic(`round(${symOperand(x)}${d ? `, ${symOperand(d)}` : ""})`, 5);
       const f = Math.pow(10, Math.round(Number(d) || 0));
       return Math.round(Number(x) * f) / f;
     });
@@ -2384,6 +2458,8 @@
         if (Object.prototype.hasOwnProperty.call(cur.vars, name)) return cur.vars[name];
         cur = cur.parent;
       }
+      // Неопределённая одиночная буква — символьная константа, а не ошибка
+      if (isConstantLetter(name)) return makeSymbolic(name, 5);
       throw new SandboxRuntimeError(`Переменная «${name}» не определена (строка ${line})`, line);
     }
 
@@ -2431,6 +2507,21 @@
     }
 
     function applyBinOp(op, a, b, line) {
+      if (isSymbolic(a) || isSymbolic(b)) {
+        switch (op) {
+          case "+": return symAddLocal(a, b);
+          case "-": return symSubLocal(a, b);
+          case "*": return symMulLocal(a, b);
+          case "/": return symDivLocal(a, b);
+          case "//": return makeSymbolic(`(${symOperand(a)} // ${symOperand(b)})`, 5);
+          case "%": return makeSymbolic(`(${symOperand(a)} % ${symOperand(b)})`, 5);
+          case "**": return symPowLocal(a, b);
+          case "impl": return makeSymbolic(`(${symOperand(a)} ⇒ ${symOperand(b)})`, 5);
+          case "conv_impl": return makeSymbolic(`(${symOperand(a)} ← ${symOperand(b)})`, 5);
+          case "equiv": return makeSymbolic(`(${symOperand(a)} ↔ ${symOperand(b)})`, 5);
+          default: throw new SandboxRuntimeError(`Оператор ${op} не поддерживает символьные константы`, line);
+        }
+      }
       switch (op) {
         case "+":
           if (Array.isArray(a) && Array.isArray(b)) return a.concat(b);
@@ -2610,8 +2701,8 @@
         }
         case "UnaryOp": {
           const v = evalExpr(node.arg, scope);
-          if (node.op === "-") return -Number(v);
-          if (node.op === "+") return +Number(v);
+          if (node.op === "-") return isSymbolic(v) ? symNegLocal(v) : -Number(v);
+          if (node.op === "+") return isSymbolic(v) ? v : +Number(v);
           if (node.op === "not") return !isTruthy(v);
           return v;
         }
@@ -2632,6 +2723,10 @@
           const SQcmp = global.SCSQuantors;
           const equalVals = (a, b) => {
             if (a === b) return true;
+            if (isSymbolic(a) || isSymbolic(b)) {
+              if (isSymbolic(a) && isSymbolic(b)) return a.expr === b.expr;
+              return false;
+            }
             if (Array.isArray(a) && Array.isArray(b)) {
               return a.length === b.length && a.every((v, idx) => equalVals(v, b[idx]));
             }

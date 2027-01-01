@@ -4,6 +4,55 @@
 
   const Q = (global.SCSQuantors = global.SCSQuantors || {});
 
+  /* === 0. Символьные константы и символьная арифметика === */
+  function isSym(v) { return Boolean(v && v.__scsType === "Sym"); }
+  function makeSym(expr, prec = 5) {
+    return {
+      __scsType: "Sym", __scsSym: true,
+      expr: String(expr), prec,
+      toString() { return this.expr; },
+      valueOf() { return NaN; }
+    };
+  }
+  function symNum(n) {
+    const x = Number(n);
+    if (!Number.isFinite(x)) return String(n);
+    return Number.isInteger(x) ? String(x) : String(Number(x.toPrecision(12)));
+  }
+  function symExpr(v, parentPrec = 0, strict = false) {
+    if (isSym(v)) {
+      const p = v.prec ?? 5;
+      return (p < parentPrec || (strict && p === parentPrec)) ? `(${v.expr})` : v.expr;
+    }
+    return symNum(v);
+  }
+  function symAdd(a, b) {
+    if (!isSym(a) && !isSym(b)) return Number(a) + Number(b);
+    return makeSym(`${symExpr(a, 1)} + ${symExpr(b, 1)}`, 1);
+  }
+  function symSub(a, b) {
+    if (!isSym(a) && !isSym(b)) return Number(a) - Number(b);
+    return makeSym(`${symExpr(a, 1)} - ${symExpr(b, 1, true)}`, 1);
+  }
+  function symMul(a, b) {
+    if (!isSym(a) && !isSym(b)) return Number(a) * Number(b);
+    if ((!isSym(a) && Number(a) === 0) || (!isSym(b) && Number(b) === 0)) return 0;
+    return makeSym(`${symExpr(a, 2)} * ${symExpr(b, 2)}`, 2);
+  }
+  function symDiv(a, b) {
+    if (!isSym(a) && !isSym(b)) return Number(a) / Number(b);
+    return makeSym(`${symExpr(a, 2)} / ${symExpr(b, 2, true)}`, 2);
+  }
+  function symNeg(a) {
+    if (!isSym(a)) return -Number(a);
+    return makeSym(`-${symExpr(a, 4, true)}`, 4);
+  }
+  function symIsZero(v) {
+    if (isSym(v)) return v.expr.trim() === "0";
+    return Math.abs(Number(v)) < 1e-12;
+  }
+  Q.symbol = function (name) { return makeSym(name, 5); };
+
   function toArray(domain) {
     if (Array.isArray(domain)) return domain;
     if (domain && domain.__scsType === "MathSet" && typeof domain.toArray === "function") return domain.toArray();
@@ -440,8 +489,13 @@
     return (Number(fn(x0 - eps)) + Number(fn(x0 + eps))) / 2;
   };
 
+  function matrixEntries(A) {
+    return Array.isArray(A) ? A.map(row => Array.isArray(row) ? row.slice() : [row]) : [];
+  }
+  function matrixHasSym(m) { return m.some(row => row.some(isSym)); }
+
   Q.matrix_transpose = function (A) {
-    const m = Array.isArray(A) ? A.map(row => Array.isArray(row) ? row.map(Number) : [Number(row)]) : [];
+    const m = matrixEntries(A);
     if (!m.length) return [];
     const cols = Math.max(...m.map(r => r.length));
     const out = [];
@@ -454,16 +508,22 @@
   };
 
   Q.matrix_mul = function (A, B) {
-    const a = Array.isArray(A) ? A.map(r => Array.isArray(r) ? r.map(Number) : [Number(r)]) : [];
-    const b = Array.isArray(B) ? B.map(r => Array.isArray(r) ? r.map(Number) : [Number(r)]) : [];
+    const a = matrixEntries(A);
+    const b = matrixEntries(B);
     if (!a.length || !b.length) return [];
+    const sym = matrixHasSym(a) || matrixHasSym(b);
     const n = a.length, m = Math.max(...a.map(r => r.length)), p = Math.max(...b.map(r => r.length));
     const out = [];
     for (let i = 0; i < n; i++) {
       const row = [];
       for (let j = 0; j < p; j++) {
         let s = 0;
-        for (let k = 0; k < m; k++) s += Number(a[i][k] || 0) * Number((b[k] || [])[j] || 0);
+        for (let k = 0; k < m; k++) {
+          const term = sym
+            ? symMul(a[i][k] ?? 0, (b[k] || [])[j] ?? 0)
+            : Number(a[i][k] || 0) * Number((b[k] || [])[j] || 0);
+          s = sym ? symAdd(s, term) : s + term;
+        }
         row.push(s);
       }
       out.push(row);
@@ -472,11 +532,29 @@
   };
 
   Q.matrix_det = function (A) {
-    const m = Array.isArray(A) ? A.map(r => Array.isArray(r) ? r.map(Number) : [Number(r)]) : [];
+    const m = matrixEntries(A);
     const n = m.length;
     if (!n) return 0;
     if (m.some(r => r.length !== n)) throw new Error("Определитель требует квадратную матрицу.");
-    const a = m.map(r => r.slice());
+    if (matrixHasSym(m)) {
+      if (n > 6) throw new Error("Символьный определитель поддержан для матриц размером до 6.");
+      const detRec = (mat) => {
+        const k = mat.length;
+        if (k === 1) return mat[0][0];
+        if (k === 2) return symSub(symMul(mat[0][0], mat[1][1]), symMul(mat[0][1], mat[1][0]));
+        let sum = 0;
+        for (let c = 0; c < k; c++) {
+          if (symIsZero(mat[0][c])) continue;
+          const minor = [];
+          for (let r = 1; r < k; r++) minor.push(mat[r].filter((_, j) => j !== c));
+          const term = symMul(mat[0][c], detRec(minor));
+          sum = (c % 2 === 0) ? symAdd(sum, term) : symSub(sum, term);
+        }
+        return sum;
+      };
+      return detRec(m);
+    }
+    const a = m.map(r => r.map(Number));
     let det = 1;
     for (let col = 0; col < n; col++) {
       let pivot = col;
@@ -493,30 +571,83 @@
     return det;
   };
 
-  Q.matrix_inverse = function (A) {
-    const m = Array.isArray(A) ? A.map(r => Array.isArray(r) ? r.map(Number) : [Number(r)]) : [];
+  function matrixEliminate(A, b) {
+    const sym = matrixHasSym(A) || (Array.isArray(b) && b.some(isSym));
+    const m = matrixEntries(A).map(r => r.slice());
     const n = m.length;
-    if (!n || m.some(r => r.length !== n)) throw new Error("Обратная матрица требует квадратную матрицу.");
-    const aug = m.map((row, i) => [...row, ...Array.from({ length: n }, (_, j) => i === j ? 1 : 0)]);
+    const rhs = Array.isArray(b) ? b.slice() : [b];
+    if (!n || m.some(r => r.length !== n)) throw new Error("Требуется квадратная матрица коэффициентов.");
+    if (rhs.length !== n) throw new Error("Размер вектора правой части не совпадает с числом уравнений.");
+    const aug = m.map((row, i) => [...row, rhs[i]]);
     for (let col = 0; col < n; col++) {
       let pivot = col;
-      for (let r = col + 1; r < n; r++) if (Math.abs(aug[r][col]) > Math.abs(aug[pivot][col])) pivot = r;
-      if (Math.abs(aug[pivot][col]) < 1e-12) throw new Error("Матрица вырождена, обратной не существует.");
+      if (!sym) {
+        for (let r = col + 1; r < n; r++) if (Math.abs(aug[r][col]) > Math.abs(aug[pivot][col])) pivot = r;
+        if (Math.abs(aug[pivot][col]) < 1e-12) throw new Error("Система вырождена или не имеет единственного решения.");
+      } else {
+        pivot = -1;
+        for (let r = col; r < n; r++) if (!symIsZero(aug[r][col])) { pivot = r; break; }
+        if (pivot < 0) throw new Error("Система вырождена или не имеет единственного решения.");
+      }
       if (pivot !== col) [aug[pivot], aug[col]] = [aug[col], aug[pivot]];
       const pv = aug[col][col];
-      for (let c = 0; c < 2 * n; c++) aug[col][c] /= pv;
+      for (let c = col; c <= n; c++) aug[col][c] = sym ? symDiv(aug[col][c], pv) : aug[col][c] / pv;
       for (let r = 0; r < n; r++) {
         if (r === col) continue;
         const f = aug[r][col];
-        if (f === 0) continue;
-        for (let c = 0; c < 2 * n; c++) aug[r][c] -= f * aug[col][c];
+        if (sym ? symIsZero(f) : f === 0) continue;
+        for (let c = col; c <= n; c++) {
+          const sub = sym ? symMul(f, aug[col][c]) : f * aug[col][c];
+          aug[r][c] = sym ? symSub(aug[r][c], sub) : aug[r][c] - sub;
+        }
+      }
+    }
+    return { aug, sym, n };
+  }
+
+  Q.matrix_inverse = function (A) {
+    const m = matrixEntries(A);
+    const n = m.length;
+    if (!n || m.some(r => r.length !== n)) throw new Error("Обратная матрица требует квадратную матрицу.");
+    const sym = matrixHasSym(m);
+    if (!sym) {
+      const aug = m.map((row, i) => [...row.map(Number), ...Array.from({ length: n }, (_, j) => i === j ? 1 : 0)]);
+      for (let col = 0; col < n; col++) {
+        let pivot = col;
+        for (let r = col + 1; r < n; r++) if (Math.abs(aug[r][col]) > Math.abs(aug[pivot][col])) pivot = r;
+        if (Math.abs(aug[pivot][col]) < 1e-12) throw new Error("Матрица вырождена, обратной не существует.");
+        if (pivot !== col) [aug[pivot], aug[col]] = [aug[col], aug[pivot]];
+        const pv = aug[col][col];
+        for (let c = 0; c < 2 * n; c++) aug[col][c] /= pv;
+        for (let r = 0; r < n; r++) {
+          if (r === col) continue;
+          const f = aug[r][col];
+          if (f === 0) continue;
+          for (let c = 0; c < 2 * n; c++) aug[r][c] -= f * aug[col][c];
+        }
+      }
+      return aug.map(r => r.slice(n));
+    }
+    const aug = m.map((row, i) => [...row, ...Array.from({ length: n }, (_, j) => i === j ? 1 : 0)]);
+    for (let col = 0; col < n; col++) {
+      let pivot = -1;
+      for (let r = col; r < n; r++) if (!symIsZero(aug[r][col])) { pivot = r; break; }
+      if (pivot < 0) throw new Error("Матрица вырождена, обратной не существует.");
+      if (pivot !== col) [aug[pivot], aug[col]] = [aug[col], aug[pivot]];
+      const pv = aug[col][col];
+      for (let c = 0; c < 2 * n; c++) aug[col][c] = symDiv(aug[col][c], pv);
+      for (let r = 0; r < n; r++) {
+        if (r === col) continue;
+        const f = aug[r][col];
+        if (symIsZero(f)) continue;
+        for (let c = 0; c < 2 * n; c++) aug[r][c] = symSub(aug[r][c], symMul(f, aug[col][c]));
       }
     }
     return aug.map(r => r.slice(n));
   };
 
   Q.matrix_rank = function (A) {
-    const m = Array.isArray(A) ? A.map(r => Array.isArray(r) ? r.map(Number) : [Number(r)]) : [];
+    const m = matrixEntries(A);
     if (!m.length) return 0;
     const rows = m.length, cols = Math.max(...m.map(r => r.length));
     const a = m.map(r => Array.from({ length: cols }, (_, j) => Number(r[j] || 0)));
@@ -538,33 +669,18 @@
   };
 
   Q.matrix_trace = function (A) {
-    const m = Array.isArray(A) ? A : [];
+    const m = matrixEntries(A);
+    const sym = matrixHasSym(m);
     let s = 0;
-    for (let i = 0; i < m.length; i++) s += Number((m[i] || [])[i] || 0);
+    for (let i = 0; i < m.length; i++) {
+      const v = (m[i] || [])[i] ?? 0;
+      s = sym ? symAdd(s, v) : s + Number(v);
+    }
     return s;
   };
 
   Q.solve_linear = function (A, b) {
-    const m = Array.isArray(A) ? A.map(r => Array.isArray(r) ? r.map(Number) : [Number(r)]) : [];
-    const n = m.length;
-    if (!n || m.some(r => r.length !== n)) throw new Error("Система требует квадратную матрицу коэффициентов.");
-    const rhs = Array.isArray(b) ? b.map(Number) : [Number(b)];
-    if (rhs.length !== n) throw new Error("Размер вектора правой части не совпадает с числом уравнений.");
-    const aug = m.map((row, i) => [...row, rhs[i]]);
-    for (let col = 0; col < n; col++) {
-      let pivot = col;
-      for (let r = col + 1; r < n; r++) if (Math.abs(aug[r][col]) > Math.abs(aug[pivot][col])) pivot = r;
-      if (Math.abs(aug[pivot][col]) < 1e-12) throw new Error("Система вырождена или не имеет единственного решения.");
-      if (pivot !== col) [aug[pivot], aug[col]] = [aug[col], aug[pivot]];
-      const pv = aug[col][col];
-      for (let c = col; c <= n; c++) aug[col][c] /= pv;
-      for (let r = 0; r < n; r++) {
-        if (r === col) continue;
-        const f = aug[r][col];
-        if (f === 0) continue;
-        for (let c = col; c <= n; c++) aug[r][c] -= f * aug[col][c];
-      }
-    }
+    const { aug, n } = matrixEliminate(A, b);
     return aug.map(r => r[n]);
   };
 })(window);

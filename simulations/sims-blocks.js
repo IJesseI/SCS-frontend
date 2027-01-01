@@ -144,6 +144,226 @@
     return `[${rows.map(r => `[${r.join(", ")}]`).join(", ")}]`;
   }
 
+  /* === Лёгкая символьная математика для готовых блоков (производная/интеграл) === */
+  function sIsNum(s) { return /^-?\d+(?:\.\d+)?$/.test(String(s).trim()); }
+  function sNum(n) {
+    const x = Number(n);
+    return Number.isInteger(x) ? String(x) : String(Number(x.toFixed(10)));
+  }
+  function sAdd(a, b) {
+    if (a === "0") return b;
+    if (b === "0") return a;
+    if (sIsNum(a) && sIsNum(b)) return sNum(Number(a) + Number(b));
+    return `(${a} + ${b})`;
+  }
+  function sSub(a, b) {
+    if (b === "0") return a;
+    if (a === "0") return sNeg(b);
+    if (sIsNum(a) && sIsNum(b)) return sNum(Number(a) - Number(b));
+    return `(${a} - ${b})`;
+  }
+  function sNeg(a) {
+    if (a === "0") return "0";
+    if (sIsNum(a)) return sNum(-Number(a));
+    return `(-(${a}))`;
+  }
+  function sMul(a, b) {
+    if (a === "0" || b === "0") return "0";
+    if (a === "1") return b;
+    if (b === "1") return a;
+    if (a === "-1") return sNeg(b);
+    if (b === "-1") return sNeg(a);
+    if (sIsNum(a) && sIsNum(b)) return sNum(Number(a) * Number(b));
+    return `(${a} * ${b})`;
+  }
+  function sDiv(a, b) {
+    if (a === "0") return "0";
+    if (b === "1") return a;
+    if (a === b) return "1";
+    if (sIsNum(a) && sIsNum(b) && Number(b) !== 0) return sNum(Number(a) / Number(b));
+    return `(${a} / ${b})`;
+  }
+  function sPow(a, b) {
+    if (b === "0") return "1";
+    if (b === "1") return a;
+    if (a === "1") return "1";
+    if (a === "0") return "0";
+    if (sIsNum(a) && sIsNum(b)) return sNum(Math.pow(Number(a), Number(b)));
+    return `(${a} ** ${b})`;
+  }
+  function sCall(name, arg) { return `${name}(${arg})`; }
+
+  function astHasVar(node, varName) {
+    if (!node || typeof node !== "object") return false;
+    if (node.type === "Name") return node.id === varName;
+    const keys = ["left", "right", "arg", "operand", "expr", "body", "test", "orelse", "callee", "obj", "index"];
+    for (const k of keys) {
+      if (node[k] && astHasVar(node[k], varName)) return true;
+    }
+    if (Array.isArray(node.args) && node.args.some(a => astHasVar(a, varName))) return true;
+    if (Array.isArray(node.items) && node.items.some(a => astHasVar(a, varName))) return true;
+    if (Array.isArray(node.entries) && node.entries.some(e => astHasVar(e.value, varName))) return true;
+    return false;
+  }
+
+  function parseExprNodeSafe(exprStr) {
+    try {
+      const SB = global.SCSSimsSandbox;
+      if (!SB || typeof SB.parseCode !== "function") return null;
+      const ast = SB.parseCode(exprStr);
+      const stmt = (ast.body || []).find(s => s.type === "ExprStmt");
+      return stmt ? stmt.expr : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function diffAst(node, varName) {
+    if (!node) return null;
+    const S = (n) => exprToSource(n);
+    if (node.type === "Literal") return "0";
+    if (node.type === "Name") return node.id === varName ? "1" : "0";
+    if (node.type === "UnaryOp") {
+      if (node.op === "-") { const d = diffAst(node.arg, varName); return d === null ? null : sNeg(d); }
+      if (node.op === "+") return diffAst(node.arg, varName);
+      return null;
+    }
+    if (node.type === "BinOp") {
+      const l = node.left, r = node.right;
+      const dl = diffAst(l, varName), dr = diffAst(r, varName);
+      if (dl === null || dr === null) return null;
+      const L = S(l), R = S(r);
+      if (node.op === "+") return sAdd(dl, dr);
+      if (node.op === "-") return sSub(dl, dr);
+      if (node.op === "*") return sAdd(sMul(dl, R), sMul(L, dr));
+      if (node.op === "/") return sDiv(sSub(sMul(dl, R), sMul(L, dr)), sPow(R, "2"));
+      if (node.op === "**") {
+        const lConst = !astHasVar(l, varName);
+        const rConst = !astHasVar(r, varName);
+        if (rConst) return sMul(sMul(R, sPow(L, sSub(R, "1"))), dl);
+        if (lConst) return sMul(sMul(sPow(L, R), sCall("log", L)), dr);
+        const term1 = sDiv(sMul(dr, sCall("log", L)), "1");
+        const term2 = sDiv(sMul(R, dl), L);
+        return sMul(sPow(L, R), sAdd(term1, term2));
+      }
+      return null;
+    }
+    if (node.type === "Call" && node.callee?.type === "Name") {
+      const fn = node.callee.id;
+      const args = node.args || [];
+      const d0 = args[0] ? diffAst(args[0], varName) : null;
+      const A = args[0] ? S(args[0]) : "";
+      if (d0 === null) return null;
+      if (fn === "sin") return sMul(sCall("cos", A), d0);
+      if (fn === "cos") return sMul(sNeg(sCall("sin", A)), d0);
+      if (fn === "tan") return sDiv(d0, sPow(sCall("cos", A), "2"));
+      if (fn === "exp") return sMul(sCall("exp", A), d0);
+      if (fn === "log" && args.length === 1) return sDiv(d0, A);
+      if (fn === "sqrt") return sDiv(d0, sMul("2", sCall("sqrt", A)));
+      if (fn === "pow" && args.length === 2) {
+        const B = S(args[1]);
+        const db = diffAst(args[1], varName);
+        if (db === null) return null;
+        if (!astHasVar(args[1], varName)) return sMul(sMul(B, sPow(A, sSub(B, "1"))), d0);
+        if (!astHasVar(args[0], varName)) return sMul(sMul(sPow(A, B), sCall("log", A)), db);
+        return sMul(sPow(A, B), sAdd(sDiv(sMul(db, sCall("log", A)), "1"), sDiv(sMul(B, d0), A)));
+      }
+      return null;
+    }
+    return null;
+  }
+
+  function linearCoefAst(node, varName) {
+    if (!node) return null;
+    if (node.type === "Name" && node.id === varName) return "1";
+    if (node.type === "UnaryOp" && node.op === "-") {
+      const c = linearCoefAst(node.arg, varName);
+      return c === null ? null : sNeg(c);
+    }
+    if (node.type === "BinOp" && node.op === "*") {
+      if (!astHasVar(node.left, varName) && astHasVar(node.right, varName)) {
+        const c = linearCoefAst(node.right, varName);
+        return c === null ? null : sMul(exprToSource(node.left), c);
+      }
+      if (astHasVar(node.left, varName) && !astHasVar(node.right, varName)) {
+        const c = linearCoefAst(node.left, varName);
+        return c === null ? null : sMul(c, exprToSource(node.right));
+      }
+    }
+    return null;
+  }
+
+  function integrateAst(node, varName) {
+    if (!node) return null;
+    const S = (n) => exprToSource(n);
+    if (!astHasVar(node, varName)) return sMul(S(node), varName);
+    if (node.type === "Name" && node.id === varName) return sDiv(sPow(varName, "2"), "2");
+    if (node.type === "UnaryOp" && node.op === "-") {
+      const a = integrateAst(node.arg, varName);
+      return a === null ? null : sNeg(a);
+    }
+    if (node.type === "BinOp") {
+      const l = node.left, r = node.right;
+      if (node.op === "+") {
+        const a = integrateAst(l, varName), b = integrateAst(r, varName);
+        return a === null || b === null ? null : sAdd(a, b);
+      }
+      if (node.op === "-") {
+        const a = integrateAst(l, varName), b = integrateAst(r, varName);
+        return a === null || b === null ? null : sSub(a, b);
+      }
+      if (node.op === "*") {
+        if (!astHasVar(l, varName)) {
+          const b = integrateAst(r, varName);
+          return b === null ? null : sMul(S(l), b);
+        }
+        if (!astHasVar(r, varName)) {
+          const a = integrateAst(l, varName);
+          return a === null ? null : sMul(S(r), a);
+        }
+        return null;
+      }
+      if (node.op === "/") {
+        if (!astHasVar(r, varName)) {
+          const a = integrateAst(l, varName);
+          return a === null ? null : sDiv(a, S(r));
+        }
+        if (l.type === "Literal" && l.value === 1 && r.type === "Name" && r.id === varName) {
+          return sCall("log", varName);
+        }
+        return null;
+      }
+      if (node.op === "**") {
+        if (l.type === "Name" && l.id === varName) {
+          const R = S(r);
+          if (R === "-1") return sCall("log", varName);
+          const next = sAdd(R, "1");
+          return sDiv(sPow(varName, next), next);
+        }
+        if (!astHasVar(l, varName) && !astHasVar(r, varName)) {
+          return sMul(S(node), varName);
+        }
+        if (!astHasVar(l, varName) && r.type === "Name" && r.id === varName) {
+          return sDiv(sPow(S(l), varName), sCall("log", S(l)));
+        }
+        return null;
+      }
+      return null;
+    }
+    if (node.type === "Call" && node.callee?.type === "Name" && (node.args || []).length === 1) {
+      const fn = node.callee.id;
+      const arg = node.args[0];
+      const coef = linearCoefAst(arg, varName);
+      if (!coef) return null;
+      const A = S(arg);
+      if (fn === "sin") return sDiv(sNeg(sCall("cos", A)), coef);
+      if (fn === "cos") return sDiv(sCall("sin", A), coef);
+      if (fn === "exp") return sDiv(sCall("exp", A), coef);
+      return null;
+    }
+    return null;
+  }
+
   function parseExtraDims(text) {
     const out = [];
     let autoIdx = 4;
@@ -176,6 +396,19 @@
       example: "Задать x = 10  →  x = 10",
       parts: ["Задать", { f: "name", w: 68 }, "=", { f: "expr", w: 120 }],
       defaults: { name: "x", expr: "10" }
+    },
+    const_def: {
+      cat: "vars", color: "#ea580c", symbol: "const", title: "Определить константу",
+      desc: "Задаёт константу с буквенным именем. Если поле значения оставить пустым — константа остаётся символом (просто буквой) и участвует в выражениях символьно. Если значение указано — используется число или выражение.",
+      example: "Константа a = (пусто) ⇒ a остаётся буквой;  a = 2.5 ⇒ число",
+      parts: ["Константа", { f: "name", w: 48 }, "=", { f: "value", w: 108 }, "(пусто = буква)"],
+      defaults: { name: "a", value: "" },
+      toPython(f, pad) {
+        const name = safeIdentName(f.name, "a");
+        const val = String(f.value ?? "").trim();
+        if (!val) return `${pad}${name} = Q.symbol(${q(name)})`;
+        return `${pad}${name} = ${val}`;
+      }
     },
     var_change: {
       cat: "vars", color: "#ea580c", symbol: "+=", title: "Изменить переменную",
@@ -343,6 +576,13 @@
         const expr = String(f.expr ?? "").trim() || `${v} ** 2`;
         const at = String(f.at ?? "0").trim() || "0";
         const res = safeIdentName(f.res, "df");
+        const node = parseExprNodeSafe(expr);
+        const symDiff = node ? diffAst(node, v) : null;
+        if (symDiff) {
+          const atRaw = String(f.at ?? "").trim();
+          if (!atRaw || atRaw === v) return `${pad}${res} = ${symDiff}`;
+          return `${pad}${res} = (lambda ${v}: ${symDiff})(${atRaw})`;
+        }
         return `${pad}${res} = Q.derivative(lambda ${v}: ${expr}, ${at})`;
       }
     },
@@ -372,6 +612,11 @@
         const lo = String(f.lo ?? "0").trim() || "0";
         const hi = String(f.hi ?? "1").trim() || "1";
         const res = safeIdentName(f.res, "area");
+        const node = parseExprNodeSafe(expr);
+        const ant = node ? integrateAst(node, v) : null;
+        if (ant) {
+          return `${pad}${res} = (lambda ${v}: ${ant})(${hi}) - (lambda ${v}: ${ant})(${lo})`;
+        }
         return `${pad}${res} = Q.integrate(${lo}, ${hi}, 300, lambda ${v}: ${expr})`;
       }
     },
