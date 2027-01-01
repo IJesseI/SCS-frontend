@@ -588,7 +588,7 @@
                  placeholder="Ник или email пользователя" autocomplete="off" />
           <button type="submit" class="scs-collab-btn primary" id="scs-collab-invite-submit">Пригласить</button>
         </form>
-        <div class="scs-collab-hint">Пользователь увидит приглашение в разделе «Общие со мной» на главной странице.</div>
+        <div class="scs-collab-hint">Пользователь увидит приглашение в разделе «Совместная работа» на главной странице.</div>
         ${invites.length ? `
           <div class="scs-collab-section-title">Ожидают ответа (${invites.length})</div>
           <div class="scs-collab-list">
@@ -613,7 +613,10 @@
           if (leaving) {
             closeShareModal();
             showToast("Вы покинули работу");
-            global.location.href = "index.html#shared";
+            const leaveUrl = /\/presentations\/|\/simulations\//.test(global.location.pathname)
+              ? "../index.html#shared"
+              : "index.html#shared";
+            global.location.href = leaveUrl;
             return;
           }
           await refreshShareModal(workId, { text: "Соавтор удалён", type: "ok" });

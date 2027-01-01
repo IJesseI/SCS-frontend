@@ -440,7 +440,7 @@ async function acceptInvite(inviteId) {
   if (!window.SCSApi) return;
   try {
     await window.SCSApi.acceptInvite(inviteId);
-    showToast("Приглашение принято — работа добавлена в «Общие со мной»");
+    showToast("Приглашение принято — работа добавлена в раздел «Совместная работа»");
     await refreshWorks();
     renderCurrentView();
   } catch (err) {
@@ -703,7 +703,7 @@ function renderWorksListOnly() {
       desc = "Попробуйте изменить поисковый запрос или сбросить фильтр по тегу.";
     } else if (currentView === "shared") {
       title = "Общих работ пока нет";
-      desc = "Когда другой пользователь пригласит вас в соавторы, приглашение появится здесь. Приглашения также приходят по нику или email из окна «Соавторы» в редакторе.";
+      desc = "Чтобы пригласить соавторов, откройте свою работу (документ, презентацию или симуляцию) и нажмите кнопку «Совместная работа» в верхней панели редактора. Входящие приглашения от других пользователей появятся здесь.";
     } else if (inProfile && profileFilter === "private") {
       title = "Приватных работ пока нет";
       desc = "Вы можете скрыть любую работу кнопкой «Сделать приватной» или сразу сохранить её приватно в редакторе.";
@@ -825,8 +825,8 @@ function renderCurrentView() {
     container.innerHTML = `
       <div class="view-header">
         <div>
-          <h1>Общие со мной</h1>
-          <div class="view-subtitle">Работы, к которым у вас есть доступ соавтора, и входящие приглашения</div>
+          <h1>Совместная работа</h1>
+          <div class="view-subtitle">Приглашения и работы, к которым у вас есть доступ соавтора</div>
         </div>
         <div class="header-actions">
           <button type="button" class="btn" onclick="switchView('profile')">Мои работы</button>
