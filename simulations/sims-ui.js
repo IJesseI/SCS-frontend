@@ -2367,17 +2367,20 @@
         btn.addEventListener("click", () => {
           sim.code = code;
           const parsed = B.pythonToBlocks(code);
-          if (parsed.ok) {
+          if (parsed.ok && Array.isArray(parsed.blocks) && parsed.blocks.length) {
             sim.blocks = parsed.blocks;
             sim.codeSynced = true;
+            showToast("Код AI собран в блоки и запущен");
           } else {
-            sim.codeSynced = false;
+            // Даже если автоматический разбор не удался, не оставляем пользователя с пустым холстом
+            sim.blocks = [B.createBlock("custom_code", { code }, null, null, customBlocks)];
+            sim.codeSynced = true;
+            showToast("Код AI вставлен на холст как Python-блок");
           }
           renderBlocksCanvas();
           renderCodeEditor(sim);
           setCenterMode("blocks");
           runSimulation(sim.id, true);
-          showToast("Код AI собран в блоки и запущен");
         });
         row.appendChild(btn);
         waitDiv.appendChild(row);

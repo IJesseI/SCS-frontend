@@ -1767,8 +1767,14 @@
 
   function extractPythonCodeBlock(text) {
     const str = String(text || "");
-    const m = str.match(/```(?:python|py)?\s*\n([\s\S]*?)```/i);
-    return m ? m[1].trim() : null;
+    const labeled = [...str.matchAll(/```[ \t]*(?:python|py|python3)\b[ \t]*\r?\n?([\s\S]*?)```/gi)];
+    if (labeled.length) return labeled[labeled.length - 1][1].trim();
+    const fences = [...str.matchAll(/```[ \t]*\r?\n?([\s\S]*?)```/g)];
+    for (let i = fences.length - 1; i >= 0; i--) {
+      const code = fences[i][1].trim();
+      if (/^\s*(?:import\s|from\s|def\s|for\s|while\s|if\s|[A-Za-z_]\w*\s*=)/m.test(code)) return code;
+    }
+    return null;
   }
 
   // Офлайн-заготовка на случай недоступности AI-сервера (например, ошибка 500)
@@ -1849,12 +1855,43 @@
 
     try {
       const { reply } = await global.SCSAiChat.ask({
-        message: `${AI_SYSTEM_PROMPT}\n\nЗАПРОС ПОЛЬЗОВАТЕЛЯ:\n${userMessage}`,
+        message: `${AI_SYSTEM_PROMPT}\n\nЗАПРОС ПОЛЬЗОВАТЕЛЯ:\n${userMessage}\n\nНАПОМИНАНИЕ: верни один блок \`\`\`python ... \`\`\` с кодом только для безопасной песочницы SCS (math, random, statistics, numpy, scs_sim, quantors). Не используй matplotlib, scipy, sympy, файлы, os/sys и внешние библиотеки. Игру в жизнь делай через Grid(w, h, pattern).`,
         context,
         history: [],
         contextLimit: 20000
       });
-      return { reply, code: extractPythonCodeBlock(reply) };
+      const code = extractPythonCodeBlock(reply);
+      if (code) {
+        let codeValid = true;
+        let codeErr = "";
+        try {
+          if (global.SCSSimsSandbox && typeof global.SCSSimsSandbox.validateCode === "function") {
+            const val = global.SCSSimsSandbox.validateCode(code);
+            codeValid = Boolean(val.ok);
+            codeErr = val.errors && val.errors[0] ? val.errors[0].msg : "";
+          }
+        } catch {}
+        const hasUnsupportedLib = /\b(?:matplotlib|scipy|sympy|turtle|tkinter|cv2|PIL|pandas|seaborn|plotly)\b/i.test(code);
+        if (!codeValid || hasUnsupportedLib) {
+          const fallbackCode = buildOfflineSimulationFallback(userMessage);
+          if (fallbackCode) {
+            return {
+              reply: `AI вернул код, несовместимый с песочницей симуляций${codeErr ? ` (${codeErr})` : ""}. Использована встроенная офлайн-заготовка — её можно отредактировать в блоках.`,
+              code: fallbackCode
+            };
+          }
+        }
+        return { reply, code };
+      }
+      // Если модель ответила текстом без блока кода — тоже даём рабочую заготовку
+      const fallbackCode = buildOfflineSimulationFallback(userMessage);
+      if (fallbackCode) {
+        return {
+          reply: `AI не вернул блок кода. Использована встроенная офлайн-заготовка — её можно отредактировать в блоках.`,
+          code: fallbackCode
+        };
+      }
+      return { reply, code: null };
     } catch (err) {
       const fallbackCode = buildOfflineSimulationFallback(userMessage);
       if (fallbackCode) {
