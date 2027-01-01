@@ -571,6 +571,71 @@ html.theme-light .flat-btn.quantor-outline { color: #be123c; background: rgba(22
   border-radius: 5px;
   pointer-events: none;
 }
+/* Панель параметров и слайдеров параметрического уравнения */
+.ws-param-panel {
+  border-left: 6px solid var(--blk-color, #16a34a);
+  background: rgba(15, 23, 42, 0.16);
+  padding: 5px 7px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ws-param-config {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 7px;
+}
+.ws-param-cfg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.ws-param-input {
+  height: 21px;
+  padding: 1px 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10.5px;
+}
+.ws-param-input:focus { outline: none; border-color: var(--accent); }
+.ws-param-sliders { display: flex; flex-direction: column; gap: 3px; }
+.ws-param-row {
+  display: grid;
+  grid-template-columns: 30px minmax(70px, 1fr) 62px;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--text);
+}
+.ws-param-name {
+  font-family: "JetBrains Mono", monospace;
+  font-weight: 700;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ws-param-range { width: 100%; accent-color: var(--blk-color, #16a34a); cursor: pointer; }
+.ws-param-num {
+  width: 62px;
+  height: 21px;
+  padding: 1px 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10.5px;
+}
+.ws-param-num:focus { outline: none; border-color: var(--accent); }
+.ws-param-empty { font-size: 10px; color: var(--text-muted); font-style: italic; padding: 2px 0; }
+
 /* Универсальный слот вложенных блоков для любого блока */
 .ws-nest-body {
   border-left-width: 6px;

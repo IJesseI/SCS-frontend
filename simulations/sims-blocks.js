@@ -20,6 +20,88 @@
 
   const QUANTOR_SUBCATEGORIES = (global.SCSQuantorCatalog && global.SCSQuantorCatalog.SUBCATEGORIES) || [];
 
+  /* === 1b. Парсер параметров для интерактивных блоков и слайдеров === */
+  // Формат: "a = 2 [0, 5, 0.1]; b = 1 [0, 8, 0.1]"
+  // Допустимы также перечисление через запятую и диапазон без шага: "a=2 [0,5], b=1".
+  function splitParamSpecs(text) {
+    const s = String(text || "");
+    const out = [];
+    let cur = "", depth = 0;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (ch === "[" || ch === "{" || ch === "(") depth++;
+      else if (ch === "]" || ch === "}" || ch === ")") depth = Math.max(0, depth - 1);
+      if (depth === 0 && (ch === ";" || ch === "\n" || ch === ",")) {
+        if (cur.trim()) out.push(cur.trim());
+        cur = "";
+      } else {
+        cur += ch;
+      }
+    }
+    if (cur.trim()) out.push(cur.trim());
+    return out;
+  }
+
+  function parseSimpleParamNumber(raw, fallback = 0) {
+    let s = String(raw ?? "").trim().replace(/,/g, ".");
+    if (!s) return fallback;
+    s = s.replace(/π|pi/gi, String(Math.PI)).replace(/∞/g, "Infinity");
+    const n = Number(s);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  function formatParamNumber(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return "0";
+    return String(Number(n.toFixed(6)));
+  }
+
+  function parseParamSpecs(text) {
+    const out = [];
+    for (const part of splitParamSpecs(text)) {
+      const m = part.match(/^([^\s=]+)\s*=\s*(.*)$/);
+      if (!m) continue;
+      const name = m[1].trim();
+      if (!/^[A-Za-z_$\u0370-\u03FF\u0400-\u04FF][\w$\u0370-\u03FF\u0400-\u04FF]*$/u.test(name)) continue;
+      let rest = m[2].trim();
+      let valueText = rest;
+      let range = null;
+      const rm = rest.match(/^(.*?)\s*[\[\{]\s*([^\]\}]+)\s*[\]\}]\s*$/);
+      if (rm) {
+        valueText = rm[1].trim();
+        range = rm[2];
+      } else if (rest.includes(":")) {
+        const chunks = rest.split(":");
+        valueText = chunks[0].trim();
+        if (chunks.length >= 3) range = chunks.slice(1).join(",");
+      }
+      const value = parseSimpleParamNumber(valueText, NaN);
+      if (!Number.isFinite(value)) continue;
+      let min, max, step;
+      if (range) {
+        const nums = range.split(/[,:;]+/).map(s => parseSimpleParamNumber(s, NaN)).filter(Number.isFinite);
+        min = nums[0];
+        max = nums[1];
+        step = nums[2];
+      }
+      const fallbackSpan = Math.max(1, Math.abs(value) || 1);
+      if (!Number.isFinite(min)) min = value - fallbackSpan;
+      if (!Number.isFinite(max)) max = value + fallbackSpan;
+      if (max <= min) max = min + 1;
+      min = Math.min(min, value);
+      max = Math.max(max, value);
+      if (!Number.isFinite(step) || step <= 0) step = Math.max(1e-4, Number(((max - min) / 200).toPrecision(2)));
+      out.push({ name, value, min, max, step });
+    }
+    return out;
+  }
+
+  function formatParamSpecs(specs) {
+    return (specs || []).map(p => (
+      `${p.name}=${formatParamNumber(p.value)} [${formatParamNumber(p.min)}, ${formatParamNumber(p.max)}, ${formatParamNumber(p.step)}]`
+    )).join("; ");
+  }
+
   /* === 2. Каталог встроенных визуальных блоков === */
   // Формат parts: строки (текст) или объекты { f: "fieldName", w: pxWidth, kind?: "text"|"number"|"select"|"color", opts?: [...] }
   const BLOCK_DEFS = {
@@ -110,6 +192,47 @@
       example: "y = sin(t * 0.2) * 10",
       parts: ["Вычислить", { f: "var", w: 66 }, "=", { f: "formula", w: 170 }],
       defaults: { var: "y", formula: "sin(t * 0.2) * 10" }
+    },
+    param_eq: {
+      cat: "math", color: "#16a34a", symbol: "x(t),y(t)", title: "Параметрическое уравнение (с параметрами)",
+      desc: "Строит параметрическую кривую x(t), y(t). Параметры задаются в формате: a=2 [0, 5, 0.1]; b=1 [0, 5, 0.1] — для них автоматически появляются слайдеры. Поддерживаются любые выражения от t и параметров: sin, cos, sqrt, ^, π и т.д.",
+      example: "x(t)=a*cos(t), y(t)=b*sin(t), a=2 [0,5,0.1], b=1 [0,5,0.1]",
+      hasParamPanel: true,
+      parts: [
+        "x(t)=", { f: "xExpr", w: 96 },
+        "y(t)=", { f: "yExpr", w: 96 }
+      ],
+      defaults: {
+        xExpr: "a * cos(t)",
+        yExpr: "b * sin(t)",
+        params: "a=2 [0, 5, 0.1]; b=1 [0, 5, 0.1]",
+        tMin: "0",
+        tMax: "2 * pi",
+        steps: "180"
+      },
+      toPython(f, pad) {
+        const specs = parseParamSpecs(f.params);
+        const steps = Math.max(2, Math.min(4000, Math.round(Number(f.steps) || 180)));
+        const tMin = String(f.tMin ?? "0").trim() || "0";
+        const tMax = String(f.tMax ?? "2 * pi").trim() || "2 * pi";
+        const xExpr = String(f.xExpr ?? "a * cos(t)").trim() || "a * cos(t)";
+        const yExpr = String(f.yExpr ?? "b * sin(t)").trim() || "b * sin(t)";
+        const lines = [];
+        for (const p of specs) lines.push(`${pad}${p.name} = ${formatParamNumber(p.value)}`);
+        lines.push(`${pad}clear_scene()`);
+        lines.push(`${pad}_param_prev_x = None`);
+        lines.push(`${pad}_param_prev_y = None`);
+        lines.push(`${pad}for _param_i in range(${steps} + 1):`);
+        lines.push(`${pad}    t = (${tMin}) + ((${tMax}) - (${tMin})) * _param_i / ${steps}`);
+        lines.push(`${pad}    _param_x = ${xExpr}`);
+        lines.push(`${pad}    _param_y = ${yExpr}`);
+        lines.push(`${pad}    if _param_prev_x is not None:`);
+        lines.push(`${pad}        draw_line(_param_prev_x, _param_prev_y, _param_x, _param_y, "#38bdf8", 2.5)`);
+        lines.push(`${pad}    _param_prev_x = _param_x`);
+        lines.push(`${pad}    _param_prev_y = _param_y`);
+        lines.push(`${pad}commit_frame()`);
+        return lines;
+      }
     },
     rand_uniform: {
       cat: "math", color: "#16a34a", symbol: "U()", title: "Случайное дробное",
@@ -1227,6 +1350,9 @@
     makeBlockId,
     createBlock,
     cloneBlockDeep,
+    parseParamSpecs,
+    formatParamSpecs,
+    formatParamNumber,
     blocksToPython,
     blockToExpression,
     pythonToBlocks,

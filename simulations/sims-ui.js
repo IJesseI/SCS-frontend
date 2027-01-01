@@ -1145,7 +1145,7 @@
 
   function insertAtCursor(text) {
     const isEditable = (el) => Boolean(el && el.isConnected && (
-      (el.matches && el.matches(".ws-pill-input")) || el.id === "sim-code-editor"
+      (el.matches && el.matches(".ws-pill-input, .ws-param-input")) || el.id === "sim-code-editor"
     ));
     let target = isEditable(document.activeElement) ? document.activeElement : (isEditable(lastEditTarget) ? lastEditTarget : null);
     if (!target) {
@@ -1493,6 +1493,11 @@
     head.appendChild(tools);
     wrap.appendChild(head);
 
+    // Панель параметров и живых слайдеров для параметрических уравнений
+    if (def?.hasParamPanel) {
+      wrap.appendChild(buildParamPanel(blk, sim));
+    }
+
     // Drag start для перетаскивания уже существующего блока
     head.addEventListener("dragstart", (e) => {
       if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") { e.preventDefault(); return; }
@@ -1549,6 +1554,120 @@
     }
 
     return wrap;
+  }
+
+  function buildParamPanel(blk, sim) {
+    const panel = document.createElement("div");
+    panel.className = "ws-param-panel";
+
+    const cfg = document.createElement("div");
+    cfg.className = "ws-param-config";
+    const mkField = (caption, field, width) => {
+      const lab = document.createElement("label");
+      lab.className = "ws-param-cfg-item";
+      const cap = document.createElement("span");
+      cap.textContent = caption;
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.className = "ws-param-input";
+      inp.dataset.paramField = field;
+      inp.value = String(blk.fields?.[field] ?? "");
+      inp.style.width = `${width}px`;
+      inp.title = "Поле параметрического блока (можно перетащить блок-выражение)";
+      inp.addEventListener("input", () => {
+        blk.fields[field] = inp.value;
+        syncBlocksToCode(sim);
+        if (field === "params") renderSliders();
+      });
+      // Поле тоже поддерживает вставку блоков-выражений
+      inp.addEventListener("dragover", (e) => {
+        if (!dragState) return;
+        e.preventDefault();
+        e.stopPropagation();
+        clearDropHighlights();
+        inp.classList.add("is-expr-over");
+      });
+      inp.addEventListener("dragleave", () => inp.classList.remove("is-expr-over"));
+      inp.addEventListener("drop", (e) => {
+        if (!dragState) return;
+        e.preventDefault();
+        e.stopPropagation();
+        insertDraggedBlockIntoField(inp, sim);
+      });
+      lab.appendChild(cap);
+      lab.appendChild(inp);
+      return lab;
+    };
+
+    cfg.appendChild(mkField("t от", "tMin", 42));
+    cfg.appendChild(mkField("до", "tMax", 54));
+    cfg.appendChild(mkField("шагов", "steps", 42));
+    cfg.appendChild(mkField("Параметры:", "params", 215));
+    panel.appendChild(cfg);
+
+    const sliders = document.createElement("div");
+    sliders.className = "ws-param-sliders";
+    panel.appendChild(sliders);
+    const paramsInput = cfg.querySelector('[data-param-field="params"]');
+
+    function renderSliders() {
+      const specs = B.parseParamSpecs(blk.fields?.params);
+      sliders.innerHTML = "";
+      if (!specs.length) {
+        const hint = document.createElement("div");
+        hint.className = "ws-param-empty";
+        hint.textContent = "Формат параметров: a=2 [0, 5, 0.1]; b=1 [0, 5, 0.1]";
+        sliders.appendChild(hint);
+        return;
+      }
+      specs.forEach((spec) => {
+        const row = document.createElement("div");
+        row.className = "ws-param-row";
+        const nameEl = document.createElement("span");
+        nameEl.className = "ws-param-name";
+        nameEl.textContent = spec.name;
+
+        const range = document.createElement("input");
+        range.type = "range";
+        range.className = "ws-param-range";
+        range.min = String(spec.min);
+        range.max = String(spec.max);
+        range.step = String(spec.step);
+        range.value = String(spec.value);
+        range.title = `${spec.name}: ${spec.min} … ${spec.max} (шаг ${spec.step})`;
+
+        const num = document.createElement("input");
+        num.type = "number";
+        num.className = "ws-param-num";
+        num.step = String(spec.step);
+        num.value = B.formatParamNumber(spec.value);
+
+        const apply = (rawVal, mode) => {
+          const val = Number(rawVal);
+          if (!Number.isFinite(val)) return;
+          spec.value = Math.max(spec.min, Math.min(spec.max, val));
+          range.value = String(spec.value);
+          num.value = B.formatParamNumber(spec.value);
+          blk.fields.params = B.formatParamSpecs(specs);
+          if (paramsInput) paramsInput.value = blk.fields.params;
+          syncBlocksToCode(sim);
+          if (mode === "always" || (mode === "if-run" && outputs.has(sim.id))) {
+            runSimulation(sim.id, false);
+          }
+        };
+        range.addEventListener("input", () => apply(range.value, "if-run"));
+        range.addEventListener("change", () => apply(range.value, "always"));
+        num.addEventListener("input", () => apply(num.value, "if-run"));
+        num.addEventListener("change", () => apply(num.value, "always"));
+
+        row.appendChild(nameEl);
+        row.appendChild(range);
+        row.appendChild(num);
+        sliders.appendChild(row);
+      });
+    }
+    renderSliders();
+    return panel;
   }
 
   function buildSlotElement(parentBlk, prop, sim, emptyText) {
@@ -2070,9 +2189,9 @@
     document.addEventListener("focusin", (e) => {
       const t = e.target;
       if (!t || !t.matches) return;
-      if (t.matches(".ws-pill-input") || t.id === "sim-code-editor") {
+      if (t.matches(".ws-pill-input, .ws-param-input") || t.id === "sim-code-editor") {
         lastEditTarget = t;
-        if (t.matches(".ws-pill-input") && !opsWinManuallyClosed && !opsWinOpen) {
+        if ((t.matches(".ws-pill-input") || t.matches(".ws-param-input")) && !opsWinManuallyClosed && !opsWinOpen) {
           setOpsWindowOpen(true);
         }
       }
