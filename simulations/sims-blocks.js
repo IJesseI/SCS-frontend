@@ -1771,6 +1771,72 @@
     return m ? m[1].trim() : null;
   }
 
+  // Офлайн-заготовка на случай недоступности AI-сервера (например, ошибка 500)
+  function buildOfflineSimulationFallback(userMessage) {
+    const q = String(userMessage || "").toLowerCase();
+    const pickTemplate = (id) => {
+      try {
+        const tpl = TEMPLATES.find(t => t.id === id);
+        if (!tpl || typeof tpl.buildBlocks !== "function") return null;
+        return blocksToPython(tpl.buildBlocks(), []);
+      } catch { return null; }
+    };
+    if (/очеред|клиент|магазин|касс/.test(q)) {
+      return [
+        'import random',
+        'random.seed(42)',
+        'queue = 0',
+        'total_served = 0',
+        'for minute in range(120):',
+        '    arrivals = random.randint(0, 3)',
+        '    queue += arrivals',
+        '    if queue > 0:',
+        '        queue -= 1',
+        '        total_served += 1',
+        '    plot("Длина очереди", queue)',
+        'show("Обслужено клиентов", total_served)',
+        'show("Очередь в конце", queue)'
+      ].join("\n");
+    }
+    if (/орбит|планет|гравитац|космос/.test(q)) {
+      return [
+        'clear_scene()',
+        'x = 60.0',
+        'y = 50.0',
+        'vx = 0.0',
+        'vy = 2.2',
+        'dt = 0.05',
+        'for step in range(360):',
+        '    r2 = (x - 50.0) ** 2 + (y - 50.0) ** 2',
+        '    r = max(4.0, r2 ** 0.5)',
+        '    ax = -1200.0 * (x - 50.0) / (r ** 3)',
+        '    ay = -1200.0 * (y - 50.0) / (r ** 3)',
+        '    vx += ax * dt',
+        '    vy += ay * dt',
+        '    x += vx * dt',
+        '    y += vy * dt',
+        '    draw_point(x, y, "#38bdf8", 4)',
+        '    commit_frame()'
+      ].join("\n");
+    }
+    if (/эпидем|sir|зараж|болезн/.test(q)) return pickTemplate("tpl-sir");
+    if (/хищник|жертв|лотк|вольтерр/.test(q)) return pickTemplate("tpl-lotka");
+    if (/монте|карло|вероятн|случайн/.test(q)) return pickTemplate("tpl-montecarlo");
+    if (/мяч|физик|брос|полет|траектор/.test(q)) return pickTemplate("tpl-physics");
+    if (/жизнь|клеточ|автомат|life/.test(q)) return pickTemplate("tpl-life");
+    if (/хотелл|эконом|фирм|рынок/.test(q)) return pickTemplate("tpl-hotelling");
+    if (/квантор|forall|exists|argmax|фикс/.test(q)) return pickTemplate("tpl-quantors");
+    if (/множеств|set|интервал/.test(q)) return pickTemplate("tpl-math-sets");
+    // Универсальная безопасная офлайн-заготовка
+    return [
+      'x = 1.0',
+      'for step in range(40):',
+      '    x = x * 1.06 + 0.2',
+      '    plot("Рост", x)',
+      'show("Итог", round(x, 3))'
+    ].join("\n");
+  }
+
   async function askAiAssistant(userMessage, currentCode, validationErrors) {
     if (!global.SCSAiChat || typeof global.SCSAiChat.ask !== "function") {
       throw new Error("Модуль AI-чата (shared/ai-chat.js) не подключён.");
@@ -1781,13 +1847,24 @@
       errText ? `ОШИБКИ ВАЛИДАТОРА:\n${errText}` : ""
     ].filter(Boolean).join("\n\n");
 
-    const { reply } = await global.SCSAiChat.ask({
-      message: `${AI_SYSTEM_PROMPT}\n\nЗАПРОС ПОЛЬЗОВАТЕЛЯ:\n${userMessage}`,
-      context,
-      history: [],
-      contextLimit: 20000
-    });
-    return { reply, code: extractPythonCodeBlock(reply) };
+    try {
+      const { reply } = await global.SCSAiChat.ask({
+        message: `${AI_SYSTEM_PROMPT}\n\nЗАПРОС ПОЛЬЗОВАТЕЛЯ:\n${userMessage}`,
+        context,
+        history: [],
+        contextLimit: 20000
+      });
+      return { reply, code: extractPythonCodeBlock(reply) };
+    } catch (err) {
+      const fallbackCode = buildOfflineSimulationFallback(userMessage);
+      if (fallbackCode) {
+        return {
+          reply: `AI-сервер временно недоступен (${err.message || err}). Использована встроенная офлайн-заготовка — её можно отредактировать в блоках или запустить как есть.`,
+          code: fallbackCode
+        };
+      }
+      throw err;
+    }
   }
 
   global.SCSSimsBlocks = {

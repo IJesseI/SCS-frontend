@@ -1,5 +1,3 @@
-cd /var/www/scs/SCS-frontend
-cat > shared/api-auth.js << 'EOF'
 /* SCS Shared — Клиент авторизации, общих профилей и облачного архива (/api/auth, /api/users, /api/works) */
 (function (global) {
   const TOKEN_KEY = "scs-auth-token-v1";
@@ -152,4 +150,3 @@ cat > shared/api-auth.js << 'EOF'
     deleteWork
   };
 })(window);
-EOF
