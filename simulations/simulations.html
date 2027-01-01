@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../shared/latex.css?v=1" />
-  <link rel="stylesheet" href="simulations.css?v=13" />
+  <link rel="stylesheet" href="simulations.css?v=14" />
 </head>
 <body>
   <!-- Верхняя панель -->
@@ -61,6 +61,9 @@
         <div class="palette-blocks" id="palette-blocks"></div>
         <div class="palette-footer">
           <button type="button" class="flat-btn accent-outline full-w" id="btn-create-custom-block">+ Создать свой блок</button>
+          <button type="button" class="flat-btn ghost full-w" id="btn-import-blocks" title="Импортировать блоки из JSON-файла (title, params, template/code, color)">Импорт блоков</button>
+          <button type="button" class="flat-btn ghost full-w" id="btn-export-blocks" title="Сохранить мои блоки в JSON для импорта на другом устройстве">Экспорт блоков</button>
+          <input type="file" id="blocks-import-input" accept=".json,application/json" class="hidden" />
         </div>
       </div>
 
@@ -365,14 +368,14 @@
 
   <script src="../config.js?v=2"></script>
   <script src="../shared/ai-chat.js?v=2"></script>
-  <script src="quantors/quantor-core.js?v=5"></script>
+  <script src="quantors/quantor-core.js?v=6"></script>
   <script src="quantors/quantor-sets.js?v=2"></script>
   <script src="quantors/quantor-solvers.js?v=3"></script>
   <script src="quantors/quantor-spatial.js?v=3"></script>
   <script src="quantors/quantor-catalog.js?v=8"></script>
   <script src="sims-engine.js?v=3"></script>
-  <script src="sims-sandbox.js?v=9"></script>
-  <script src="sims-blocks.js?v=14"></script>
-  <script src="sims-ui.js?v=15"></script>
+  <script src="sims-sandbox.js?v=10"></script>
+  <script src="sims-blocks.js?v=15"></script>
+  <script src="sims-ui.js?v=17"></script>
 </body>
 </html>

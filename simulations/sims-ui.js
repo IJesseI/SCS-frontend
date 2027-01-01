@@ -1099,6 +1099,7 @@
     { title: "Арифметика", items: ["+", "−", "×", "÷", "·", "^", "**", "//", "%", "(", ")"] },
     { title: "Сравнения и отношения", items: ["=", "==", "≠", "≈", ">", "<", "≥", "≤", "∈", "∉", "⊆", "⊇", "≡"] },
     { title: "Логика", items: ["∧", "∨", "¬", "⇒", "←", "↔"] },
+    { title: "Латинские буквы (константы и переменные)", items: [..."abcdefghijklmnopqrstuvwxyz", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"] },
     { title: "Греческий алфавит", items: ["α", "β", "γ", "δ", "ε", "ζ", "η", "θ", "ι", "κ", "λ", "μ", "ν", "ξ", "π", "ρ", "σ", "τ", "υ", "φ", "χ", "ψ", "ω", "Γ", "Δ", "Θ", "Λ", "Ξ", "Π", "Σ", "Φ", "Ψ", "Ω", "∞"] }
   ];
 
@@ -2685,6 +2686,65 @@
     document.getElementById("btn-create-custom-block")?.addEventListener("click", () => {
       document.getElementById("custom-block-modal")?.classList.remove("hidden");
       document.getElementById("cb-title")?.focus();
+    });
+
+    // Импорт пользовательских блоков из JSON (готовые шаблоны блоков)
+    document.getElementById("btn-import-blocks")?.addEventListener("click", () => {
+      document.getElementById("blocks-import-input")?.click();
+    });
+    document.getElementById("blocks-import-input")?.addEventListener("change", async (e) => {
+      const inp = e.target;
+      const file = inp.files?.[0];
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        const items = Array.isArray(data)
+          ? data
+          : (Array.isArray(data.blocks) ? data.blocks : (Array.isArray(data.customBlocks) ? data.customBlocks : [data]));
+        let added = 0;
+        for (const item of items) {
+          if (!item || typeof item !== "object") continue;
+          const title = String(item.title || item.name || item.label || "").trim();
+          const template = String(item.template ?? item.code ?? item.body ?? "").trim();
+          if (!title || !template) continue;
+          const params = Array.isArray(item.params)
+            ? item.params.map(p => String(p).trim()).filter(Boolean)
+            : String(item.params || "").split(",").map(s => s.trim()).filter(Boolean);
+          const color = /^#[0-9a-fA-F]{6}$/.test(String(item.color || "")) ? item.color : "#db2777";
+          const defaults = {};
+          for (const p of params) {
+            defaults[p] = item.defaults && item.defaults[p] !== undefined ? String(item.defaults[p]) : "1";
+          }
+          const id = "cb_imp_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6);
+          customBlocks.push({ id, title, params, defaults, color, template });
+          added++;
+        }
+        if (!added) {
+          showToast("В файле не найдено блоков: нужны поля title и template (или code)");
+          return;
+        }
+        saveState();
+        renderPalette();
+        showToast(`Импортировано блоков: ${added}`);
+      } catch (err) {
+        showToast(`Ошибка импорта блоков: ${err.message || err}`);
+      } finally {
+        inp.value = "";
+      }
+    });
+    document.getElementById("btn-export-blocks")?.addEventListener("click", () => {
+      if (!customBlocks.length) {
+        showToast("Пользовательских блоков пока нет");
+        return;
+      }
+      const blob = new Blob([JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), blocks: customBlocks }, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "scs-blocks.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 500);
+      showToast(`Экспортировано блоков: ${customBlocks.length}`);
     });
     document.getElementById("custom-block-form")?.addEventListener("submit", (e) => {
       e.preventDefault();

@@ -419,4 +419,152 @@
   Q.almost_all = function (samples, pred, eps = 0.05) {
     return Q.prob(samples, pred) >= 1 - Math.max(0, Math.min(1, Number(eps)));
   };
+
+  /* === 5. Готовые математические операции: производная, предел, матрицы, системы === */
+  Q.derivative = function (fn, x, order = 1) {
+    const n = Math.max(1, Math.min(6, Math.round(Number(order) || 1)));
+    const x0 = Number(x);
+    const deriv = (f, xv, k) => {
+      if (k <= 0) return Number(f(xv));
+      const h = 1e-4 * Math.max(1, Math.abs(xv));
+      return (deriv(f, xv + h, k - 1) - deriv(f, xv - h, k - 1)) / (2 * h);
+    };
+    return deriv(fn, x0, n);
+  };
+
+  Q.limit = function (fn, x, side = "both") {
+    const x0 = Number(x);
+    const eps = 1e-5 * Math.max(1, Math.abs(x0));
+    if (side === "left" || side === "<") return Number(fn(x0 - eps));
+    if (side === "right" || side === ">" ) return Number(fn(x0 + eps));
+    return (Number(fn(x0 - eps)) + Number(fn(x0 + eps))) / 2;
+  };
+
+  Q.matrix_transpose = function (A) {
+    const m = Array.isArray(A) ? A.map(row => Array.isArray(row) ? row.map(Number) : [Number(row)]) : [];
+    if (!m.length) return [];
+    const cols = Math.max(...m.map(r => r.length));
+    const out = [];
+    for (let j = 0; j < cols; j++) {
+      const row = [];
+      for (let i = 0; i < m.length; i++) row.push(m[i][j] ?? 0);
+      out.push(row);
+    }
+    return out;
+  };
+
+  Q.matrix_mul = function (A, B) {
+    const a = Array.isArray(A) ? A.map(r => Array.isArray(r) ? r.map(Number) : [Number(r)]) : [];
+    const b = Array.isArray(B) ? B.map(r => Array.isArray(r) ? r.map(Number) : [Number(r)]) : [];
+    if (!a.length || !b.length) return [];
+    const n = a.length, m = Math.max(...a.map(r => r.length)), p = Math.max(...b.map(r => r.length));
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const row = [];
+      for (let j = 0; j < p; j++) {
+        let s = 0;
+        for (let k = 0; k < m; k++) s += Number(a[i][k] || 0) * Number((b[k] || [])[j] || 0);
+        row.push(s);
+      }
+      out.push(row);
+    }
+    return out;
+  };
+
+  Q.matrix_det = function (A) {
+    const m = Array.isArray(A) ? A.map(r => Array.isArray(r) ? r.map(Number) : [Number(r)]) : [];
+    const n = m.length;
+    if (!n) return 0;
+    if (m.some(r => r.length !== n)) throw new Error("Определитель требует квадратную матрицу.");
+    const a = m.map(r => r.slice());
+    let det = 1;
+    for (let col = 0; col < n; col++) {
+      let pivot = col;
+      for (let r = col + 1; r < n; r++) if (Math.abs(a[r][col]) > Math.abs(a[pivot][col])) pivot = r;
+      if (Math.abs(a[pivot][col]) < 1e-12) return 0;
+      if (pivot !== col) { [a[pivot], a[col]] = [a[col], a[pivot]]; det = -det; }
+      det *= a[col][col];
+      const pv = a[col][col];
+      for (let r = col + 1; r < n; r++) {
+        const f = a[r][col] / pv;
+        for (let c = col; c < n; c++) a[r][c] -= f * a[col][c];
+      }
+    }
+    return det;
+  };
+
+  Q.matrix_inverse = function (A) {
+    const m = Array.isArray(A) ? A.map(r => Array.isArray(r) ? r.map(Number) : [Number(r)]) : [];
+    const n = m.length;
+    if (!n || m.some(r => r.length !== n)) throw new Error("Обратная матрица требует квадратную матрицу.");
+    const aug = m.map((row, i) => [...row, ...Array.from({ length: n }, (_, j) => i === j ? 1 : 0)]);
+    for (let col = 0; col < n; col++) {
+      let pivot = col;
+      for (let r = col + 1; r < n; r++) if (Math.abs(aug[r][col]) > Math.abs(aug[pivot][col])) pivot = r;
+      if (Math.abs(aug[pivot][col]) < 1e-12) throw new Error("Матрица вырождена, обратной не существует.");
+      if (pivot !== col) [aug[pivot], aug[col]] = [aug[col], aug[pivot]];
+      const pv = aug[col][col];
+      for (let c = 0; c < 2 * n; c++) aug[col][c] /= pv;
+      for (let r = 0; r < n; r++) {
+        if (r === col) continue;
+        const f = aug[r][col];
+        if (f === 0) continue;
+        for (let c = 0; c < 2 * n; c++) aug[r][c] -= f * aug[col][c];
+      }
+    }
+    return aug.map(r => r.slice(n));
+  };
+
+  Q.matrix_rank = function (A) {
+    const m = Array.isArray(A) ? A.map(r => Array.isArray(r) ? r.map(Number) : [Number(r)]) : [];
+    if (!m.length) return 0;
+    const rows = m.length, cols = Math.max(...m.map(r => r.length));
+    const a = m.map(r => Array.from({ length: cols }, (_, j) => Number(r[j] || 0)));
+    let rank = 0;
+    for (let col = 0; col < cols && rank < rows; col++) {
+      let pivot = rank;
+      for (let r = rank + 1; r < rows; r++) if (Math.abs(a[r][col]) > Math.abs(a[pivot][col])) pivot = r;
+      if (Math.abs(a[pivot][col]) < 1e-12) continue;
+      [a[pivot], a[rank]] = [a[rank], a[pivot]];
+      const pv = a[rank][col];
+      for (let r = 0; r < rows; r++) {
+        if (r === rank) continue;
+        const f = a[r][col] / pv;
+        for (let c = col; c < cols; c++) a[r][c] -= f * a[rank][c];
+      }
+      rank++;
+    }
+    return rank;
+  };
+
+  Q.matrix_trace = function (A) {
+    const m = Array.isArray(A) ? A : [];
+    let s = 0;
+    for (let i = 0; i < m.length; i++) s += Number((m[i] || [])[i] || 0);
+    return s;
+  };
+
+  Q.solve_linear = function (A, b) {
+    const m = Array.isArray(A) ? A.map(r => Array.isArray(r) ? r.map(Number) : [Number(r)]) : [];
+    const n = m.length;
+    if (!n || m.some(r => r.length !== n)) throw new Error("Система требует квадратную матрицу коэффициентов.");
+    const rhs = Array.isArray(b) ? b.map(Number) : [Number(b)];
+    if (rhs.length !== n) throw new Error("Размер вектора правой части не совпадает с числом уравнений.");
+    const aug = m.map((row, i) => [...row, rhs[i]]);
+    for (let col = 0; col < n; col++) {
+      let pivot = col;
+      for (let r = col + 1; r < n; r++) if (Math.abs(aug[r][col]) > Math.abs(aug[pivot][col])) pivot = r;
+      if (Math.abs(aug[pivot][col]) < 1e-12) throw new Error("Система вырождена или не имеет единственного решения.");
+      if (pivot !== col) [aug[pivot], aug[col]] = [aug[col], aug[pivot]];
+      const pv = aug[col][col];
+      for (let c = col; c <= n; c++) aug[col][c] /= pv;
+      for (let r = 0; r < n; r++) {
+        if (r === col) continue;
+        const f = aug[r][col];
+        if (f === 0) continue;
+        for (let c = col; c <= n; c++) aug[r][c] -= f * aug[col][c];
+      }
+    }
+    return aug.map(r => r[n]);
+  };
 })(window);

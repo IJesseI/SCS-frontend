@@ -12,6 +12,8 @@
     { id: "vars", label: "Переменные", color: "#ea580c" },
     { id: "control", label: "Циклы / Если", color: "#d97706" },
     { id: "math", label: "Математика", color: "#16a34a" },
+    { id: "ready", label: "Готовые", color: "#7c3aed" },
+    { id: "tips", label: "Подсказки", color: "#64748b" },
     { id: "scene", label: "2D / Сетка", color: "#2563eb" },
     { id: "econ", label: "Экономика", color: "#9333ea" },
     { id: "output", label: "Вывод", color: "#0891b2" },
@@ -104,6 +106,44 @@
 
   // Дополнительные измерения сверх X, Y, Z: "w = cos(t); v = t"
   // Если имя не указано, используется d4, d5, ... Измерения вычисляются, но не рисуются на графике.
+  function splitLevelBy(text, seps) {
+    const s = String(text || "");
+    const out = [];
+    let cur = "", depth = 0;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (ch === "[" || ch === "{" || ch === "(") depth++;
+      else if (ch === "]" || ch === "}" || ch === ")") depth = Math.max(0, depth - 1);
+      if (depth === 0 && seps.includes(ch)) {
+        if (cur.trim()) out.push(cur.trim());
+        cur = "";
+      } else {
+        cur += ch;
+      }
+    }
+    if (cur.trim()) out.push(cur.trim());
+    return out;
+  }
+
+  function safeIdentName(name, fallback = "x") {
+    const s = String(name ?? "").trim();
+    return /^[A-Za-z_$\u0370-\u03FF\u0400-\u04FF][\w$\u0370-\u03FF\u0400-\u04FF]*$/u.test(s) ? s : fallback;
+  }
+
+  function parseMatrixRows(text) {
+    const rows = splitLevelBy(text, [";", "\n"]).map(r => splitLevelBy(r, [","]).filter(Boolean));
+    return rows.length ? rows : [["1"]];
+  }
+
+  function parseVector(text) {
+    const items = splitLevelBy(text, [";", ",", "\n"]).filter(Boolean);
+    return items.length ? items : ["0"];
+  }
+
+  function rowsToPython(rows) {
+    return `[${rows.map(r => `[${r.join(", ")}]`).join(", ")}]`;
+  }
+
   function parseExtraDims(text) {
     const out = [];
     let autoIdx = 4;
@@ -289,6 +329,112 @@
       defaults: { name: "x", value: "1", min: "-5", max: "5", step: "0.1" },
       toPython(f, pad) {
         return `${pad}${f.name || "x"} = ${String(f.value ?? "0").trim() || "0"}`;
+      }
+    },
+    // --- Готовые математические блоки общего вида ---
+    ready_derivative: {
+      cat: "ready", color: "#7c3aed", symbol: "d/dx", title: "Производная f′(x)",
+      desc: "Численная производная выражения по переменной в точке. В поля можно писать числа, буквы, переменные и целые выражения (например, a*x**2 + b*x). Если используются буквы, задайте их через «Задать переменную» или «Слайдер переменной».",
+      example: "d/dx от x**3 − 2*x в точке 1.5 ⇒ 4.75",
+      parts: ["d/d", { f: "var", w: 34 }, "от", { f: "expr", w: 105 }, "в точке", { f: "at", w: 50 }, "→", { f: "res", w: 54 }],
+      defaults: { var: "x", expr: "x**2", at: "1", res: "df" },
+      toPython(f, pad) {
+        const v = safeIdentName(f.var, "x");
+        const expr = String(f.expr ?? "").trim() || `${v} ** 2`;
+        const at = String(f.at ?? "0").trim() || "0";
+        const res = safeIdentName(f.res, "df");
+        return `${pad}${res} = Q.derivative(lambda ${v}: ${expr}, ${at})`;
+      }
+    },
+    ready_limit: {
+      cat: "ready", color: "#7c3aed", symbol: "lim", title: "Предел f(x)",
+      desc: "Численный предел выражения при стремлении переменной к точке слева, справа или с обеих сторон. Значения могут быть буквами и выражениями.",
+      example: "lim x→0 sin(x)/x ⇒ 1",
+      parts: ["lim", { f: "var", w: 30 }, "→", { f: "at", w: 48 }, "от", { f: "expr", w: 100 }, "→", { f: "res", w: 54 }],
+      defaults: { var: "x", at: "0", expr: "sin(x) / x", res: "lim_val" },
+      toPython(f, pad) {
+        const v = safeIdentName(f.var, "x");
+        const expr = String(f.expr ?? "").trim() || v;
+        const at = String(f.at ?? "0").trim() || "0";
+        const res = safeIdentName(f.res, "lim_val");
+        return `${pad}${res} = Q.limit(lambda ${v}: ${expr}, ${at})`;
+      }
+    },
+    ready_integral: {
+      cat: "ready", color: "#7c3aed", symbol: "∫", title: "Определённый интеграл ∫ f(x) dx",
+      desc: "Вычисляет определённый интеграл выражения по переменной на отрезке [a; b]. Поля принимают числа, буквы и выражения.",
+      example: "∫ от 0 до 1 x**2 dx ⇒ 0.3333",
+      parts: ["∫ от", { f: "lo", w: 48 }, "до", { f: "hi", w: 48 }, { f: "expr", w: 105 }, "d", { f: "var", w: 32 }, "→", { f: "res", w: 54 }],
+      defaults: { lo: "0", hi: "1", expr: "x**2", var: "x", res: "area" },
+      toPython(f, pad) {
+        const v = safeIdentName(f.var, "x");
+        const expr = String(f.expr ?? "").trim() || `${v} ** 2`;
+        const lo = String(f.lo ?? "0").trim() || "0";
+        const hi = String(f.hi ?? "1").trim() || "1";
+        const res = safeIdentName(f.res, "area");
+        return `${pad}${res} = Q.integrate(${lo}, ${hi}, 300, lambda ${v}: ${expr})`;
+      }
+    },
+    ready_matrix: {
+      cat: "ready", color: "#7c3aed", symbol: "[A]", title: "Матрица",
+      desc: "Создаёт матрицу из строк (строки через ;, элементы через запятую). Элементы могут быть числами, буквами или выражениями.",
+      example: "Матрица A = 1, 2; 3, 4  ⇒  [[1, 2], [3, 4]]",
+      parts: ["Матрица", { f: "name", w: 52 }, "=", { f: "rows", w: 165 }],
+      defaults: { name: "A", rows: "1, 2; 3, 4" },
+      toPython(f, pad) {
+        const name = safeIdentName(f.name, "A");
+        const rows = parseMatrixRows(f.rows);
+        return `${pad}${name} = ${rowsToPython(rows)}`;
+      }
+    },
+    ready_matrix_op: {
+      cat: "ready", color: "#7c3aed", symbol: "det", title: "Операция с матрицей",
+      desc: "Определитель, транспонирование, обратная матрица, ранг, след или произведение матриц. Матрицы можно задать буквенными именами или выражениями.",
+      example: "det(A) ⇒ число; A · B ⇒ матрица",
+      parts: [
+        { f: "op", w: 86, kind: "select", opts: [
+          { v: "matrix_det", l: "det(A)" },
+          { v: "matrix_transpose", l: "Aᵀ" },
+          { v: "matrix_inverse", l: "A⁻¹" },
+          { v: "matrix_rank", l: "rank(A)" },
+          { v: "matrix_trace", l: "tr(A)" },
+          { v: "matrix_mul", l: "A · B" }
+        ] },
+        "A=", { f: "a", w: 48 }, "B=", { f: "b", w: 48 }, "→", { f: "res", w: 54 }
+      ],
+      defaults: { op: "matrix_det", a: "A", b: "B", res: "out" },
+      toPython(f, pad) {
+        const op = ["matrix_det", "matrix_transpose", "matrix_inverse", "matrix_rank", "matrix_trace", "matrix_mul"].includes(f.op) ? f.op : "matrix_det";
+        const a = String(f.a ?? "A").trim() || "A";
+        const b = String(f.b ?? "B").trim() || "B";
+        const res = safeIdentName(f.res, "out");
+        return op === "matrix_mul"
+          ? `${pad}${res} = Q.matrix_mul(${a}, ${b})`
+          : `${pad}${res} = Q.${op}(${a})`;
+      }
+    },
+    ready_system: {
+      cat: "ready", color: "#7c3aed", symbol: "A·x=b", title: "Система линейных уравнений A·x = b",
+      desc: "Решает систему линейных уравнений. A — матрица коэффициентов (строки через ;), b — вектор правой части (через ; или запятую). Коэффициенты могут быть числами, буквами и выражениями.",
+      example: "A = 2, 1; 1, 3; b = 5; 7 ⇒ x = [1.6, 1.8]",
+      parts: ["A = [", { f: "A", w: 96 }, "]  b = [", { f: "b", w: 76 }, "] →", { f: "res", w: 54 }],
+      defaults: { A: "2, 1; 1, 3", b: "5; 7", res: "sol" },
+      toPython(f, pad) {
+        const A = parseMatrixRows(f.A);
+        const b = parseVector(f.b);
+        const res = safeIdentName(f.res, "sol");
+        return `${pad}${res} = Q.solve_linear(${rowsToPython(A)}, [${b.join(", ")}])`;
+      }
+    },
+    hint_block: {
+      cat: "tips", color: "#64748b", symbol: "#", title: "Блок подсказок",
+      desc: "Произвольный текст подсказки или пояснения. Сохраняется в Python-коде как комментарий и не влияет на расчёт. Можно добавить несколько таких блоков.",
+      example: "# Здесь будут подсказки...",
+      parts: ["Подсказка:", { f: "text", w: 240 }],
+      defaults: { text: "Здесь будут подсказки..." },
+      toPython(f, pad) {
+        const lines = String(f.text ?? "").split(/\r?\n/);
+        return lines.map(ln => `${pad}# ${ln}`).join("\n").split("\n");
       }
     },
     rand_uniform: {
@@ -1409,6 +1555,9 @@
     cloneBlockDeep,
     parseParamSpecs,
     parseExtraDims,
+    parseMatrixRows,
+    parseVector,
+    rowsToPython,
     formatParamSpecs,
     formatParamNumber,
     blocksToPython,

@@ -1981,6 +1981,15 @@
     quantorsMod.pareto = makeNative(([dom, fn1, fn2], _kw, line) => requireQuantors(line).pareto(dom, toJsNumFn(fn1, line), toJsNumFn(fn2, line)));
     quantorsMod.is_monotone = makeNative(([dom, dir], kw, line) => requireQuantors(line).is_monotone(dom, String(kw.dir ?? dir ?? "inc")));
     quantorsMod.integrate = makeNative(([lo, hi, steps, fn], _kw, line) => requireQuantors(line).integrate(Number(lo), Number(hi), Number(steps), toJsNumFn(fn, line)));
+    quantorsMod.derivative = makeNative(([fn, x, order], _kw, line) => requireQuantors(line).derivative(toJsNumFn(fn, line), Number(x), order === undefined ? 1 : Number(order)));
+    quantorsMod.limit = makeNative(([fn, x, side], _kw, line) => requireQuantors(line).limit(toJsNumFn(fn, line), Number(x), side === undefined ? "both" : String(side)));
+    quantorsMod.matrix_transpose = makeNative(([A]) => requireQuantors().matrix_transpose(A));
+    quantorsMod.matrix_mul = makeNative(([A, B]) => requireQuantors().matrix_mul(A, B));
+    quantorsMod.matrix_det = makeNative(([A]) => requireQuantors().matrix_det(A));
+    quantorsMod.matrix_inverse = makeNative(([A]) => requireQuantors().matrix_inverse(A));
+    quantorsMod.matrix_rank = makeNative(([A]) => requireQuantors().matrix_rank(A));
+    quantorsMod.matrix_trace = makeNative(([A]) => requireQuantors().matrix_trace(A));
+    quantorsMod.solve_linear = makeNative(([A, b]) => requireQuantors().solve_linear(A, b));
     quantorsMod.fix = makeNative(([initState, op, maxIter, tol, damping], kw, line) => {
       const opts = {
         maxIter: kw.max_iter ?? kw.maxIter ?? maxIter ?? 80,
