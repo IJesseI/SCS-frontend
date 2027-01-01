@@ -1260,7 +1260,7 @@
     }, 650);
   }
 
-  function saveToProfile(forcePrivate = null, createNew = false, silent = false) {
+  function saveToProfile(forcePrivate = null, createNew = false, silent = false, skipCloud = false) {
     if (!deck) return null;
     let record = null;
     try {
@@ -1304,7 +1304,7 @@
       return null;
     }
 
-    if (record && global.SCSApi && global.SCSApi.isLoggedIn()) {
+    if (!skipCloud && record && global.SCSApi && global.SCSApi.isLoggedIn()) {
       const collabLive = global.SCSCollab && global.SCSCollab.isConnected() && global.SCSCollab.getWorkId() === record.id;
       if (collabLive) {
         global.SCSCollab.notifyLocalChange(true);
@@ -1320,6 +1320,20 @@
       }
     }
     return record;
+  }
+
+  async function ensureCloudSaved() {
+    if (!global.SCSApi || !global.SCSApi.isLoggedIn()) return null;
+    const record = saveToProfile(false, false, true, true);
+    if (!record) return null;
+    try {
+      await global.SCSApi.saveWork(global.SCSApi.toApiWork(record));
+      if (activeWorkId === record.id) emit("work-saved", { id: record.id });
+      return record.id;
+    } catch (err) {
+      handleCloudError(err, false);
+      return null;
+    }
   }
 
   function togglePrivacy() {
@@ -1543,6 +1557,7 @@
     canRedo: () => redoStack.length > 0,
     saveDraft,
     saveToProfile,
+    ensureCloudSaved,
     togglePrivacy,
     loadSharedPresets,
     saveSharedPresets,

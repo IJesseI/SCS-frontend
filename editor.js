@@ -164,6 +164,24 @@ function applyEditorCollabSnapshot(snap) {
   if (saveStateEl) saveStateEl.textContent = "Синхронизировано с соавторами";
 }
 
+function bindEditorShareButton() {
+  const btn = document.getElementById("collab-share-btn");
+  if (btn) btn.onclick = openEditorShareFlow;
+}
+
+async function openEditorShareFlow() {
+  if (activeWorkId && window.SCSCollab && window.SCSCollab.isConnected() && window.SCSCollab.getWorkId() === activeWorkId) {
+    window.SCSCollab.openShareModal(activeWorkId);
+    return;
+  }
+  const record = await saveToLocalProfile(false, false, false);
+  if (!record || !window.SCSCollab) return;
+  if (window.SCSCollab.isConnected() && window.SCSCollab.getWorkId() === record.id) {
+    window.SCSCollab.notifyLocalChange(true);
+  }
+  window.SCSCollab.openShareModal(record.id);
+}
+
 function startEditorCollab(workId) {
   if (!workId || !window.SCSCollab || !window.SCSApi || !window.SCSApi.isLoggedIn()) return;
   if (window.SCSCollab.isActive() && window.SCSCollab.getWorkId() === workId) return;
@@ -178,11 +196,11 @@ function startEditorCollab(workId) {
     },
     onDeleted: () => {
       activeWorkId = null;
-      window.SCSCollab.setupShareButton(null, "collab-share-btn", "collab-online");
+      bindEditorShareButton();
     },
     onRevoked: () => {
       activeWorkId = null;
-      window.SCSCollab.setupShareButton(null, "collab-share-btn", "collab-online");
+      bindEditorShareButton();
     },
     onError: (msg) => {
       if (msg && msg.message) showToast(msg.message);
@@ -193,7 +211,7 @@ function startEditorCollab(workId) {
 function stopEditorCollab() {
   if (window.SCSCollab) {
     window.SCSCollab.disconnect();
-    window.SCSCollab.setupShareButton(null, "collab-share-btn", "collab-online");
+    bindEditorShareButton();
   }
 }
 
@@ -4860,5 +4878,6 @@ docTagEl?.addEventListener("input", () => saveDocumentDraft(true));
 if (ensureAuthenticated()) {
   loadState().then(() => {
     if (activeWorkId) startEditorCollab(activeWorkId);
+    else bindEditorShareButton();
   });
 }

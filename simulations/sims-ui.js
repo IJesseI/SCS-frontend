@@ -2965,6 +2965,21 @@
     if (!silent) showToast("Синхронизировано с соавторами");
   }
 
+  function bindSimShareFallback() {
+    const btn = document.getElementById("collab-share-btn");
+    if (!btn) return;
+    btn.onclick = async () => {
+      if (activeWorkId && window.SCSCollab && window.SCSCollab.isConnected() && window.SCSCollab.getWorkId() === activeWorkId) {
+        window.SCSCollab.openShareModal(activeWorkId);
+        return;
+      }
+      const rec = await saveSimulationToCloud();
+      if (rec && activeWorkId && window.SCSCollab) {
+        window.SCSCollab.openShareModal(activeWorkId);
+      }
+    };
+  }
+
   function startSimCollab(workId) {
     if (!workId || !window.SCSCollab || !window.SCSApi || !window.SCSApi.isLoggedIn()) return;
     if (window.SCSCollab.isActive() && window.SCSCollab.getWorkId() === workId) return;
@@ -2976,11 +2991,11 @@
       onForbidden: () => { activeWorkAccessRole = "editor"; },
       onDeleted: () => {
         activeWorkId = null;
-        window.SCSCollab.setupShareButton(null, "collab-share-btn", "collab-online");
+        bindSimShareFallback();
       },
       onRevoked: () => {
         activeWorkId = null;
-        window.SCSCollab.setupShareButton(null, "collab-share-btn", "collab-online");
+        bindSimShareFallback();
       },
       onError: (msg) => { if (msg && msg.message) showToast(msg.message); }
     });
@@ -3077,7 +3092,7 @@
     renderAllQuantorViews();
     selectSimulation(activeSimId);
     if (activeWorkId) startSimCollab(activeWorkId);
-    else window.SCSCollab?.setupShareButton(null, "collab-share-btn", "collab-online");
+    else bindSimShareFallback();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
