@@ -579,12 +579,40 @@ html.theme-light .flat-btn.quantor-outline { color: #be123c; background: rgba(22
   gap: 3px;
 }
 .ws-nest-body:empty { display: none; }
+.ws-nest-body:not(.has-kids) { display: none; }
+body.is-dragging-block .ws-nest-body:not(.has-kids) { display: flex; }
+body.is-dragging-block .ws-pill-input {
+  border-color: rgba(56, 189, 248, 0.55);
+}
 .ws-nest-body .ws-c-placeholder {
   font-size: 10px;
   padding: 3px 8px;
   opacity: 0.72;
 }
 .ws-block.has-nest { margin-bottom: 2px; }
+
+/* Сворачивание вложенных дочерних блоков */
+.ws-block.is-collapsed > .ws-c-body,
+.ws-block.is-collapsed > .ws-nest-body,
+.ws-block.is-collapsed > .ws-c-mid,
+.ws-block.is-collapsed > .ws-c-cap { display: none !important; }
+.ws-block.is-collapsed > .ws-block-head { border-radius: 7px; }
+.ws-tool-btn.ws-collapse-btn {
+  width: auto;
+  min-width: 20px;
+  padding: 0 5px;
+  font-size: 10px;
+  font-weight: 700;
+  gap: 2px;
+}
+
+/* Поле блока как слот-выражение: подсветка при перетаскивании блока */
+.ws-pill-input.is-expr-over {
+  outline: none;
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.22);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.32);
+}
 .ws-c-mid {
   background: var(--blk-color, #d97706);
   color: #ffffff;

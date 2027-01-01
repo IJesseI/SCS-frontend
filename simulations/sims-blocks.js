@@ -381,6 +381,7 @@
       type: blk.type,
       fields: { ...(blk.fields || {}) }
     };
+    if (blk.collapsed) copy.collapsed = true;
     if (Array.isArray(blk.children)) copy.children = blk.children.map(cloneBlockDeep);
     if (Array.isArray(blk.elseChildren)) copy.elseChildren = blk.elseChildren.map(cloneBlockDeep);
     return copy;
@@ -613,6 +614,27 @@
       out.push(...blockToLines(blk, 0, customDefs));
     }
     return out.join("\n");
+  }
+
+  // Возвращает Python-выражение блока (правую часть его единственного присваивания)
+  // или null, если блок нельзя использовать как выражение (цикл, вывод, несколько строк и т.п.).
+  function blockToExpression(blk, customDefs = []) {
+    if (!blk) return null;
+    if ((Array.isArray(blk.children) && blk.children.length) ||
+        (Array.isArray(blk.elseChildren) && blk.elseChildren.length)) {
+      return null;
+    }
+    const clone = { ...blk, fields: { ...(blk.fields || {}) }, children: [], elseChildren: [] };
+    let lines;
+    try {
+      lines = blockToLines(clone, 0, customDefs);
+    } catch {
+      return null;
+    }
+    if (!Array.isArray(lines) || lines.length !== 1) return null;
+    const line = String(lines[0]).trim();
+    const m = line.match(/^[A-Za-z_$\u0370-\u03FF\u0400-\u04FF][\w$\u0370-\u03FF\u0400-\u04FF]*\s*=\s*(?!=)(.+)$/);
+    return m ? m[1].trim() : null;
   }
 
   /* === 4. Обратный мост: Python AST → Дерево блоков (Python → Блоки) === */
@@ -1206,6 +1228,7 @@
     createBlock,
     cloneBlockDeep,
     blocksToPython,
+    blockToExpression,
     pythonToBlocks,
     extractPythonCodeBlock,
     askAiAssistant

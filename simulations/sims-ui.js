@@ -1277,9 +1277,58 @@
   }
 
   function clearDropHighlights() {
-    document.querySelectorAll(".drop-before, .drop-after, .is-slot-over, .is-drag-over").forEach(el => {
-      el.classList.remove("drop-before", "drop-after", "is-slot-over", "is-drag-over");
+    document.querySelectorAll(".drop-before, .drop-after, .is-slot-over, .is-drag-over, .is-expr-over").forEach(el => {
+      el.classList.remove("drop-before", "drop-after", "is-slot-over", "is-drag-over", "is-expr-over");
     });
+  }
+
+  // Вставка перетащенного блока-выражения прямо в поле блока (подстановка кода в позицию курсора)
+  function insertDraggedBlockIntoField(input, sim) {
+    if (!dragState || !input || !sim) return;
+    const sourceKind = dragState.kind;
+    const sourceId = dragState.blockId;
+    const sourceType = dragState.blockType;
+    let block = null;
+    if (sourceKind === "palette") {
+      block = B.createBlock(sourceType, {}, null, null, customBlocks);
+    } else if (sourceKind === "canvas") {
+      const src = findBlockLocation(sim.blocks, sourceId);
+      block = src ? src.block : null;
+    }
+    if (!block) return;
+    const targetWrap = input.closest(".ws-block");
+    const targetId = targetWrap?.dataset.blockId || null;
+    if (sourceKind === "canvas" && targetId && (sourceId === targetId || containsBlockId(block, targetId))) {
+      showToast("Нельзя вложить блок в самого себя");
+      return;
+    }
+    const expr = B.blockToExpression(block, customBlocks);
+    if (!expr) {
+      showToast("Этот блок нельзя вставить как выражение в поле (нужен блок-значение или квантор)");
+      return;
+    }
+    const val = String(input.value ?? "");
+    const focused = document.activeElement === input || lastEditTarget === input;
+    let start = focused && typeof input.selectionStart === "number" ? input.selectionStart : val.length;
+    let end = focused && typeof input.selectionEnd === "number" ? input.selectionEnd : start;
+    if (start < 0 || start > val.length) start = val.length;
+    if (end < start || end > val.length) end = start;
+    const middle = val.trim() ? `(${expr})` : expr;
+    input.value = val.slice(0, start) + middle + val.slice(end);
+    const pos = start + middle.length;
+    try { input.focus(); input.setSelectionRange(pos, pos); } catch {}
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    if (sourceKind === "canvas") {
+      const src = findBlockLocation(sim.blocks, sourceId);
+      if (src) src.list.splice(src.index, 1);
+      dragState = null;
+      syncBlocksToCode(sim);
+      renderBlocksCanvas();
+    } else {
+      dragState = null;
+    }
+    clearDropHighlights();
+    showToast("Блок вставлен в поле как выражение");
   }
 
   function buildBlockElement(blk, sim) {
@@ -1354,23 +1403,65 @@
           inp.type = "text";
           inp.className = "ws-pill-input";
           inp.value = String(val);
+          inp.dataset.field = part.f || "";
+          inp.title = "Поле-выражение: сюда можно перетащить блок-значение или квантор";
           inp.style.width = `${Math.max(36, part.w || 68)}px`;
           inp.addEventListener("mousedown", e => e.stopPropagation());
-          inp.addEventListener("focus", () => { head.draggable = false; hideQuantorTooltip(); });
+          inp.addEventListener("focus", () => { head.draggable = false; hideQuantorTooltip(); lastEditTarget = inp; });
           inp.addEventListener("blur", () => { head.draggable = true; });
           inp.addEventListener("input", () => {
             blk.fields[part.f] = inp.value;
             // Живое обновление кода Python без перерисовки холста (фокус не теряется!)
             syncBlocksToCode(sim);
           });
+          // Поле блока — слот для блока-выражения / вложенного квантора
+          inp.addEventListener("dragover", (e) => {
+            if (!dragState) return;
+            e.preventDefault();
+            e.stopPropagation();
+            clearDropHighlights();
+            inp.classList.add("is-expr-over");
+          });
+          inp.addEventListener("dragleave", () => inp.classList.remove("is-expr-over"));
+          inp.addEventListener("drop", (e) => {
+            if (!dragState) return;
+            e.preventDefault();
+            e.stopPropagation();
+            insertDraggedBlockIntoField(inp, sim);
+          });
           head.appendChild(inp);
         }
       }
     }
 
-    // Кнопки дублирования и удаления блока
-    const tools = document.createElement("div");
-    tools.className = "ws-block-tools";
+    // Кнопки сворачивания вложенных блоков, дублирования и удаления блока
+    const nestedKidsCount = (blk.children?.length || 0) + (blk.elseChildren?.length || 0);
+    if (nestedKidsCount > 0) {
+      wrap.classList.toggle("is-collapsed", Boolean(blk.collapsed));
+      const collBtn = document.createElement("button");
+      collBtn.type = "button";
+      collBtn.className = "ws-tool-btn ws-collapse-btn";
+      collBtn.title = blk.collapsed ? "Показать вложенные блоки" : "Скрыть вложенные блоки";
+      collBtn.textContent = blk.collapsed ? `▸ ${nestedKidsCount}` : "▾";
+      collBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        blk.collapsed = !blk.collapsed;
+        renderBlocksCanvas();
+      });
+      // кнопка будет добавлена в tools ниже
+      wrap.dataset.collapseBtnPending = "1";
+      // создаём tools заранее и сразу кладём кнопку сворачивания
+      const tempTools = document.createElement("div");
+      tempTools.className = "ws-block-tools";
+      tempTools.appendChild(collBtn);
+      head.appendChild(tempTools);
+      wrap._hadCollapseTools = tempTools;
+    }
+    const tools = wrap._hadCollapseTools || document.createElement("div");
+    if (!wrap._hadCollapseTools) {
+      tools.className = "ws-block-tools";
+      head.appendChild(tools);
+    }
     const dupBtn = document.createElement("button");
     dupBtn.type = "button";
     dupBtn.className = "ws-tool-btn";
@@ -1467,6 +1558,7 @@
     slot.dataset.slotProp = prop;
 
     const kids = parentBlk[prop] || [];
+    slot.classList.toggle("has-kids", kids.length > 0);
     if (!kids.length) {
       const ph = document.createElement("div");
       ph.className = "ws-c-placeholder";
@@ -1886,6 +1978,14 @@
 
   /* === Привязка всех событий === */
   function bindEvents() {
+    // Во время перетаскивания показываем пустые слоты вложенности, чтобы можно было вложить блок
+    document.addEventListener("dragstart", () => {
+      if (dragState) document.body.classList.add("is-dragging-block");
+    });
+    document.addEventListener("dragend", () => {
+      document.body.classList.remove("is-dragging-block");
+    });
+
     // Drop прямо на корневой холст блоков (пустой слайд или конец списка)
     const canvasEl = document.getElementById("blocks-canvas");
     canvasEl?.addEventListener("dragover", (e) => {
