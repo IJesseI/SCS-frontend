@@ -119,8 +119,45 @@ function togglePanelVisibility(panel) {
 let activeWorkId = null;
 let activeWorkPrivate = false;
 
+/* === Авторизация === */
+function ensureAuthenticated() {
+  if (window.SCSApi && window.SCSApi.isLoggedIn()) return true;
+  const next = encodeURIComponent("editor.html" + (window.location.search || ""));
+  window.location.replace("index.html?next=" + next);
+  return false;
+}
+
+function handleEditorAuthError(err, fallback) {
+  if (err && err.status === 401) {
+    try { window.SCSApi && window.SCSApi.logout(); } catch {}
+    showToast("Сессия истекла — войдите снова");
+    setTimeout(() => {
+      const next = encodeURIComponent("editor.html" + (window.location.search || ""));
+      window.location.href = "index.html?next=" + next;
+    }, 900);
+    return true;
+  }
+  showToast((err && err.message) || fallback || "Ошибка запроса к серверу");
+  return false;
+}
+
+function cacheWorkInLocalList(record) {
+  if (!record || !record.id) return;
+  try {
+    const works = loadProfileWorksList();
+    const idx = works.findIndex(w => w.id === record.id);
+    if (idx >= 0) works[idx] = record;
+    else works.unshift(record);
+    saveProfileWorksList(works);
+  } catch {}
+}
+
 /* === Работа с профилем и списком работ (общая база с index.html) === */
 function loadUserProfileName() {
+  try {
+    const apiUser = window.SCSApi && window.SCSApi.getCachedUser && window.SCSApi.getCachedUser();
+    if (apiUser && apiUser.name) return String(apiUser.name).trim();
+  } catch {}
   try {
     const p = JSON.parse(localStorage.getItem(STORAGE_USER_PROFILE_KEY) || "null");
     if (p && p.name) return String(p.name).trim();
@@ -176,11 +213,20 @@ function updateWorkPrivacyButton() {
     : "Публичная работа (видна в недавних и в архиве) — нажмите, чтобы сделать приватной";
 }
 
-function toggleCurrentWorkPrivacy() {
-  activeWorkPrivate = !activeWorkPrivate;
+async function toggleCurrentWorkPrivacy() {
+  const nextPrivate = !activeWorkPrivate;
+  if (activeWorkId && window.SCSApi && window.SCSApi.isLoggedIn()) {
+    try {
+      await window.SCSApi.setWorkPrivacy(activeWorkId, nextPrivate);
+    } catch (err) {
+      handleEditorAuthError(err, "Не удалось изменить видимость работы");
+      return;
+    }
+  }
+  activeWorkPrivate = nextPrivate;
   updateWorkPrivacyButton();
   if (activeWorkId) {
-    saveToLocalProfile(activeWorkPrivate, false, true);
+    await saveToLocalProfile(activeWorkPrivate, false, true);
     showToast(
       activeWorkPrivate
         ? "Работа сделана приватной (скрыта из недавних и архива)"
@@ -273,14 +319,17 @@ function buildCurrentWorkRecord(existingWork = null, forcePrivate = null) {
   };
 }
 
-function saveToLocalProfile(forcePrivate = null, createNew = false, silent = false) {
+async function saveToLocalProfile(forcePrivate = null, createNew = false, silent = false) {
   if (activeInlineBlock && !silent) closeInlineEditor(activeInlineBlock);
+  let record = null;
   try {
     const works = loadProfileWorksList();
     let idx = !createNew && activeWorkId ? works.findIndex(w => w.id === activeWorkId) : -1;
-    const existing = idx >= 0 ? works[idx] : null;
+    const existing = idx >= 0
+      ? works[idx]
+      : (!createNew && activeWorkId ? { id: activeWorkId, isPrivate: activeWorkPrivate } : null);
     const nextPrivate = typeof forcePrivate === "boolean" ? forcePrivate : activeWorkPrivate;
-    const record = buildCurrentWorkRecord(existing, nextPrivate);
+    record = buildCurrentWorkRecord(existing, nextPrivate);
 
     if (idx >= 0) works[idx] = record;
     else works.unshift(record);
@@ -301,7 +350,21 @@ function saveToLocalProfile(forcePrivate = null, createNew = false, silent = fal
   } catch (err) {
     const isQuota = err && (err.name === "QuotaExceededError" || err.code === 22 || err.code === 1014);
     showToast(isQuota ? "Память localStorage переполнена — удалите старые работы или скачайте бэкап .json" : "Не удалось сохранить работу в профиль");
+    return null;
   }
+
+  if (record && window.SCSApi && window.SCSApi.isLoggedIn()) {
+    try {
+      await window.SCSApi.saveWork(window.SCSApi.toApiWork(record));
+    } catch (err) {
+      if (err && err.status === 401) {
+        handleEditorAuthError(err);
+      } else if (!silent) {
+        showToast("Не удалось сохранить работу в облако: " + ((err && err.message) || "ошибка сети") + ". Работа сохранена локально.");
+      }
+    }
+  }
+  return record;
 }
 
 /* === Управление модульной лентой подблоков (Ribbon) === */
@@ -4584,7 +4647,7 @@ function clearDocument() {
   showToast("Лист документа очищен");
 }
 
-function loadState() {
+async function loadState() {
   pagesStackEl.innerHTML = "";
   let loadedPages = [];
   let loadedLandscapes = [];
@@ -4603,8 +4666,24 @@ function loadState() {
     loadedPages = [""];
     applyPerDocMeta({}, true);
   } else if (reqWorkId) {
-    const works = loadProfileWorksList();
-    const found = works.find(w => w.id === reqWorkId);
+    let found = null;
+    if (window.SCSApi && window.SCSApi.isLoggedIn()) {
+      try {
+        found = await window.SCSApi.getWork(reqWorkId);
+      } catch (err) {
+        if (err && err.status === 401) {
+          handleEditorAuthError(err);
+          return;
+        }
+        if (!err || err.status !== 404) {
+          showToast("Не удалось загрузить работу из облака — открываю локальную копию");
+        }
+      }
+    }
+    if (!found) {
+      const works = loadProfileWorksList();
+      found = works.find(w => w.id === reqWorkId) || null;
+    }
     if (found) {
       activeWorkId = found.id;
       activeWorkPrivate = Boolean(found.isPrivate);
@@ -4614,7 +4693,10 @@ function loadState() {
       loadedLandscapes = Array.isArray(found.landscapeFlags) ? found.landscapeFlags : [];
       loadedFootnotes = Array.isArray(found.footnotes) ? found.footnotes : [];
       applyPerDocMeta(found, true);
+      cacheWorkInLocalList(found);
       document.getElementById("save-state").textContent = `Открыта работа из профиля`;
+    } else {
+      showToast("Работа не найдена");
     }
   }
 
@@ -4674,4 +4756,6 @@ function showToast(message) {
 }
 
 applyTheme();
-loadState();
+if (ensureAuthenticated()) {
+  loadState();
+}

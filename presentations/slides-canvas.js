@@ -3333,6 +3333,11 @@
 
   /* === Инициализация UI === */
   function initUI() {
+    if (!(global.SCSApi && global.SCSApi.isLoggedIn())) {
+      const next = encodeURIComponent("presentations/slides.html" + (global.location.search || ""));
+      global.location.replace("../index.html?next=" + next);
+      return;
+    }
     document.body.classList.toggle("light", localStorage.getItem("scs-theme") === "light");
 
     // Визуальное меню «+ Слайд ▾» с мини-картинкой для каждого макета

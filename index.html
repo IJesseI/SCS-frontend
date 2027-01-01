@@ -511,6 +511,112 @@
     }
     .toast.show { opacity: 1; }
 
+    /* Экран входа и регистрации */
+    .auth-screen {
+      flex: 1;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 16px;
+      background:
+        radial-gradient(900px 480px at 15% -10%, var(--accent-soft), transparent 60%),
+        radial-gradient(700px 420px at 100% 110%, rgba(99, 102, 241, 0.08), transparent 60%);
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      padding: 30px 28px 26px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    }
+
+    .auth-brand {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 18px;
+    }
+    .auth-brand span { color: var(--accent); }
+
+    .auth-title { font-size: 23px; font-weight: 700; letter-spacing: -0.01em; }
+    .auth-subtitle { font-size: 13px; color: var(--text-muted); margin-top: 6px; line-height: 1.5; }
+
+    .auth-tabs {
+      display: flex;
+      gap: 4px;
+      margin: 20px 0 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .auth-tab {
+      flex: 1;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--text-muted);
+      padding: 9px 8px;
+      font-size: 13px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      margin-bottom: -1px;
+    }
+    .auth-tab:hover { color: var(--text); }
+    .auth-tab.active { color: var(--accent-text); border-bottom-color: var(--accent); }
+
+    .auth-form { display: flex; flex-direction: column; gap: 12px; }
+    .auth-form .text-input { width: 100%; padding: 10px 12px; font-size: 14px; }
+    .auth-submit { width: 100%; padding: 11px 16px; font-size: 14px; margin-top: 4px; }
+    .auth-submit:disabled { opacity: 0.65; cursor: default; }
+
+    .auth-error {
+      background: var(--err-soft);
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      color: var(--err);
+      font-size: 12.5px;
+      line-height: 1.45;
+      padding: 9px 11px;
+    }
+
+    .auth-hint {
+      margin-top: 16px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      text-align: center;
+    }
+    .auth-link {
+      background: none;
+      border: none;
+      color: var(--accent-text);
+      font: inherit;
+      cursor: pointer;
+      text-decoration: underline;
+      padding: 0;
+    }
+    .auth-link:hover { color: var(--accent); }
+
+    .sidebar-footer {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .sidebar-logout {
+      width: 100%;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 8px 12px;
+      font-size: 12.5px;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .sidebar-logout:hover { color: var(--err); border-color: rgba(248, 113, 113, 0.45); background: var(--err-soft); }
+
     @media (max-width: 820px) {
       body { flex-direction: column; }
       .sidebar { position: static; width: 100%; border-right: none; border-bottom: 1px solid var(--border); }
@@ -535,10 +641,53 @@
         <span>Тема</span>
         <span class="theme-badge" id="theme-label">Тёмная</span>
       </button>
+      <div class="settings-user" id="settings-user" style="font-size:12px;color:var(--text-muted);padding:10px 4px 0;word-break:break-word;"></div>
+      <button class="theme-toggle hidden" id="logout-btn" style="margin-top:10px;" onclick="logout()">
+        <span>Выйти из аккаунта</span>
+        <span class="theme-badge">→</span>
+      </button>
     </div>
   </div>
 
-  <aside class="sidebar">
+  <section class="auth-screen hidden" id="auth-screen" aria-label="Авторизация">
+    <div class="auth-card">
+      <div class="auth-brand">SCS <span>Platform</span></div>
+      <h1 class="auth-title" id="auth-title">Вход в аккаунт</h1>
+      <p class="auth-subtitle" id="auth-subtitle">Документы, презентации и облачный архив в одном месте</p>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab active" id="auth-tab-login" role="tab" aria-selected="true" onclick="setAuthMode('login')">Вход</button>
+        <button type="button" class="auth-tab" id="auth-tab-register" role="tab" aria-selected="false" onclick="setAuthMode('register')">Регистрация</button>
+      </div>
+
+      <form class="auth-form" id="auth-form" onsubmit="submitAuth(event)" novalidate>
+        <label class="field-group hidden" id="auth-name-field">
+          <span>Имя</span>
+          <input type="text" id="auth-name" class="text-input" autocomplete="name" maxlength="80" />
+        </label>
+        <label class="field-group">
+          <span>Email</span>
+          <input type="email" id="auth-email" class="text-input" autocomplete="email" placeholder="you@example.com" maxlength="160" required />
+        </label>
+        <label class="field-group">
+          <span>Пароль</span>
+          <input type="password" id="auth-password" class="text-input" autocomplete="current-password" placeholder="Не короче 6 символов" maxlength="128" required />
+        </label>
+        <label class="field-group hidden" id="auth-role-field">
+          <span>Статус / группа / кафедра (необязательно)</span>
+          <input type="text" id="auth-role" class="text-input" autocomplete="organization" placeholder="Студент · БГУИР" maxlength="120" />
+        </label>
+        <div class="auth-error hidden" id="auth-error" role="alert"></div>
+        <button type="submit" class="btn primary auth-submit" id="auth-submit">Войти</button>
+      </form>
+
+      <div class="auth-hint" id="auth-hint">
+        Нет аккаунта? <button type="button" class="auth-link" onclick="setAuthMode('register')">Зарегистрироваться</button>
+      </div>
+    </div>
+  </section>
+
+  <aside class="sidebar hidden" id="app-sidebar">
     <div class="profile-card" id="sidebar-profile-card" onclick="switchView('profile')">
       <div class="avatar" id="sidebar-avatar">И</div>
       <div class="profile-name" id="sidebar-profile-name">Профиль</div>
@@ -621,587 +770,19 @@
       <span class="dot" id="db-dot"></span>
       <span id="db-text">Проверка базы...</span>
     </div>
+    <div class="sidebar-footer">
+      <button type="button" class="sidebar-logout" onclick="logout()">Выйти из аккаунта</button>
+    </div>
   </aside>
 
-  <main class="main">
+  <main class="main hidden" id="app-main">
     <div class="content-container" id="main-content"></div>
   </main>
 
   <div class="toast" id="toast"></div>
 
-  <script src="config.js?v=1"></script>
-  <script src="shared/api-auth.js?v=2"></script>
-  <script>
-    const API_URL = (window.SCS_CONFIG && window.SCS_CONFIG.API_URL) || "/api";
-    const STORAGE_WORKS_KEY = "scs-profile-works-v1";
-    const STORAGE_LEGACY_WORK_KEY = "scs-profile-saved-work-v1";
-    const STORAGE_USER_PROFILE_KEY = "scs-user-profile-v1";
-
-    let currentView = "recent"; // "recent" | "archive" | "profile"
-    let profileFilter = "all";  // "all" | "public" | "private"
-    let searchQuery = "";
-    let archiveTagFilter = "";
-    let archiveSort = "newest";
-    let editingProfile = false;
-
-    function esc(s) {
-      return String(s || "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
-
-    function htmlToPlainText(html) {
-      const tmp = document.createElement("div");
-      tmp.innerHTML = String(html || "");
-      tmp.querySelectorAll(".doc-table-tools, script, style").forEach(el => el.remove());
-      return (tmp.textContent || "").replace(/\s+/g, " ").trim();
-    }
-
-    function loadUserProfile() {
-      try {
-        const raw = JSON.parse(localStorage.getItem(STORAGE_USER_PROFILE_KEY) || "null");
-        if (raw && typeof raw === "object") {
-          return {
-            name: String(raw.name || "Исследователь").trim() || "Исследователь",
-            role: String(raw.role || "Личный кабинет · SCS Platform").trim(),
-            bio: String(raw.bio || "").trim()
-          };
-        }
-      } catch {}
-      return { name: "Исследователь", role: "Личный кабинет · SCS Platform", bio: "" };
-    }
-
-    function saveUserProfile(profile) {
-      try { localStorage.setItem(STORAGE_USER_PROFILE_KEY, JSON.stringify(profile)); } catch {}
-    }
-
-    function getInitials(name) {
-      const parts = String(name || "П").trim().split(/\s+/).filter(Boolean);
-      if (!parts.length) return "П";
-      if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-      return (parts[0][0] + parts[1][0]).toUpperCase();
-    }
-
-    function migrateLegacyWorkIfNeeded() {
-      try {
-        const existing = JSON.parse(localStorage.getItem(STORAGE_WORKS_KEY) || "null");
-        if (Array.isArray(existing)) return;
-        const legacyRaw = localStorage.getItem(STORAGE_LEGACY_WORK_KEY);
-        if (!legacyRaw) return;
-        const legacy = JSON.parse(legacyRaw);
-        if (!legacy || typeof legacy !== "object") return;
-        const pages = Array.isArray(legacy.pages) && legacy.pages.length ? legacy.pages : [""];
-        const excerpt = htmlToPlainText(pages[0]).slice(0, 220);
-        const now = Date.now();
-        const profile = loadUserProfile();
-        const migrated = [{
-          id: "work_" + now.toString(36),
-          title: (legacy.title || "").trim() || "Без названия",
-          tag: (legacy.tag || "").trim(),
-          author: profile.name,
-          excerpt,
-          pages,
-          isPrivate: false,
-          createdAt: now,
-          updatedAt: now
-        }];
-        localStorage.setItem(STORAGE_WORKS_KEY, JSON.stringify(migrated));
-      } catch {}
-    }
-
-    function loadWorks() {
-      migrateLegacyWorkIfNeeded();
-      try {
-        const arr = JSON.parse(localStorage.getItem(STORAGE_WORKS_KEY) || "[]");
-        if (!Array.isArray(arr)) return [];
-        return arr
-          .filter(w => w && typeof w === "object" && w.id)
-          .sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0));
-      } catch {
-        return [];
-      }
-    }
-
-    function saveWorks(arr) {
-      try {
-        localStorage.setItem(STORAGE_WORKS_KEY, JSON.stringify(arr));
-        return true;
-      } catch (err) {
-        const isQuota = err && (err.name === "QuotaExceededError" || err.code === 22 || err.code === 1014);
-        showToast(
-          isQuota
-            ? "Память localStorage переполнена — удалите старые работы или скачайте бэкап"
-            : "Не удалось сохранить изменения в localStorage"
-        );
-        return false;
-      }
-    }
-
-    function formatDate(ts) {
-      if (!ts) return "Недавно";
-      try {
-        return new Date(ts).toLocaleString("ru-RU", {
-          day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit"
-        });
-      } catch {
-        return "Недавно";
-      }
-    }
-
-    function updateSidebar() {
-      const profile = loadUserProfile();
-      const allWorks = loadWorks();
-      const publicWorks = allWorks.filter(w => !w.isPrivate);
-
-      document.getElementById("sidebar-avatar").textContent = getInitials(profile.name);
-      document.getElementById("sidebar-profile-name").textContent = profile.name;
-      document.getElementById("sidebar-profile-role").textContent = profile.role || "Личный кабинет";
-      document.getElementById("sidebar-profile-count").textContent = `Работ: ${allWorks.length}`;
-
-      document.getElementById("nav-count-profile").textContent = String(allWorks.length);
-      document.getElementById("nav-count-recent").textContent = String(Math.min(publicWorks.length, 10));
-      document.getElementById("nav-count-archive").textContent = String(publicWorks.length);
-
-      document.getElementById("sidebar-profile-card").classList.toggle("active", currentView === "profile");
-      document.getElementById("nav-profile").classList.toggle("active", currentView === "profile");
-      document.getElementById("nav-recent").classList.toggle("active", currentView === "recent");
-      document.getElementById("nav-archive").classList.toggle("active", currentView === "archive");
-    }
-
-    function isPresentationWork(work) {
-      return Boolean(work && (work.type === "presentation" || work.deck));
-    }
-
-    function openWorkInEditor(id) {
-      const work = loadWorks().find(w => w.id === id);
-      if (isPresentationWork(work)) {
-        window.location.href = `presentations/slides.html?work=${encodeURIComponent(id)}`;
-      } else {
-        window.location.href = `editor.html?work=${encodeURIComponent(id)}`;
-      }
-    }
-
-    function toggleWorkPrivacy(id) {
-      const works = loadWorks();
-      const item = works.find(w => w.id === id);
-      if (!item) return;
-      item.isPrivate = !item.isPrivate;
-      item.updatedAt = Date.now();
-      if (!saveWorks(works)) return;
-      renderCurrentView();
-      showToast(
-        item.isPrivate
-          ? `«${item.title}» теперь приватная — скрыта из недавних и архива`
-          : `«${item.title}» теперь публичная — отображается в недавних и архиве`
-      );
-    }
-
-    function duplicateWork(id) {
-      const works = loadWorks();
-      const src = works.find(w => w.id === id);
-      if (!src) return;
-      const now = Date.now();
-      const copy = {
-        ...JSON.parse(JSON.stringify(src)),
-        id: "work_" + now.toString(36) + Math.random().toString(36).slice(2, 5),
-        title: `${src.title} (копия)`,
-        createdAt: now,
-        updatedAt: now
-      };
-      works.unshift(copy);
-      if (!saveWorks(works)) return;
-      renderCurrentView();
-      showToast(`Создана копия «${copy.title}»`);
-    }
-
-    function deleteWork(id) {
-      const works = loadWorks();
-      const target = works.find(w => w.id === id);
-      if (!target) return;
-      if (!confirm(`Удалить работу «${target.title}» из профиля?`)) return;
-      if (!saveWorks(works.filter(w => w.id !== id))) return;
-      renderCurrentView();
-      showToast(`Работа «${target.title}» удалена`);
-    }
-
-    function toggleEditProfile(force) {
-      editingProfile = typeof force === "boolean" ? force : !editingProfile;
-      renderCurrentView();
-    }
-
-    function submitProfileEdit(e) {
-      e.preventDefault();
-      const name = (document.getElementById("edit-profile-name")?.value || "").trim() || "Исследователь";
-      const role = (document.getElementById("edit-profile-role")?.value || "").trim();
-      const bio = (document.getElementById("edit-profile-bio")?.value || "").trim();
-      saveUserProfile({ name, role, bio });
-      editingProfile = false;
-      renderCurrentView();
-      showToast("Профиль обновлён");
-    }
-
-    function setProfileFilter(mode) {
-      profileFilter = mode;
-      renderCurrentView();
-    }
-
-    function onSearchInput(val) {
-      searchQuery = String(val || "");
-      renderWorksListOnly();
-    }
-
-    function onArchiveTagChange(val) {
-      archiveTagFilter = String(val || "");
-      renderWorksListOnly();
-    }
-
-    function onArchiveSortChange(val) {
-      archiveSort = String(val || "newest");
-      renderWorksListOnly();
-    }
-
-    function buildWorkCardHtml(work, inProfile) {
-      const isPres = isPresentationWork(work);
-      const countLabel = isPres
-        ? `Слайдов: ${Math.max(1, Number(work.slidesCount) || (Array.isArray(work.deck?.slides) ? work.deck.slides.length : 1))}`
-        : `Листов: ${Array.isArray(work.pages) ? Math.max(1, work.pages.length) : 1}`;
-      const excerpt = work.excerpt || (isPres ? "Презентация SCS" : htmlToPlainText((work.pages && work.pages[0]) || "").slice(0, 220) || "Пустой документ");
-      const typeBadge = isPres ? `<span class="post-tag">Презентация</span>` : "";
-      const visBadge = work.isPrivate
-        ? `<span class="vis-badge private">Приватная</span>`
-        : `<span class="vis-badge public">Публичная</span>`;
-      const tagBadge = work.tag ? `<span class="post-tag">${esc(work.tag)}</span>` : "";
-
-      const footerHtml = inProfile
-        ? `
-          <div class="post-footer">
-            <span class="post-visibility-note">
-              ${work.isPrivate ? "Видна только в профиле" : "Отображается в недавних работах и в архиве"}
-            </span>
-            <div class="post-actions">
-              <button type="button" class="btn sm primary" onclick="openWorkInEditor('${esc(work.id)}')">Открыть</button>
-              <button type="button" class="btn sm ${work.isPrivate ? "subtle-accent" : "warn"}" onclick="toggleWorkPrivacy('${esc(work.id)}')">
-                ${work.isPrivate ? "Сделать публичной" : "Сделать приватной"}
-              </button>
-              <button type="button" class="btn sm" onclick="duplicateWork('${esc(work.id)}')">Копия</button>
-              <button type="button" class="btn sm danger" onclick="deleteWork('${esc(work.id)}')">Удалить</button>
-            </div>
-          </div>
-        `
-        : `
-          <div class="post-footer">
-            <span class="post-visibility-note">${countLabel}</span>
-            <div class="post-actions">
-              <button type="button" class="btn sm subtle-accent" onclick="openWorkInEditor('${esc(work.id)}')">${isPres ? "Открыть слайды" : "Открыть в редакторе"}</button>
-            </div>
-          </div>
-        `;
-
-      return `
-        <article class="post-card ${work.isPrivate ? "is-private" : ""}">
-          <div class="post-meta">
-            <span>${esc(work.author || "Автор")} · ${formatDate(work.updatedAt)} · ${countLabel}</span>
-            <span class="meta-badges">
-              ${typeBadge}
-              ${tagBadge}
-              ${inProfile ? visBadge : ""}
-            </span>
-          </div>
-          <h2 class="post-title" onclick="openWorkInEditor('${esc(work.id)}')">${esc(work.title || "Без названия")}</h2>
-          <p class="post-excerpt">${esc(excerpt)}</p>
-          ${footerHtml}
-        </article>
-      `;
-    }
-
-    function getFilteredWorksForView() {
-      const all = loadWorks();
-      const q = searchQuery.trim().toLowerCase();
-      let list = currentView === "profile" ? all : all.filter(w => !w.isPrivate);
-
-      if (currentView === "profile") {
-        if (profileFilter === "public") list = list.filter(w => !w.isPrivate);
-        else if (profileFilter === "private") list = list.filter(w => w.isPrivate);
-      }
-
-      if (currentView === "archive" && archiveTagFilter) {
-        list = list.filter(w => (w.tag || "").trim() === archiveTagFilter);
-      }
-
-      if (q) {
-        list = list.filter(w =>
-          (w.title || "").toLowerCase().includes(q) ||
-          (w.tag || "").toLowerCase().includes(q) ||
-          (w.excerpt || "").toLowerCase().includes(q) ||
-          (w.author || "").toLowerCase().includes(q)
-        );
-      }
-
-      if (currentView === "archive") {
-        if (archiveSort === "oldest") list.sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0));
-        else if (archiveSort === "title") list.sort((a, b) => (a.title || "").localeCompare(b.title || "", "ru"));
-      }
-
-      if (currentView === "recent") {
-        list = list.slice(0, 10);
-      }
-
-      return list;
-    }
-
-    function renderWorksListOnly() {
-      const listEl = document.getElementById("works-list");
-      if (!listEl) return;
-      const items = getFilteredWorksForView();
-      const inProfile = currentView === "profile";
-
-      if (!items.length) {
-        let title = "Публичных работ пока нет";
-        let desc = "Создайте документ в редакторе и сохраните его в профиль как публичную работу — она сразу появится в недавних и в архиве.";
-        if (searchQuery.trim() || (currentView === "archive" && archiveTagFilter)) {
-          title = "Ничего не найдено";
-          desc = "Попробуйте изменить поисковый запрос или сбросить фильтр по тегу.";
-        } else if (inProfile && profileFilter === "private") {
-          title = "Приватных работ пока нет";
-          desc = "Вы можете скрыть любую работу кнопкой «Сделать приватной» или сразу сохранить её приватно в редакторе.";
-        } else if (inProfile && profileFilter === "public") {
-          title = "Публичных работ пока нет";
-          desc = "Переключите любую работу на «Публичная», чтобы она отображалась в недавних работах и в архиве.";
-        } else if (inProfile) {
-          title = "В профиле пока нет сохранённых работ";
-          desc = "Создайте новую работу в текстовом редакторе и нажмите «Сохранить в профиль».";
-        }
-        listEl.innerHTML = `
-          <div class="empty-box">
-            <div class="empty-title">${title}</div>
-            <div class="empty-desc">${desc}</div>
-            <div class="header-actions" style="justify-content:center;">
-              <a class="btn primary" href="editor.html?new=1">+ Новая работа</a>
-              <a class="btn subtle-accent" href="presentations/slides.html?new=1">+ Новая презентация</a>
-              <a class="btn" href="simulations/simulations.html">Симуляции</a>
-            </div>
-          </div>
-        `;
-        return;
-      }
-
-      listEl.innerHTML = items.map(w => buildWorkCardHtml(w, inProfile)).join("");
-    }
-
-    function renderCurrentView() {
-      updateSidebar();
-      const container = document.getElementById("main-content");
-      const all = loadWorks();
-      const publicWorks = all.filter(w => !w.isPrivate);
-      const privateWorks = all.filter(w => w.isPrivate);
-
-      if (currentView === "profile") {
-        const profile = loadUserProfile();
-        const editFormHtml = editingProfile
-          ? `
-            <form class="profile-edit-form" onsubmit="submitProfileEdit(event)">
-              <label class="field-group">
-                <span>Имя / Автор</span>
-                <input type="text" id="edit-profile-name" class="text-input" value="${esc(profile.name)}" required />
-              </label>
-              <label class="field-group">
-                <span>Статус / Группа / Кафедра</span>
-                <input type="text" id="edit-profile-role" class="text-input" value="${esc(profile.role)}" placeholder="Например: Студент · БГУИР" />
-              </label>
-              <label class="field-group full">
-                <span>О себе</span>
-                <textarea id="edit-profile-bio" class="textarea-input" rows="2" placeholder="Научные интересы, специализация...">${esc(profile.bio)}</textarea>
-              </label>
-              <div class="profile-edit-actions">
-                <button type="button" class="btn sm" onclick="toggleEditProfile(false)">Отмена</button>
-                <button type="submit" class="btn sm primary">Сохранить профиль</button>
-              </div>
-            </form>
-          `
-          : "";
-
-        container.innerHTML = `
-          <div class="view-header">
-            <div>
-              <h1>Профиль</h1>
-              <div class="view-subtitle">Управление личными и публичными работами</div>
-            </div>
-            <div class="header-actions">
-              <a class="btn" href="simulations/simulations.html">Симуляции</a>
-              <a class="btn subtle-accent" href="presentations/slides.html?new=1">+ Презентация</a>
-              <a class="btn primary" href="editor.html?new=1">+ Новая работа</a>
-            </div>
-          </div>
-
-          <section class="profile-hero">
-            <div class="profile-hero-top">
-              <div class="profile-identity">
-                <div class="profile-hero-avatar">${esc(getInitials(profile.name))}</div>
-                <div>
-                  <div class="profile-hero-name">${esc(profile.name)}</div>
-                  <div class="profile-hero-role">${esc(profile.role || "Личный кабинет")}</div>
-                  ${profile.bio ? `<div class="profile-hero-bio">${esc(profile.bio)}</div>` : ""}
-                </div>
-              </div>
-              <button type="button" class="btn sm" onclick="toggleEditProfile()">${editingProfile ? "Скрыть форму" : "Редактировать профиль"}</button>
-            </div>
-            <div class="profile-stats-grid">
-              <div class="stat-box"><div class="stat-val">${all.length}</div><div class="stat-lbl">Всего работ</div></div>
-              <div class="stat-box"><div class="stat-val">${publicWorks.length}</div><div class="stat-lbl">Публичных (в недавних и архиве)</div></div>
-              <div class="stat-box"><div class="stat-val">${privateWorks.length}</div><div class="stat-lbl">Приватных (только в профиле)</div></div>
-            </div>
-            ${editFormHtml}
-          </section>
-
-          <div class="filter-bar">
-            <div class="filter-tabs">
-              <button type="button" class="filter-tab ${profileFilter === "all" ? "active" : ""}" onclick="setProfileFilter('all')">Все (${all.length})</button>
-              <button type="button" class="filter-tab ${profileFilter === "public" ? "active" : ""}" onclick="setProfileFilter('public')">Публичные (${publicWorks.length})</button>
-              <button type="button" class="filter-tab ${profileFilter === "private" ? "active" : ""}" onclick="setProfileFilter('private')">Приватные (${privateWorks.length})</button>
-            </div>
-            <div class="search-controls">
-              <input type="search" class="text-input search-input" placeholder="Поиск в профиле..." value="${esc(searchQuery)}" oninput="onSearchInput(this.value)" />
-            </div>
-          </div>
-
-          <div class="feed" id="works-list"></div>
-        `;
-      } else if (currentView === "archive") {
-        const tags = Array.from(new Set(publicWorks.map(w => (w.tag || "").trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, "ru"));
-        container.innerHTML = `
-          <div class="view-header">
-            <div>
-              <h1>Архив работ</h1>
-              <div class="view-subtitle">Все публичные работы (${publicWorks.length})</div>
-            </div>
-            <div class="header-actions">
-              <button type="button" class="btn" onclick="switchView('recent')">К недавним</button>
-              <a class="btn subtle-accent" href="presentations/slides.html?new=1">+ Презентация</a>
-              <a class="btn primary" href="editor.html?new=1">+ Новая работа</a>
-            </div>
-          </div>
-
-          <div class="filter-bar">
-            <div class="search-controls" style="justify-content:flex-start;max-width:none;">
-              <input type="search" class="text-input search-input" placeholder="Поиск по названию, тегу или тексту..." value="${esc(searchQuery)}" oninput="onSearchInput(this.value)" />
-              <select class="select-input" onchange="onArchiveTagChange(this.value)">
-                <option value="">Все теги</option>
-                ${tags.map(t => `<option value="${esc(t)}" ${archiveTagFilter === t ? "selected" : ""}>${esc(t)}</option>`).join("")}
-              </select>
-              <select class="select-input" onchange="onArchiveSortChange(this.value)">
-                <option value="newest" ${archiveSort === "newest" ? "selected" : ""}>Сначала новые</option>
-                <option value="oldest" ${archiveSort === "oldest" ? "selected" : ""}>Сначала старые</option>
-                <option value="title" ${archiveSort === "title" ? "selected" : ""}>По названию</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="feed" id="works-list"></div>
-        `;
-      } else {
-        container.innerHTML = `
-          <div class="view-header">
-            <div>
-              <h1>Недавние работы</h1>
-              <div class="view-subtitle">Последние публичные работы из профиля</div>
-            </div>
-            <div class="header-actions">
-              <button type="button" class="btn" onclick="switchView('archive')">Архив всех работ</button>
-              <a class="btn" href="simulations/simulations.html">Симуляции</a>
-              <a class="btn subtle-accent" href="presentations/slides.html?new=1">+ Презентация</a>
-              <a class="btn primary" href="editor.html?new=1">+ Новая работа</a>
-            </div>
-          </div>
-          <div class="feed" id="works-list"></div>
-        `;
-      }
-
-      renderWorksListOnly();
-    }
-
-    function switchView(view, skipHash = false) {
-      if (!["recent", "archive", "profile"].includes(view)) view = "recent";
-      currentView = view;
-      searchQuery = "";
-      if (!skipHash) {
-        try { history.replaceState(null, "", `#${view}`); } catch {}
-      }
-      renderCurrentView();
-    }
-
-    function syncViewFromHash() {
-      const h = (window.location.hash || "").replace(/^#/, "").toLowerCase();
-      if (h === "profile" || h === "archive" || h === "recent") {
-        switchView(h, true);
-      } else {
-        switchView("recent", true);
-      }
-    }
-
-    window.addEventListener("hashchange", syncViewFromHash);
-    window.addEventListener("storage", (e) => {
-      if (e.key === STORAGE_WORKS_KEY || e.key === STORAGE_USER_PROFILE_KEY) renderCurrentView();
-    });
-
-    function toggleSettings(e) {
-      e.stopPropagation();
-      document.getElementById("settings-menu").classList.toggle("open");
-    }
-
-    document.addEventListener("click", (e) => {
-      const menu = document.getElementById("settings-menu");
-      const wrap = document.querySelector(".settings-wrap");
-      if (!wrap.contains(e.target)) menu.classList.remove("open");
-    });
-
-    function applyTheme(isLight) {
-      document.body.classList.toggle("light", isLight);
-      document.getElementById("theme-label").textContent = isLight ? "Светлая" : "Тёмная";
-    }
-
-    function toggleTheme() {
-      const isLight = !document.body.classList.contains("light");
-      localStorage.setItem("scs-theme", isLight ? "light" : "dark");
-      applyTheme(isLight);
-    }
-
-    let toastTimer;
-    function showToast(msg) {
-      const toast = document.getElementById("toast");
-      toast.textContent = msg;
-      toast.classList.add("show");
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
-    }
-
-    function showStub(sectionName) {
-      showToast(`Раздел «${sectionName}» пока в разработке`);
-    }
-
-    async function checkBackend() {
-      const dot = document.getElementById("db-dot");
-      const text = document.getElementById("db-text");
-      try {
-        const res = await fetch(`${API_URL}/db-check`);
-        const data = await res.json();
-        if (data.db === "connected") {
-          dot.className = "dot ok";
-          text.textContent = "Бэкенд и БД подключены";
-        } else {
-          dot.className = "dot err";
-          text.textContent = "Ошибка БД";
-        }
-      } catch {
-        dot.className = "dot err";
-        text.textContent = "Бэкенд недоступен";
-      }
-    }
-
-    applyTheme(localStorage.getItem("scs-theme") === "light");
-    syncViewFromHash();
-    checkBackend();
-  </script>
+  <script src="config.js?v=2"></script>
+  <script src="shared/api-auth.js?v=3"></script>
+  <script src="index.js?v=2"></script>
 </body>
 </html>
