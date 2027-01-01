@@ -1,13 +1,13 @@
 /* SCS Platform — Конструктор симуляций (Drag-and-Drop блоки + Кванторы + Безопасный Python) */
 :root {
-  --bg: #0b0f19;
-  --surface: #121826;
-  --surface-2: #171f30;
-  --surface-hover: #1e293b;
-  --border: #243047;
-  --border-strong: #364766;
-  --text: #e2e8f0;
-  --text-muted: #94a3b8;
+  --bg: #1d222c;
+  --surface: #262c38;
+  --surface-2: #2d3442;
+  --surface-hover: #373f50;
+  --border: #3a4458;
+  --border-strong: #4d5a72;
+  --text: #eef2f7;
+  --text-muted: #a6b0c0;
   --accent: #6366f1;
   --accent-hover: #4f46e5;
   --accent-soft: rgba(99, 102, 241, 0.16);
@@ -18,7 +18,7 @@
   --warn-soft: rgba(245, 158, 11, 0.16);
   --err: #f87171;
   --err-soft: rgba(248, 113, 113, 0.15);
-  --canvas-bg: #080d18;
+  --canvas-bg: #181c24;
   --dot-color: rgba(148, 163, 184, 0.16);
   --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
 }

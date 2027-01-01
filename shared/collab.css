@@ -16,7 +16,7 @@
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
   overflow: auto;
-  background: #111827;
+  background: #262c38;
   color: #f1f5f9;
   border: 1px solid rgba(148, 163, 184, 0.3);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
@@ -129,7 +129,7 @@ body.light .scs-collab-badge, html.theme-light .scs-collab-badge { color: #4338c
 .scs-collab-input {
   flex: 1;
   min-width: 0;
-  background: #0b0f19;
+  background: #1d222c;
   border: 1px solid rgba(148, 163, 184, 0.28);
   color: inherit;
   padding: 8px 10px;
@@ -150,7 +150,7 @@ body.light .scs-collab-input, html.theme-light .scs-collab-input { background: #
   left: 50%;
   bottom: 24px;
   transform: translateX(-50%) translateY(20px);
-  background: #111827;
+  background: #262c38;
   color: #f1f5f9;
   border: 1px solid #6366f1;
   padding: 10px 16px;
