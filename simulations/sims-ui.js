@@ -1556,6 +1556,17 @@
     return wrap;
   }
 
+  function replaceIdentifierInText(text, oldName, newName) {
+    if (!text || !oldName || oldName === newName) return text;
+    const esc = String(oldName).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp(`(?<![\\w$\\u0370-\\u03FF\\u0400-\\u04FF])${esc}(?![\\w$\\u0370-\\u03FF\\u0400-\\u04FF])`, "gu");
+    return String(text).replace(re, newName);
+  }
+
+  function isValidIdentifierName(name) {
+    return /^[A-Za-z_$\u0370-\u03FF\u0400-\u04FF][\w$\u0370-\u03FF\u0400-\u04FF]*$/u.test(String(name || ""));
+  }
+
   function buildVarSliderPanel(blk, sim, wrap) {
     const panel = document.createElement("div");
     panel.className = "ws-param-panel";
@@ -1604,10 +1615,24 @@
       sliders.innerHTML = "";
       const row = document.createElement("div");
       row.className = "ws-param-row";
-      const nameEl = document.createElement("span");
-      nameEl.className = "ws-param-name";
-      nameEl.textContent = blk.fields?.name || "x";
-      nameEl.title = nameEl.textContent;
+      const nameEl = document.createElement("input");
+      nameEl.type = "text";
+      nameEl.className = "ws-param-name-input";
+      nameEl.value = blk.fields?.name || "x";
+      nameEl.title = "Изменить букву переменной";
+      nameEl.addEventListener("change", () => {
+        const nv = nameEl.value.trim();
+        if (!isValidIdentifierName(nv)) {
+          showToast("Некорректное имя переменной");
+          nameEl.value = blk.fields?.name || "x";
+          return;
+        }
+        blk.fields.name = nv;
+        const headNameInput = wrap?.querySelector('.ws-pill-input[data-field="name"]');
+        if (headNameInput) headNameInput.value = nv;
+        syncBlocksToCode(sim);
+        if (outputs.has(sim.id)) runSimulation(sim.id, false);
+      });
       const range = document.createElement("input");
       range.type = "range";
       range.className = "ws-param-range";
@@ -1641,12 +1666,12 @@
     }
     refreshSlider();
 
-    // Имя переменной редактируется в заголовке блока — обновляем подпись слайдера
+    // Имя переменной редактируется и в заголовке блока — синхронизируем поле слайдера
     const nameInput = wrap?.querySelector('.ws-pill-input[data-field="name"]');
     if (nameInput) {
       nameInput.addEventListener("input", () => {
-        const nameEl = sliders.querySelector(".ws-param-name");
-        if (nameEl) { nameEl.textContent = nameInput.value || "x"; nameEl.title = nameEl.textContent; }
+        const nameEl = sliders.querySelector(".ws-param-name-input");
+        if (nameEl) nameEl.value = nameInput.value;
       });
     }
     return panel;
@@ -1701,6 +1726,33 @@
     cfg.appendChild(mkField("шагов", "steps", 42));
     cfg.appendChild(mkField("Параметры:", "params", 205));
     cfg.appendChild(mkField("Доп. измерения:", "extraDims", 168));
+
+    const addParamBtn = document.createElement("button");
+    addParamBtn.type = "button";
+    addParamBtn.className = "flat-btn xs ws-add-param-btn";
+    addParamBtn.textContent = "+ параметр";
+    addParamBtn.title = "Добавить новый слайдер-параметр в это уравнение";
+    addParamBtn.addEventListener("click", () => {
+      const specs = B.parseParamSpecs(blk.fields?.params);
+      const used = new Set(specs.map(s => s.name));
+      const pool = "abcdefghijklmnopqrstuvwxyz".split("").filter(ch => !["t", "x", "y", "z"].includes(ch));
+      let newName = pool.find(ch => !used.has(ch));
+      if (!newName) {
+        let i = 1;
+        while (used.has(`p${i}`)) i++;
+        newName = `p${i}`;
+      }
+      specs.push({ name: newName, value: 1, min: 0, max: 5, step: 0.1 });
+      blk.fields.params = B.formatParamSpecs(specs);
+      if (paramsInput) paramsInput.value = blk.fields.params;
+      syncBlocksToCode(sim);
+      renderSliders();
+      if (outputs.has(sim.id)) runSimulation(sim.id, false);
+      const nameInputs = sliders.querySelectorAll(".ws-param-name-input");
+      const last = nameInputs[nameInputs.length - 1];
+      if (last) { last.focus(); last.select(); }
+    });
+    cfg.appendChild(addParamBtn);
     panel.appendChild(cfg);
 
     const extraNote = document.createElement("div");
@@ -1734,12 +1786,38 @@
         sliders.appendChild(hint);
         return;
       }
-      specs.forEach((spec) => {
+      specs.forEach((spec, specIdx) => {
         const row = document.createElement("div");
         row.className = "ws-param-row";
-        const nameEl = document.createElement("span");
-        nameEl.className = "ws-param-name";
-        nameEl.textContent = spec.name;
+        const nameEl = document.createElement("input");
+        nameEl.type = "text";
+        nameEl.className = "ws-param-name-input";
+        nameEl.value = spec.name;
+        nameEl.title = "Изменить букву параметра";
+        nameEl.addEventListener("change", () => {
+          const oldName = spec.name;
+          const newName = nameEl.value.trim();
+          if (!isValidIdentifierName(newName) || specs.some((s, i) => i !== specIdx && s.name === newName)) {
+            showToast("Некорректное или занятое имя параметра");
+            nameEl.value = oldName;
+            return;
+          }
+          if (newName === oldName) return;
+          spec.name = newName;
+          // Меняем букву параметра в формулах этого блока
+          const exprFields = ["xExpr", "yExpr", "zExpr", "extraDims", "tMin", "tMax"];
+          for (const field of exprFields) {
+            if (typeof blk.fields?.[field] === "string" && blk.fields[field]) {
+              blk.fields[field] = replaceIdentifierInText(blk.fields[field], oldName, newName);
+              const domInput = wrap?.querySelector(`[data-field="${field}"], [data-param-field="${field}"]`);
+              if (domInput && domInput.value !== blk.fields[field]) domInput.value = blk.fields[field];
+            }
+          }
+          blk.fields.params = B.formatParamSpecs(specs);
+          if (paramsInput) paramsInput.value = blk.fields.params;
+          syncBlocksToCode(sim);
+          if (outputs.has(sim.id)) runSimulation(sim.id, false);
+        });
 
         const range = document.createElement("input");
         range.type = "range";
