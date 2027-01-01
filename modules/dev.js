@@ -164,7 +164,7 @@ window.SCSModules.dev = {
               data-tip-title="Тонкая настройка линеек"
               data-tip-desc="Выбор единиц (см/мм), плотности делений (сотые 0.01 см), шага привязки и точный числовой ввод всех 4 полей и колонтитулов.">Настройка линеек</button>
             <button class="tool-btn" onclick="applyGostMargins()" data-close-group="1"
-              data-tip-title="Поля ГОСТ (СТП БГУИР)"
+              data-tip-title="Поля ГОСТ"
               data-tip-desc="Одним кликом выставляет академические поля: левое 30 мм, правое 15 мм, верхнее и нижнее по 20 мм.">Поля ГОСТ</button>
           </div>
           <div class="ribbon-sub-title">Табуляция</div>

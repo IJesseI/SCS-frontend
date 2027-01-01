@@ -573,7 +573,7 @@ function renderCurrentView() {
           </label>
           <label class="field-group">
             <span>Статус / Группа / Кафедра</span>
-            <input type="text" id="edit-profile-role" class="text-input" value="${esc(profile.role)}" placeholder="Например: Студент · БГУИР" />
+            <input type="text" id="edit-profile-role" class="text-input" value="${esc(profile.role)}" />
           </label>
           <label class="field-group full">
             <span>О себе</span>
