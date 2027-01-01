@@ -23,6 +23,7 @@
   let centerMode = "blocks";     // "blocks" | "ai"
   let outputMode = "visual";     // "visual" | "text" | "split"
   let visualStyle = "canvas";    // "canvas" | "ascii"
+  let continuousValues = true;   // галочка «Недискретные величины» (реальные X на графике), включена по умолчанию
   let reportTab = "summary";     // "summary" | "logs" | "ascii" | "json"
   let expandRight = "none";      // "none" | "code" | "stage"
   let forceVisualForSim = new Set();
@@ -372,12 +373,17 @@
     if (!names.length) return;
 
     let minY = Infinity, maxY = -Infinity, maxLen = 1;
+    let minX = Infinity, maxX = -Infinity;
     for (const n of names) {
       const pts = out.series[n];
       maxLen = Math.max(maxLen, pts.length);
       for (const p of pts) {
         if (p.y < minY) minY = p.y;
         if (p.y > maxY) maxY = p.y;
+        if (Number.isFinite(p.x)) {
+          if (p.x < minX) minX = p.x;
+          if (p.x > maxX) maxX = p.x;
+        }
       }
     }
     if (!Number.isFinite(minY)) { minY = 0; maxY = 1; }
@@ -388,6 +394,11 @@
     const padL = 52, padR = 16, padT = 32, padB = 26;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
+    const hasRealX = Boolean(continuousValues && Number.isFinite(minX) && Number.isFinite(maxX) && (maxX - minX) > 1e-12);
+    const xPos = (p, i, len) => {
+      if (hasRealX) return padL + ((Number(p.x) - minX) / (maxX - minX)) * plotW;
+      return padL + (len === 1 ? plotW / 2 : (i / Math.max(1, maxLen - 1)) * plotW);
+    };
 
     // Сетка Y
     ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
@@ -416,13 +427,33 @@
       ctx.lineWidth = 2.2;
       ctx.beginPath();
       for (let i = 0; i < pts.length; i++) {
-        const px = padL + (pts.length === 1 ? plotW / 2 : (i / (maxLen - 1)) * plotW);
+        const px = xPos(pts[i], i, pts.length);
         const py = padT + plotH - ((pts[i].y - minY) / (maxY - minY)) * plotH;
         if (i === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       }
       ctx.stroke();
     });
+
+    // Подписи недискретной шкалы X
+    if (hasRealX) {
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "9.5px JetBrains Mono, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      const fmtX = (v) => {
+        const a = Math.abs(v);
+        if (a >= 1000) return v.toFixed(1);
+        if (a >= 1 || a === 0) return Number(v.toFixed(3)).toString();
+        return Number(v.toPrecision(4)).toString();
+      };
+      for (let i = 0; i <= 4; i++) {
+        const v = minX + ((maxX - minX) * i) / 4;
+        ctx.fillText(fmtX(v), padL + (plotW * i) / 4, padT + plotH + 6);
+      }
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+    }
 
     // Легенда сверху
     let legX = padL;
@@ -441,7 +472,9 @@
 
     // Курсор шага, если пользователь крутит таймлайн
     if (maxLen > 1 && playIdx > 0) {
-      const cx = padL + (Math.min(maxLen - 1, playIdx) / (maxLen - 1)) * plotW;
+      const refPts = out.series[names[0]] || [];
+      const refIdx = Math.min(Math.max(0, refPts.length - 1), playIdx);
+      const cx = refPts.length ? xPos(refPts[refIdx], refIdx, refPts.length) : padL + (Math.min(maxLen - 1, playIdx) / (maxLen - 1)) * plotW;
       ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
       ctx.setLineDash([4, 3]);
       ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + plotH); ctx.stroke();
@@ -1985,6 +2018,23 @@
       outputMode = "visual";
       renderStage();
     });
+
+    const contXCheck = document.getElementById("chart-continuous-x");
+    if (contXCheck) {
+      try {
+        const saved = localStorage.getItem("scs-chart-continuous-x");
+        if (saved === "0" || saved === "1") {
+          continuousValues = saved === "1";
+          contXCheck.checked = continuousValues;
+        }
+      } catch {}
+      continuousValues = contXCheck.checked !== false;
+      contXCheck.addEventListener("change", () => {
+        continuousValues = Boolean(contXCheck.checked);
+        try { localStorage.setItem("scs-chart-continuous-x", continuousValues ? "1" : "0"); } catch {}
+        renderCurrentFrame();
+      });
+    }
 
     document.getElementById("btn-play-pause")?.addEventListener("click", () => playing ? stopPlayback() : startPlayback());
     document.getElementById("btn-step-prev")?.addEventListener("click", () => { stopPlayback(); currentFrameIdx = Math.max(0, currentFrameIdx - 1); renderCurrentFrame(); });

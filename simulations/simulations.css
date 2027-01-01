@@ -798,6 +798,17 @@ html.theme-light .flat-btn.quantor-outline { color: #be123c; background: rgba(22
 .step-readout { font-family: "JetBrains Mono", monospace; font-size: 11px; color: var(--text-muted); margin-left: 4px; }
 .inline-range { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-muted); }
 .inline-range input[type="range"] { width: 72px; accent-color: var(--accent); }
+.chart-cont-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+.chart-cont-check input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
 .timeline-row { padding: 3px 10px; background: var(--surface-2); border-bottom: 1px solid var(--border); flex-shrink: 0; }
 .timeline-row input[type="range"] { width: 100%; accent-color: var(--accent); }
 

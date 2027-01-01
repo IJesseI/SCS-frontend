@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../shared/latex.css?v=1" />
-  <link rel="stylesheet" href="simulations.css?v=6" />
+  <link rel="stylesheet" href="simulations.css?v=7" />
 </head>
 <body>
   <!-- Верхняя панель -->
@@ -166,6 +166,10 @@
             </div>
           </div>
           <div class="pane-actions">
+            <label class="chart-cont-check" title="Использовать реальные (недискретные) значения X на графике; выключите для равномерной шкалы по номеру точки">
+              <input type="checkbox" id="chart-continuous-x" checked />
+              <span>Недискретные величины</span>
+            </label>
             <div class="segmented hidden" id="visual-style-switch">
               <button type="button" class="seg-btn active" data-vis-style="canvas">Canvas</button>
               <button type="button" class="seg-btn" data-vis-style="ascii">ASCII</button>
@@ -342,10 +346,10 @@
   <script src="quantors/quantor-sets.js?v=2"></script>
   <script src="quantors/quantor-solvers.js?v=3"></script>
   <script src="quantors/quantor-spatial.js?v=3"></script>
-  <script src="quantors/quantor-catalog.js?v=6"></script>
+  <script src="quantors/quantor-catalog.js?v=7"></script>
   <script src="sims-engine.js?v=3"></script>
   <script src="sims-sandbox.js?v=8"></script>
-  <script src="sims-blocks.js?v=8"></script>
-  <script src="sims-ui.js?v=7"></script>
+  <script src="sims-blocks.js?v=9"></script>
+  <script src="sims-ui.js?v=8"></script>
 </body>
 </html>
