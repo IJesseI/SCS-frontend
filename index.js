@@ -397,16 +397,25 @@ async function submitProfileEdit(e) {
 /* === Работы === */
 async function refreshWorks() {
   if (!window.SCSApi) throw new Error("Клиент API не загружен");
-  const [mine, shared, archive, inv] = await Promise.all([
+  const results = await Promise.allSettled([
     window.SCSApi.listWorks({ scope: "mine" }),
     window.SCSApi.listWorks({ scope: "shared", sort: "newest" }),
     window.SCSApi.listWorks({ scope: "archive", sort: "newest" }),
     window.SCSApi.listInvites()
   ]);
-  myWorks = Array.isArray(mine) ? mine : [];
-  sharedWorks = Array.isArray(shared) ? shared : [];
-  publicWorks = Array.isArray(archive) ? archive : [];
-  invites = Array.isArray(inv) ? inv : [];
+  let missingEndpoint = null;
+  const take = (res, fallback) => {
+    if (res.status === "fulfilled") return Array.isArray(res.value) ? res.value : fallback;
+    const reason = res.reason;
+    if (reason && reason.code === "ENDPOINT_NOT_FOUND") missingEndpoint = missingEndpoint || reason;
+    else if (reason && reason.status === 401) throw reason;
+    return fallback;
+  };
+  myWorks = take(results[0], myWorks);
+  sharedWorks = take(results[1], sharedWorks);
+  publicWorks = take(results[2], publicWorks);
+  invites = take(results[3], invites);
+  if (missingEndpoint) throw missingEndpoint;
 }
 
 function findCachedWork(id) {

@@ -73,8 +73,16 @@
     try { data = raw ? JSON.parse(raw) : null; } catch {}
 
     if (!res.ok) {
-      const err = new Error((data && data.detail) || `Ошибка сервера (${res.status})`);
+      const detail = data && data.detail;
+      let message = detail || `Ошибка сервера (${res.status})`;
+      let code = "";
+      if (res.status === 404 && (!detail || detail === "Not Found")) {
+        message = "На сервере установлен старый бэкенд: нужный метод API не найден. Обновите и перезапустите бэкенд SCS.";
+        code = "ENDPOINT_NOT_FOUND";
+      }
+      const err = new Error(message);
       err.status = res.status;
+      if (code) err.code = code;
       throw err;
     }
     return data;
