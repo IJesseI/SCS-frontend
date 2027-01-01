@@ -996,10 +996,43 @@
 
   function loadUserProfileName() {
     try {
+      const apiUser = global.SCSApi && global.SCSApi.getCachedUser && global.SCSApi.getCachedUser();
+      if (apiUser && apiUser.name) return String(apiUser.name).trim();
+    } catch {}
+    try {
       const p = JSON.parse(localStorage.getItem(STORAGE_USER_PROFILE_KEY) || "null");
       if (p && p.name) return String(p.name).trim();
     } catch {}
     return "Пользователь";
+  }
+
+  function redirectToLogin() {
+    const next = encodeURIComponent("presentations/slides.html" + (global.location.search || ""));
+    global.location.href = "../index.html?next=" + next;
+  }
+
+  function handleCloudError(err, silent) {
+    if (err && err.status === 401) {
+      try { global.SCSApi && global.SCSApi.logout(); } catch {}
+      emit("error", { message: "Сессия истекла — войдите снова" });
+      setTimeout(redirectToLogin, 900);
+      return true;
+    }
+    if (!silent) {
+      emit("error", { message: "Не удалось сохранить презентацию в облако: " + ((err && err.message) || "ошибка сети") });
+    }
+    return false;
+  }
+
+  function cacheWorkLocally(record) {
+    if (!record || !record.id) return;
+    try {
+      const works = loadProfileWorksList();
+      const idx = works.findIndex(w => w.id === record.id);
+      if (idx >= 0) works[idx] = record;
+      else works.unshift(record);
+      saveProfileWorksList(works);
+    } catch {}
   }
 
   function loadProfileWorksList() {
@@ -1210,17 +1243,20 @@
 
   function saveToProfile(forcePrivate = null, createNew = false, silent = false) {
     if (!deck) return null;
+    let record = null;
     try {
       const works = loadProfileWorksList();
       const idx = !createNew && activeWorkId ? works.findIndex(w => w.id === activeWorkId) : -1;
-      const existing = idx >= 0 ? works[idx] : null;
+      const existing = idx >= 0
+        ? works[idx]
+        : (!createNew && activeWorkId ? { id: activeWorkId, isPrivate: activeWorkPrivate } : null);
       const now = Date.now();
       const isPrivate = typeof forcePrivate === "boolean"
         ? forcePrivate
         : (existing ? Boolean(existing.isPrivate) : Boolean(activeWorkPrivate));
 
       const excerpt = getDeckPlainText().replace(/\s+/g, " ").trim().slice(0, 220) || "Презентация SCS";
-      const record = {
+      record = {
         id: existing ? existing.id : ("pres_" + now.toString(36) + Math.random().toString(36).slice(2, 5)),
         type: "presentation",
         title: (deck.title || "").trim() || "Без названия",
@@ -1244,11 +1280,19 @@
       saveDraft(true);
 
       if (!silent) emit("saved", { mode: "profile", record, at: now });
-      return record;
     } catch {
       if (!silent) emit("error", { message: "Не удалось сохранить презентацию в профиль (переполнена память localStorage)." });
       return null;
     }
+
+    if (record && global.SCSApi && global.SCSApi.isLoggedIn()) {
+      global.SCSApi.saveWork(global.SCSApi.toApiWork(record))
+        .catch(err => {
+          const redirected = handleCloudError(err, silent);
+          if (!redirected && silent) emit("saved", { mode: "draft", at: Date.now() });
+        });
+    }
+    return record;
   }
 
   function togglePrivacy() {
@@ -1288,20 +1332,41 @@
     return loadDeck(buildStarterDeck(themeId), { resetHistory: true, workId: null, isPrivate: false });
   }
 
-  function initFromStorageOrUrl() {
+  async function initFromStorageOrUrl() {
     const params = new URLSearchParams(window.location.search);
     const workParam = params.get("work");
     const isNew = params.get("new") === "1";
 
     if (workParam) {
       const works = loadProfileWorksList();
-      const found = works.find(w => w.id === workParam && (w.type === "presentation" || w.deck));
-      if (found && found.deck) {
-        return loadDeck(found.deck, {
+      const localFound = works.find(w => w.id === workParam && (w.type === "presentation" || w.deck));
+      if (localFound && localFound.deck) {
+        return loadDeck(localFound.deck, {
           resetHistory: true,
-          workId: found.id,
-          isPrivate: Boolean(found.isPrivate)
+          workId: localFound.id,
+          isPrivate: Boolean(localFound.isPrivate)
         });
+      }
+
+      if (global.SCSApi && global.SCSApi.isLoggedIn()) {
+        try {
+          const found = await global.SCSApi.getWork(workParam);
+          if (found && found.deck) {
+            cacheWorkLocally(found);
+            return loadDeck(found.deck, {
+              resetHistory: true,
+              workId: found.id,
+              isPrivate: Boolean(found.isPrivate)
+            });
+          }
+          emit("error", { message: "Работа не найдена или не является презентацией" });
+        } catch (err) {
+          if (err && err.status === 401) {
+            handleCloudError(err, false);
+            return null;
+          }
+          emit("error", { message: "Не удалось загрузить презентацию из облака: " + ((err && err.message) || "ошибка сети") });
+        }
       }
     }
 

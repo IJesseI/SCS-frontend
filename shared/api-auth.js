@@ -33,10 +33,18 @@
     const token = getToken();
     if (token) headers["Authorization"] = `Bearer ${token}`;
 
-    const res = await fetch(`${apiUrl()}${path}`, {
-      ...opts,
-      headers
-    });
+    let res;
+    try {
+      res = await fetch(`${apiUrl()}${path}`, {
+        ...opts,
+        headers
+      });
+    } catch (cause) {
+      const err = new Error("Не удалось подключиться к серверу. Проверьте соединение и попробуйте ещё раз.");
+      err.isNetworkError = true;
+      err.cause = cause;
+      throw err;
+    }
 
     const raw = await res.text();
     let data = null;
@@ -75,9 +83,34 @@
       setSession(getToken(), data.user);
       return data.user;
     } catch (e) {
-      if (e.status === 401) setSession("", null);
-      return null;
+      if (e.status === 401) {
+        setSession("", null);
+        return null;
+      }
+      throw e;
     }
+  }
+
+  /* Преобразует локальную запись работы в тело запроса POST /works */
+  function toApiWork(record, overrides = {}) {
+    const src = Object.assign({}, record || {}, overrides || {});
+    const reserved = new Set([
+      "id", "authorId", "author", "authorRole", "type",
+      "title", "tag", "excerpt", "isPrivate", "createdAt", "updatedAt"
+    ]);
+    const payload = {};
+    Object.keys(src).forEach(key => {
+      if (!reserved.has(key) && src[key] !== undefined) payload[key] = src[key];
+    });
+    return {
+      id: src.id ? String(src.id) : null,
+      type: src.type || "document",
+      title: String(src.title || "").trim() || "Без названия",
+      tag: String(src.tag || "").trim(),
+      excerpt: String(src.excerpt || "").slice(0, 250),
+      payload,
+      isPrivate: Boolean(src.isPrivate)
+    };
   }
 
   async function updateProfile(name, role, bio) {
@@ -140,6 +173,7 @@
     login,
     logout,
     fetchMe,
+    toApiWork,
     updateProfile,
     listUsers,
     getUserProfile,
