@@ -4,14 +4,18 @@ const API_URL = (window.SCS_CONFIG && window.SCS_CONFIG.API_URL) || "/api";
 let currentUser = null;
 let authMode = "login";
 let authBusy = false;
-let currentView = "recent"; // "recent" | "archive" | "profile"
+let currentView = "recent"; // "recent" | "archive" | "profile" | "shared"
 let profileFilter = "all";  // "all" | "public" | "private"
 let searchQuery = "";
 let archiveTagFilter = "";
 let archiveSort = "newest";
 let editingProfile = false;
 let myWorks = [];
+let sharedWorks = [];
 let publicWorks = [];
+let invites = [];
+let captchaId = "";
+let invitesTimer = null;
 
 function esc(s) {
   return String(s || "")
@@ -79,6 +83,23 @@ function showAuthError(msg) {
   box.classList.toggle("hidden", !msg);
 }
 
+async function loadCaptcha() {
+  const img = document.getElementById("auth-captcha-img");
+  const input = document.getElementById("auth-captcha");
+  if (!img) return;
+  if (!window.SCSApi) return;
+  try {
+    const data = await window.SCSApi.getCaptcha();
+    captchaId = data.id || "";
+    img.innerHTML = data.svg || "";
+    if (input) input.value = "";
+  } catch (err) {
+    captchaId = "";
+    img.textContent = "Нет кода";
+    showAuthError((err && err.message) || "Не удалось загрузить код с картинки");
+  }
+}
+
 function setAuthMode(mode) {
   authMode = mode === "register" ? "register" : "login";
   const isRegister = authMode === "register";
@@ -93,15 +114,22 @@ function setAuthMode(mode) {
   const submit = document.getElementById("auth-submit");
   const hint = document.getElementById("auth-hint");
   const password = document.getElementById("auth-password");
+  const loginInput = document.getElementById("auth-email");
+  const loginLabel = document.getElementById("auth-email-label");
 
   if (title) title.textContent = isRegister ? "Регистрация" : "Вход в аккаунт";
   if (subtitle) subtitle.textContent = isRegister
-    ? "Создайте аккаунт, чтобы хранить работы в облаке и открывать их с любого устройства"
+    ? "Создайте аккаунт, чтобы хранить работы в облаке, открывать их с любого устройства и работать вместе с соавторами"
     : "Документы, презентации и облачный архив в одном месте";
   if (submit) submit.textContent = isRegister ? "Зарегистрироваться" : "Войти";
   if (password) {
     password.autocomplete = isRegister ? "new-password" : "current-password";
     password.placeholder = isRegister ? "Придумайте пароль (минимум 6 символов)" : "Ваш пароль";
+  }
+  if (loginLabel) loginLabel.textContent = isRegister ? "Email" : "Email или ник";
+  if (loginInput) {
+    loginInput.autocomplete = isRegister ? "email" : "username";
+    loginInput.placeholder = isRegister ? "you@example.com" : "Email или ник";
   }
   if (hint) {
     hint.innerHTML = isRegister
@@ -110,6 +138,7 @@ function setAuthMode(mode) {
   }
 
   document.getElementById("auth-name-field")?.classList.toggle("hidden", !isRegister);
+  document.getElementById("auth-username-field")?.classList.toggle("hidden", !isRegister);
   document.getElementById("auth-role-field")?.classList.toggle("hidden", !isRegister);
   clearAuthError();
 
@@ -127,8 +156,11 @@ function showAuthScreen(message) {
   document.getElementById("logout-btn")?.classList.add("hidden");
   const settingsUser = document.getElementById("settings-user");
   if (settingsUser) settingsUser.textContent = "";
+  stopInvitesPolling();
   setAuthMode(authMode);
   if (message) showAuthError(message);
+  captchaId = "";
+  loadCaptcha();
 }
 
 function hideAuthScreen() {
@@ -140,9 +172,12 @@ function hideAuthScreen() {
 
 function forceLogout(message) {
   try { window.SCSApi && window.SCSApi.logout(); } catch {}
+  stopInvitesPolling();
   currentUser = null;
   myWorks = [];
+  sharedWorks = [];
   publicWorks = [];
+  invites = [];
   editingProfile = false;
   showAuthScreen(message || "");
 }
@@ -150,9 +185,12 @@ function forceLogout(message) {
 function logout() {
   if (!confirm("Выйти из аккаунта?")) return;
   try { window.SCSApi && window.SCSApi.logout(); } catch {}
+  stopInvitesPolling();
   currentUser = null;
   myWorks = [];
+  sharedWorks = [];
   publicWorks = [];
+  invites = [];
   editingProfile = false;
   authMode = "login";
   showAuthScreen();
@@ -163,15 +201,25 @@ async function submitAuth(e) {
   if (e) e.preventDefault();
   if (authBusy) return;
 
-  const email = (document.getElementById("auth-email")?.value || "").trim().toLowerCase();
+  const loginValue = (document.getElementById("auth-email")?.value || "").trim();
   const password = document.getElementById("auth-password")?.value || "";
   const name = (document.getElementById("auth-name")?.value || "").trim();
+  const username = (document.getElementById("auth-username")?.value || "").trim();
   const role = (document.getElementById("auth-role")?.value || "").trim();
+  const captchaAnswer = (document.getElementById("auth-captcha")?.value || "").trim();
+  const remember = Boolean(document.getElementById("auth-remember")?.checked);
   const isRegister = authMode === "register";
 
-  if (!email || email.indexOf("@") < 1) { showAuthError("Введите корректный email"); return; }
-  if (password.length < 6) { showAuthError("Пароль должен быть не короче 6 символов"); return; }
+  if (!loginValue) { showAuthError(isRegister ? "Введите email" : "Введите email или ник"); return; }
+  if (isRegister && loginValue.indexOf("@") < 1) { showAuthError("Введите корректный email"); return; }
   if (isRegister && !name) { showAuthError("Введите имя"); return; }
+  if (isRegister && !/^[A-Za-zА-Яа-яЁё0-9_-]{3,32}$/.test(username)) {
+    showAuthError("Ник: от 3 до 32 символов, только буквы, цифры, _ и -");
+    return;
+  }
+  if (password.length < 6) { showAuthError("Пароль должен быть не короче 6 символов"); return; }
+  if (!captchaAnswer) { showAuthError("Введите код с картинки"); return; }
+  if (!captchaId) { showAuthError("Код с картинки устарел — обновите его"); loadCaptcha(); return; }
   if (!window.SCSApi) { showAuthError("Клиент API не загружен. Обновите страницу."); return; }
 
   const submit = document.getElementById("auth-submit");
@@ -184,8 +232,23 @@ async function submitAuth(e) {
 
   try {
     const user = isRegister
-      ? await window.SCSApi.register(email, password, name, role || undefined)
-      : await window.SCSApi.login(email, password);
+      ? await window.SCSApi.register({
+          email: loginValue.toLowerCase(),
+          password,
+          name,
+          username,
+          role: role || undefined,
+          captchaId,
+          captchaAnswer,
+          remember
+        })
+      : await window.SCSApi.login({
+          login: loginValue,
+          password,
+          captchaId,
+          captchaAnswer,
+          remember
+        });
     currentUser = user;
 
     const next = getSafeNext();
@@ -196,6 +259,8 @@ async function submitAuth(e) {
     await enterApp();
   } catch (err) {
     showAuthError((err && err.message) || "Не удалось выполнить вход. Попробуйте ещё раз.");
+    captchaId = "";
+    loadCaptcha();
   } finally {
     authBusy = false;
     if (submit) {
@@ -219,7 +284,8 @@ async function enterApp() {
 
   const settingsUser = document.getElementById("settings-user");
   if (settingsUser && currentUser) {
-    settingsUser.textContent = `${currentUser.name || "Пользователь"}${currentUser.email ? " · " + currentUser.email : ""}`;
+    const uname = currentUser.username ? ` (@${currentUser.username})` : "";
+    settingsUser.textContent = `${currentUser.name || "Пользователь"}${uname}${currentUser.email ? " · " + currentUser.email : ""}`;
   }
   editingProfile = false;
 
@@ -233,8 +299,35 @@ async function enterApp() {
     showToast((err && err.message) || "Не удалось загрузить работы");
   }
 
+  startInvitesPolling();
   syncViewFromHash();
   checkBackend();
+}
+
+async function refreshInvitesOnly(options = {}) {
+  if (!currentUser || !window.SCSApi || !window.SCSApi.isLoggedIn()) return;
+  try {
+    const next = await window.SCSApi.listInvites();
+    const changed = JSON.stringify(next) !== JSON.stringify(invites);
+    if (!changed) return;
+    const hadNew = next.length > invites.length;
+    invites = next;
+    updateSidebar();
+    if (currentView === "shared") renderCurrentView();
+    if (hadNew && !options.silent) showToast("Новое приглашение к совместной работе");
+  } catch {}
+}
+
+function startInvitesPolling() {
+  stopInvitesPolling();
+  invitesTimer = setInterval(() => refreshInvitesOnly(), 20000);
+}
+
+function stopInvitesPolling() {
+  if (invitesTimer) {
+    clearInterval(invitesTimer);
+    invitesTimer = null;
+  }
 }
 
 /* === Профиль === */
@@ -242,6 +335,7 @@ function getProfileFromUser() {
   const u = currentUser || {};
   return {
     name: String(u.name || "Исследователь").trim() || "Исследователь",
+    username: String(u.username || "").trim(),
     role: String(u.role || "Личный кабинет · SCS Platform").trim() || "Личный кабинет · SCS Platform",
     bio: String(u.bio || "").trim(),
     email: String(u.email || "").trim()
@@ -250,7 +344,6 @@ function getProfileFromUser() {
 
 function updateSidebar() {
   const profile = getProfileFromUser();
-  const publicOwn = myWorks.filter(w => !w.isPrivate);
 
   const setText = (id, text) => {
     const el = document.getElementById(id);
@@ -263,13 +356,13 @@ function updateSidebar() {
   setText("nav-count-profile", String(myWorks.length));
   setText("nav-count-recent", String(Math.min(publicWorks.length, 10)));
   setText("nav-count-archive", String(publicWorks.length));
+  setText("nav-count-shared", String(sharedWorks.length + invites.length));
 
   document.getElementById("sidebar-profile-card")?.classList.toggle("active", currentView === "profile");
   document.getElementById("nav-profile")?.classList.toggle("active", currentView === "profile");
   document.getElementById("nav-recent")?.classList.toggle("active", currentView === "recent");
   document.getElementById("nav-archive")?.classList.toggle("active", currentView === "archive");
-
-  void publicOwn;
+  document.getElementById("nav-shared")?.classList.toggle("active", currentView === "shared");
 }
 
 function toggleEditProfile(force) {
@@ -281,12 +374,17 @@ async function submitProfileEdit(e) {
   e.preventDefault();
   if (!window.SCSApi) return;
   const name = (document.getElementById("edit-profile-name")?.value || "").trim() || "Исследователь";
+  const username = (document.getElementById("edit-profile-username")?.value || "").trim();
   const role = (document.getElementById("edit-profile-role")?.value || "").trim();
   const bio = (document.getElementById("edit-profile-bio")?.value || "").trim();
+  if (!/^[A-Za-zА-Яа-яЁё0-9_-]{3,32}$/.test(username)) {
+    showToast("Ник: от 3 до 32 символов, только буквы, цифры, _ и -");
+    return;
+  }
   const btn = e.target.querySelector('button[type="submit"]');
   if (btn) btn.disabled = true;
   try {
-    currentUser = await window.SCSApi.updateProfile(name, role, bio);
+    currentUser = await window.SCSApi.updateProfile(name, role, bio, username);
     editingProfile = false;
     renderCurrentView();
     showToast("Профиль обновлён");
@@ -299,28 +397,66 @@ async function submitProfileEdit(e) {
 /* === Работы === */
 async function refreshWorks() {
   if (!window.SCSApi) throw new Error("Клиент API не загружен");
-  const [mine, archive] = await Promise.all([
+  const [mine, shared, archive, inv] = await Promise.all([
     window.SCSApi.listWorks({ scope: "mine" }),
-    window.SCSApi.listWorks({ scope: "archive", sort: "newest" })
+    window.SCSApi.listWorks({ scope: "shared", sort: "newest" }),
+    window.SCSApi.listWorks({ scope: "archive", sort: "newest" }),
+    window.SCSApi.listInvites()
   ]);
   myWorks = Array.isArray(mine) ? mine : [];
+  sharedWorks = Array.isArray(shared) ? shared : [];
   publicWorks = Array.isArray(archive) ? archive : [];
+  invites = Array.isArray(inv) ? inv : [];
 }
 
 function findCachedWork(id) {
-  return myWorks.find(w => w.id === id) || publicWorks.find(w => w.id === id) || null;
+  return myWorks.find(w => w.id === id) || sharedWorks.find(w => w.id === id) || publicWorks.find(w => w.id === id) || null;
 }
 
 function isPresentationWork(work) {
   return Boolean(work && (work.type === "presentation" || work.deck));
 }
 
+function isSimulationWork(work) {
+  return Boolean(work && (work.type === "simulation" || work.sims));
+}
+
 function openWorkInEditor(id) {
   const work = findCachedWork(id);
   if (isPresentationWork(work)) {
     window.location.href = `presentations/slides.html?work=${encodeURIComponent(id)}`;
+  } else if (isSimulationWork(work)) {
+    window.location.href = `simulations/simulations.html?work=${encodeURIComponent(id)}`;
   } else {
     window.location.href = `editor.html?work=${encodeURIComponent(id)}`;
+  }
+}
+
+function openWorkShare(id) {
+  if (window.SCSCollab) window.SCSCollab.openShareModal(id);
+}
+
+async function acceptInvite(inviteId) {
+  if (!window.SCSApi) return;
+  try {
+    await window.SCSApi.acceptInvite(inviteId);
+    showToast("Приглашение принято — работа добавлена в «Общие со мной»");
+    await refreshWorks();
+    renderCurrentView();
+  } catch (err) {
+    handleApiError(err, "Не удалось принять приглашение");
+  }
+}
+
+async function declineInvite(inviteId) {
+  if (!window.SCSApi) return;
+  try {
+    await window.SCSApi.declineInvite(inviteId);
+    await refreshWorks();
+    renderCurrentView();
+    showToast("Приглашение отклонено");
+  } catch (err) {
+    handleApiError(err, "Не удалось отклонить приглашение");
   }
 }
 
@@ -413,31 +549,46 @@ function getWorkSlidesCount(work) {
   return Number.isFinite(n) && n > 0 ? n : 1;
 }
 
+function getWorkSimsCount(work) {
+  if (Array.isArray(work.sims) && work.sims.length) return work.sims.length;
+  const n = Number(work.simsCount);
+  return Number.isFinite(n) && n > 0 ? n : 1;
+}
+
 function buildWorkCardHtml(work, inProfile) {
   const isPres = isPresentationWork(work);
+  const isSim = isSimulationWork(work);
   const countLabel = isPres
     ? `Слайдов: ${getWorkSlidesCount(work)}`
-    : `Листов: ${getWorkPagesCount(work)}`;
+    : (isSim ? `Симуляций: ${getWorkSimsCount(work)}` : `Листов: ${getWorkPagesCount(work)}`);
   const excerpt = work.excerpt || (isPres
     ? "Презентация SCS"
-    : htmlToPlainText((work.pages && work.pages[0]) || "").slice(0, 220) || "Документ SCS");
-  const typeBadge = isPres ? `<span class="post-tag">Презентация</span>` : "";
+    : (isSim ? "Симуляция SCS" : htmlToPlainText((work.pages && work.pages[0]) || "").slice(0, 220) || "Документ SCS"));
+  const typeBadge = isPres
+    ? `<span class="post-tag">Презентация</span>`
+    : (isSim ? `<span class="post-tag">Симуляция</span>` : "");
   const visBadge = work.isPrivate
     ? `<span class="vis-badge private">Приватная</span>`
     : `<span class="vis-badge public">Публичная</span>`;
   const tagBadge = work.tag ? `<span class="post-tag">${esc(work.tag)}</span>` : "";
+  const sharedBadge = work.isShared ? `<span class="post-tag">Соавтор</span>` : "";
   const idArg = esc(work.id);
-  const ownWork = inProfile || Boolean(currentUser && work.authorId === currentUser.id);
+  const isOwner = Boolean(currentUser && work.authorId === currentUser.id);
 
-  const ownActions = ownWork
+  const ownerActions = isOwner
     ? `
       ${inProfile ? `<button type="button" class="btn sm ${work.isPrivate ? "subtle-accent" : "warn"}" onclick="toggleWorkPrivacy('${idArg}')">
         ${work.isPrivate ? "Сделать публичной" : "Сделать приватной"}
       </button>` : ""}
+      <button type="button" class="btn sm subtle-accent" onclick="openWorkShare('${idArg}')">Соавторы</button>
       <button type="button" class="btn sm" onclick="duplicateWork('${idArg}')">Копия</button>
       <button type="button" class="btn sm danger" onclick="deleteWork('${idArg}')">Удалить</button>
     `
-    : "";
+    : (work.isShared
+      ? `<button type="button" class="btn sm" onclick="duplicateWork('${idArg}')">Копия</button>`
+      : "");
+
+  const openLabel = isPres ? "Открыть слайды" : (isSim ? "Открыть симуляцию" : "Открыть в редакторе");
 
   const footerHtml = inProfile
     ? `
@@ -447,16 +598,16 @@ function buildWorkCardHtml(work, inProfile) {
         </span>
         <div class="post-actions">
           <button type="button" class="btn sm primary" onclick="openWorkInEditor('${idArg}')">Открыть</button>
-          ${ownActions}
+          ${ownerActions}
         </div>
       </div>
     `
     : `
       <div class="post-footer">
-        <span class="post-visibility-note">${countLabel}</span>
+        <span class="post-visibility-note">${countLabel}${work.isShared ? " · общая работа" : ""}</span>
         <div class="post-actions">
-          <button type="button" class="btn sm subtle-accent" onclick="openWorkInEditor('${idArg}')">${isPres ? "Открыть слайды" : "Открыть в редакторе"}</button>
-          ${ownActions}
+          <button type="button" class="btn sm subtle-accent" onclick="openWorkInEditor('${idArg}')">${openLabel}</button>
+          ${ownerActions}
         </div>
       </div>
     `;
@@ -467,6 +618,7 @@ function buildWorkCardHtml(work, inProfile) {
         <span>${esc(work.author || "Автор")} · ${formatDate(work.updatedAt)} · ${countLabel}</span>
         <span class="meta-badges">
           ${typeBadge}
+          ${sharedBadge}
           ${tagBadge}
           ${inProfile ? visBadge : ""}
         </span>
@@ -478,8 +630,30 @@ function buildWorkCardHtml(work, inProfile) {
   `;
 }
 
+function buildInviteCardHtml(inv) {
+  const from = inv.from || {};
+  const typeLabel = inv.workType === "presentation" ? "Презентация" : (inv.workType === "simulation" ? "Симуляция" : "Документ");
+  return `
+    <article class="post-card invite-card">
+      <div class="post-meta">
+        <span>Приглашение от ${esc(from.name || "пользователя")}${from.username ? " (@" + esc(from.username) + ")" : ""} · ${formatDate(inv.createdAt)}</span>
+        <span class="meta-badges"><span class="post-tag">${typeLabel}</span></span>
+      </div>
+      <h2 class="post-title" style="cursor:default;">${esc(inv.workTitle || "Без названия")}</h2>
+      <p class="post-excerpt">Вас приглашают работать над этой работой вместе в реальном времени.</p>
+      <div class="post-footer">
+        <span class="post-visibility-note">Роль: соавтор (редактирование)</span>
+        <div class="post-actions">
+          <button type="button" class="btn sm primary" onclick="acceptInvite('${esc(inv.id)}')">Принять</button>
+          <button type="button" class="btn sm danger" onclick="declineInvite('${esc(inv.id)}')">Отклонить</button>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
 function getFilteredWorksForView() {
-  const source = currentView === "profile" ? myWorks : publicWorks;
+  const source = currentView === "profile" ? myWorks : (currentView === "shared" ? sharedWorks : publicWorks);
   const q = searchQuery.trim().toLowerCase();
   let list = source.slice();
 
@@ -527,6 +701,9 @@ function renderWorksListOnly() {
     if (searchQuery.trim() || (currentView === "archive" && archiveTagFilter)) {
       title = "Ничего не найдено";
       desc = "Попробуйте изменить поисковый запрос или сбросить фильтр по тегу.";
+    } else if (currentView === "shared") {
+      title = "Общих работ пока нет";
+      desc = "Когда другой пользователь пригласит вас в соавторы, приглашение появится здесь. Приглашения также приходят по нику или email из окна «Соавторы» в редакторе.";
     } else if (inProfile && profileFilter === "private") {
       title = "Приватных работ пока нет";
       desc = "Вы можете скрыть любую работу кнопкой «Сделать приватной» или сразу сохранить её приватно в редакторе.";
@@ -572,6 +749,10 @@ function renderCurrentView() {
             <input type="text" id="edit-profile-name" class="text-input" value="${esc(profile.name)}" required />
           </label>
           <label class="field-group">
+            <span>Ник (уникальный, 3–32 символа)</span>
+            <input type="text" id="edit-profile-username" class="text-input" value="${esc(profile.username)}" maxlength="32" required />
+          </label>
+          <label class="field-group">
             <span>Статус / Группа / Кафедра</span>
             <input type="text" id="edit-profile-role" class="text-input" value="${esc(profile.role)}" />
           </label>
@@ -605,7 +786,7 @@ function renderCurrentView() {
           <div class="profile-identity">
             <div class="profile-hero-avatar">${esc(getInitials(profile.name))}</div>
             <div>
-              <div class="profile-hero-name">${esc(profile.name)}</div>
+              <div class="profile-hero-name">${esc(profile.name)}${profile.username ? ` <span style="font-size:13px;color:var(--text-muted);font-weight:500;">@${esc(profile.username)}</span>` : ""}</div>
               <div class="profile-hero-role">${esc(profile.role || "Личный кабинет")}${profile.email ? ` · ${esc(profile.email)}` : ""}</div>
               ${profile.bio ? `<div class="profile-hero-bio">${esc(profile.bio)}</div>` : ""}
             </div>
@@ -634,6 +815,26 @@ function renderCurrentView() {
         </div>
       </div>
 
+      <div class="feed" id="works-list"></div>
+    `;
+  } else if (currentView === "shared") {
+    const invitesHtml = invites.length
+      ? `<h2 style="font-size:15px;font-weight:700;margin:0 0 10px;">Приглашения (${invites.length})</h2>
+         <div class="feed" style="margin-bottom:22px;">${invites.map(buildInviteCardHtml).join("")}</div>`
+      : "";
+    container.innerHTML = `
+      <div class="view-header">
+        <div>
+          <h1>Общие со мной</h1>
+          <div class="view-subtitle">Работы, к которым у вас есть доступ соавтора, и входящие приглашения</div>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn" onclick="switchView('profile')">Мои работы</button>
+          <a class="btn primary" href="editor.html?new=1">+ Новая работа</a>
+        </div>
+      </div>
+      ${invitesHtml}
+      ${sharedWorks.length ? `<h2 style="font-size:15px;font-weight:700;margin:0 0 10px;">Общие работы (${sharedWorks.length})</h2>` : ""}
       <div class="feed" id="works-list"></div>
     `;
   } else if (currentView === "archive") {
@@ -690,7 +891,7 @@ function renderCurrentView() {
 }
 
 function switchView(view, skipHash = false) {
-  if (!["recent", "archive", "profile"].includes(view)) view = "recent";
+  if (!["recent", "archive", "profile", "shared"].includes(view)) view = "recent";
   currentView = view;
   searchQuery = "";
   if (!skipHash) {
@@ -701,7 +902,7 @@ function switchView(view, skipHash = false) {
 
 function syncViewFromHash() {
   const h = (window.location.hash || "").replace(/^#/, "").toLowerCase();
-  if (h === "profile" || h === "archive" || h === "recent") {
+  if (h === "profile" || h === "archive" || h === "recent" || h === "shared") {
     switchView(h, true);
   } else {
     switchView("recent", true);
@@ -709,6 +910,7 @@ function syncViewFromHash() {
 }
 
 window.addEventListener("hashchange", syncViewFromHash);
+window.addEventListener("focus", () => { refreshInvitesOnly(); });
 
 /* === Настройки и тема === */
 function toggleSettings(e) {
@@ -756,6 +958,7 @@ async function checkBackend() {
 /* === Запуск === */
 async function init() {
   applyTheme(localStorage.getItem("scs-theme") === "light");
+  document.getElementById("auth-captcha-img")?.addEventListener("click", loadCaptcha);
 
   if (!window.SCSApi) {
     showAuthScreen("Не удалось загрузить модуль авторизации (shared/api-auth.js). Обновите страницу.");

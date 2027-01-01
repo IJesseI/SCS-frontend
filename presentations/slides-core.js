@@ -18,6 +18,7 @@
   let selectedIds = [];
   let activeWorkId = null;
   let activeWorkPrivate = false;
+  let activeWorkAccessRole = "owner"; // "owner" | "editor"
   let undoStack = [];
   let redoStack = [];
   let lastCoalesceKey = null;
@@ -344,7 +345,8 @@
       slideSize: getSlideSize(activeSlide, deck),
       selectedIds: [...selectedIds],
       activeWorkId,
-      activeWorkPrivate
+      activeWorkPrivate,
+      accessRole: activeWorkAccessRole
     };
   }
 
@@ -1046,6 +1048,23 @@
     localStorage.setItem(STORAGE_WORKS_KEY, JSON.stringify(list));
   }
 
+  function buildCollabSnapshot() {
+    return {
+      title: String(deck?.title || "").trim() || "Без названия",
+      tag: String(deck?.tag || "").trim(),
+      payload: deck ? { deck: clone(deck), slidesCount: deck.slides.length, themeId: deck.themeId } : {}
+    };
+  }
+
+  function applyCollabSnapshot(snap) {
+    if (!snap || !snap.payload || !snap.payload.deck) return;
+    loadDeck(snap.payload.deck, {
+      resetHistory: true,
+      workId: activeWorkId,
+      isPrivate: activeWorkPrivate
+    });
+  }
+
   // Общие пресеты и папки с editor.html
   function loadSharedPresets() {
     try {
@@ -1286,16 +1305,29 @@
     }
 
     if (record && global.SCSApi && global.SCSApi.isLoggedIn()) {
-      global.SCSApi.saveWork(global.SCSApi.toApiWork(record))
-        .catch(err => {
-          const redirected = handleCloudError(err, silent);
-          if (!redirected && silent) emit("saved", { mode: "draft", at: Date.now() });
-        });
+      const collabLive = global.SCSCollab && global.SCSCollab.isConnected() && global.SCSCollab.getWorkId() === record.id;
+      if (collabLive) {
+        global.SCSCollab.notifyLocalChange(true);
+      } else {
+        global.SCSApi.saveWork(global.SCSApi.toApiWork(record))
+          .then(() => {
+            if (activeWorkId === record.id) emit("work-saved", { id: record.id });
+          })
+          .catch(err => {
+            const redirected = handleCloudError(err, silent);
+            if (!redirected && silent) emit("saved", { mode: "draft", at: Date.now() });
+          });
+      }
     }
     return record;
   }
 
   function togglePrivacy() {
+    if (activeWorkAccessRole !== "owner") {
+      emit("error", { message: "Менять приватность презентации может только её владелец" });
+      emit("privacy", { isPrivate: activeWorkPrivate, hasWork: Boolean(activeWorkId) });
+      return activeWorkPrivate;
+    }
     activeWorkPrivate = !activeWorkPrivate;
     if (activeWorkId) saveToProfile(activeWorkPrivate, false, true);
     else saveDraft(true);
@@ -1316,6 +1348,7 @@
     activeView = { kind: "deck", deckId: deck.id };
     if (opts.workId !== undefined) activeWorkId = opts.workId;
     if (opts.isPrivate !== undefined) activeWorkPrivate = Boolean(opts.isPrivate);
+    if (opts.accessRole !== undefined) activeWorkAccessRole = opts.accessRole;
     syncCurrentDeckIntoTabs();
     saveDraft(true);
     emit("view", activeView);
@@ -1329,7 +1362,8 @@
   function createNewDeck(themeId = "scs-dark") {
     activeWorkId = null;
     activeWorkPrivate = false;
-    return loadDeck(buildStarterDeck(themeId), { resetHistory: true, workId: null, isPrivate: false });
+    activeWorkAccessRole = "owner";
+    return loadDeck(buildStarterDeck(themeId), { resetHistory: true, workId: null, isPrivate: false, accessRole: "owner" });
   }
 
   async function initFromStorageOrUrl() {
@@ -1344,7 +1378,8 @@
         return loadDeck(localFound.deck, {
           resetHistory: true,
           workId: localFound.id,
-          isPrivate: Boolean(localFound.isPrivate)
+          isPrivate: Boolean(localFound.isPrivate),
+          accessRole: localFound.accessRole || "owner"
         });
       }
 
@@ -1356,7 +1391,8 @@
             return loadDeck(found.deck, {
               resetHistory: true,
               workId: found.id,
-              isPrivate: Boolean(found.isPrivate)
+              isPrivate: Boolean(found.isPrivate),
+              accessRole: found.accessRole || "editor"
             });
           }
           emit("error", { message: "Работа не найдена или не является презентацией" });
@@ -1424,6 +1460,11 @@
     return clone(deck);
   }
 
+  function setAccessRole(role) {
+    activeWorkAccessRole = role === "owner" ? "owner" : "editor";
+    emit("privacy", { isPrivate: activeWorkPrivate, hasWork: Boolean(activeWorkId) });
+  }
+
   global.SCSSlidesCore = {
     STORAGE_DRAFT_KEY,
     STORAGE_TABS_KEY,
@@ -1449,6 +1490,9 @@
     createNewDeck,
     loadDeck,
     exportDeckJSON,
+    buildCollabSnapshot,
+    applyCollabSnapshot,
+    setAccessRole,
     getState,
     getActiveSlide,
     getActiveSlideIndex,

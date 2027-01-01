@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../shared/latex.css?v=1" />
+  <link rel="stylesheet" href="../shared/collab.css?v=1" />
   <link rel="stylesheet" href="simulations.css?v=14" />
 </head>
 <body>
@@ -23,6 +24,8 @@
     </div>
 
     <div class="topbar-right">
+      <button type="button" class="flat-btn ghost" id="collab-share-btn" title="Пригласить соавторов и работать вместе в реальном времени">Соавторы <span id="collab-online" class="scs-collab-topbar-count"></span></button>
+      <button type="button" class="flat-btn primary" id="btn-cloud-save" title="Сохранить проект симуляций в облако, чтобы открывать его с других устройств и приглашать соавторов">Сохранить в облако</button>
       <button type="button" class="flat-btn quantor-outline" id="btn-toggle-quantors-win" title="Открыть или скрыть отдельное окно палитры кванторов и логики">Окно кванторов</button>
       <button type="button" class="flat-btn accent-outline" id="btn-toggle-ops-win" title="Окно операторов, сравнений и греческого алфавита для вставки в поля блоков">Операторы</button>
       <button type="button" class="flat-btn accent-outline" id="btn-open-templates" title="Загрузить готовый пример из блоков">Шаблоны</button>
@@ -367,6 +370,8 @@
   <div class="toast" id="toast"></div>
 
   <script src="../config.js?v=2"></script>
+  <script src="../shared/api-auth.js?v=4"></script>
+  <script src="../shared/collab.js?v=1"></script>
   <script src="../shared/ai-chat.js?v=3"></script>
   <script src="quantors/quantor-core.js?v=7"></script>
   <script src="quantors/quantor-sets.js?v=2"></script>
@@ -376,6 +381,6 @@
   <script src="sims-engine.js?v=3"></script>
   <script src="sims-sandbox.js?v=11"></script>
   <script src="sims-blocks.js?v=18"></script>
-  <script src="sims-ui.js?v=18"></script>
+  <script src="sims-ui.js?v=19"></script>
 </body>
 </html>

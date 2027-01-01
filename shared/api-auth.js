@@ -1,4 +1,4 @@
-/* SCS Shared — Клиент авторизации, общих профилей и облачного архива (/api/auth, /api/users, /api/works) */
+/* SCS Shared — Клиент авторизации, общих профилей, приглашений и облачного архива (/api/auth, /api/users, /api/works) */
 (function (global) {
   const TOKEN_KEY = "scs-auth-token-v1";
   const USER_KEY = "scs-auth-user-v1";
@@ -8,20 +8,42 @@
   }
 
   function getToken() {
-    try { return localStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; }
+    try { return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; }
+  }
+
+  function isRemembered() {
+    try { return Boolean(localStorage.getItem(TOKEN_KEY)); } catch { return true; }
   }
 
   function getCachedUser() {
-    try { return JSON.parse(localStorage.getItem(USER_KEY) || "null"); } catch { return null; }
+    try {
+      const raw = localStorage.getItem(USER_KEY) || sessionStorage.getItem(USER_KEY) || "null";
+      return JSON.parse(raw);
+    } catch { return null; }
   }
 
-  function setSession(token, user) {
+  function setSession(token, user, remember = true) {
     try {
-      if (token) localStorage.setItem(TOKEN_KEY, token);
-      else localStorage.removeItem(TOKEN_KEY);
-      if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
-      else localStorage.removeItem(USER_KEY);
+      if (!token) {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(USER_KEY);
+        sessionStorage.removeItem(TOKEN_KEY);
+        sessionStorage.removeItem(USER_KEY);
+        return;
+      }
+      const primary = remember ? localStorage : sessionStorage;
+      const other = remember ? sessionStorage : localStorage;
+      primary.setItem(TOKEN_KEY, token);
+      if (user) primary.setItem(USER_KEY, JSON.stringify(user));
+      else primary.removeItem(USER_KEY);
+      other.removeItem(TOKEN_KEY);
+      other.removeItem(USER_KEY);
     } catch {}
+  }
+
+  function updateSessionUser(user) {
+    if (!user) return;
+    setSession(getToken(), user, isRemembered());
   }
 
   function logout() {
@@ -58,21 +80,27 @@
     return data;
   }
 
-  async function register(email, password, name, role = "Исследователь · SCS Platform") {
+  async function getCaptcha() {
+    return request("/auth/captcha");
+  }
+
+  async function register(payload) {
+    const { remember = true, ...body } = payload || {};
     const data = await request("/auth/register", {
       method: "POST",
-      body: JSON.stringify({ email, password, name, role })
+      body: JSON.stringify(body)
     });
-    setSession(data.token, data.user);
+    setSession(data.token, data.user, remember);
     return data.user;
   }
 
-  async function login(email, password) {
+  async function login(payload) {
+    const { remember = true, ...body } = payload || {};
     const data = await request("/auth/login", {
       method: "POST",
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify(body)
     });
-    setSession(data.token, data.user);
+    setSession(data.token, data.user, remember);
     return data.user;
   }
 
@@ -80,7 +108,7 @@
     if (!getToken()) return null;
     try {
       const data = await request("/auth/me");
-      setSession(getToken(), data.user);
+      updateSessionUser(data.user);
       return data.user;
     } catch (e) {
       if (e.status === 401) {
@@ -96,7 +124,8 @@
     const src = Object.assign({}, record || {}, overrides || {});
     const reserved = new Set([
       "id", "authorId", "author", "authorRole", "type",
-      "title", "tag", "excerpt", "isPrivate", "createdAt", "updatedAt"
+      "title", "tag", "excerpt", "isPrivate", "createdAt", "updatedAt",
+      "accessRole", "isShared", "pagesCount", "simsCount"
     ]);
     const payload = {};
     Object.keys(src).forEach(key => {
@@ -113,12 +142,14 @@
     };
   }
 
-  async function updateProfile(name, role, bio) {
+  async function updateProfile(name, role, bio, username) {
+    const body = { name, role, bio };
+    if (username !== undefined && username !== null) body.username = username;
     const data = await request("/profile", {
       method: "PUT",
-      body: JSON.stringify({ name, role, bio })
+      body: JSON.stringify(body)
     });
-    setSession(getToken(), data.user);
+    updateSessionUser(data.user);
     return data.user;
   }
 
@@ -165,10 +196,44 @@
     });
   }
 
+  /* === Приглашения и соавторы === */
+  async function listInvites() {
+    const data = await request("/invites");
+    return data.invites || [];
+  }
+
+  async function acceptInvite(inviteId) {
+    return request(`/invites/${encodeURIComponent(inviteId)}/accept`, { method: "POST" });
+  }
+
+  async function declineInvite(inviteId) {
+    return request(`/invites/${encodeURIComponent(inviteId)}/decline`, { method: "POST" });
+  }
+
+  async function listCollaborators(workId) {
+    return request(`/works/${encodeURIComponent(workId)}/collaborators`);
+  }
+
+  async function inviteToWork(workId, query, role = "editor") {
+    const data = await request(`/works/${encodeURIComponent(workId)}/invite`, {
+      method: "POST",
+      body: JSON.stringify({ query, role })
+    });
+    return data.invite;
+  }
+
+  async function removeCollaborator(workId, userId) {
+    return request(`/works/${encodeURIComponent(workId)}/collaborators/${encodeURIComponent(userId)}`, {
+      method: "DELETE"
+    });
+  }
+
   global.SCSApi = {
     getToken,
     getCachedUser,
     isLoggedIn: () => Boolean(getToken()),
+    isRemembered,
+    getCaptcha,
     register,
     login,
     logout,
@@ -181,6 +246,12 @@
     getWork,
     saveWork,
     setWorkPrivacy,
-    deleteWork
+    deleteWork,
+    listInvites,
+    acceptInvite,
+    declineInvite,
+    listCollaborators,
+    inviteToWork,
+    removeCollaborator
   };
 })(window);

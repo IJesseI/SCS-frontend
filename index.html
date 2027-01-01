@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="shared/collab.css?v=1" />
   <style>
     :root {
       --bg: #0b0f19;
@@ -582,6 +583,43 @@
       padding: 9px 11px;
     }
 
+    .auth-captcha-row { display: flex; gap: 8px; align-items: stretch; }
+    .auth-captcha-img {
+      width: 150px;
+      height: 52px;
+      flex-shrink: 0;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      overflow: hidden;
+    }
+    .auth-captcha-img svg { display: block; width: 100%; height: 100%; }
+    .auth-captcha-row .text-input { flex: 1; min-width: 0; }
+    .auth-captcha-refresh {
+      width: 40px;
+      flex-shrink: 0;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 18px;
+      cursor: pointer;
+    }
+    .auth-captcha-refresh:hover { border-color: var(--accent); color: var(--accent-text); }
+    .auth-remember {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    .auth-remember input { accent-color: var(--accent); }
+    .invite-card { border-left: 3px solid var(--accent); }
+
     .auth-hint {
       margin-top: 16px;
       font-size: 12.5px;
@@ -665,9 +703,13 @@
           <span>Имя</span>
           <input type="text" id="auth-name" class="text-input" autocomplete="name" maxlength="80" />
         </label>
+        <label class="field-group hidden" id="auth-username-field">
+          <span>Ник (уникальный, 3–32 символа: буквы, цифры, _ и -)</span>
+          <input type="text" id="auth-username" class="text-input" autocomplete="username" maxlength="32" />
+        </label>
         <label class="field-group">
-          <span>Email</span>
-          <input type="email" id="auth-email" class="text-input" autocomplete="email" placeholder="you@example.com" maxlength="160" required />
+          <span id="auth-email-label">Email или ник</span>
+          <input type="text" id="auth-email" class="text-input" autocomplete="username" placeholder="you@example.com" maxlength="160" required />
         </label>
         <label class="field-group">
           <span>Пароль</span>
@@ -676,6 +718,18 @@
         <label class="field-group hidden" id="auth-role-field">
           <span>Статус / группа / кафедра (необязательно)</span>
           <input type="text" id="auth-role" class="text-input" autocomplete="organization" maxlength="120" />
+        </label>
+        <div class="field-group">
+          <span>Проверка, что вы не робот</span>
+          <div class="auth-captcha-row">
+            <div class="auth-captcha-img" id="auth-captcha-img" title="Нажмите, чтобы обновить код"></div>
+            <input type="text" id="auth-captcha" class="text-input" autocomplete="off" maxlength="8" placeholder="Код с картинки" />
+            <button type="button" class="auth-captcha-refresh" onclick="loadCaptcha()" title="Обновить код" aria-label="Обновить код">↻</button>
+          </div>
+        </div>
+        <label class="auth-remember">
+          <input type="checkbox" id="auth-remember" checked />
+          <span>Запомнить меня на этом устройстве</span>
         </label>
         <div class="auth-error hidden" id="auth-error" role="alert"></div>
         <button type="submit" class="btn primary auth-submit" id="auth-submit">Войти</button>
@@ -742,6 +796,19 @@
         <span class="nav-count" id="nav-count-archive">0</span>
       </button>
 
+      <button class="nav-btn" id="nav-shared" onclick="switchView('shared')">
+        <span class="nav-btn-left">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+          </svg>
+          <span>Общие со мной</span>
+        </span>
+        <span class="nav-count" id="nav-count-shared">0</span>
+      </button>
+
       <button class="nav-btn" onclick="window.location.href='presentations/slides.html'">
         <span class="nav-btn-left">
           <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -782,7 +849,8 @@
   <div class="toast" id="toast"></div>
 
   <script src="config.js?v=2"></script>
-  <script src="shared/api-auth.js?v=3"></script>
-  <script src="index.js?v=3"></script>
+  <script src="shared/api-auth.js?v=4"></script>
+  <script src="shared/collab.js?v=1"></script>
+  <script src="index.js?v=4"></script>
 </body>
 </html>

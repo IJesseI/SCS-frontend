@@ -118,6 +118,84 @@ function togglePanelVisibility(panel) {
 
 let activeWorkId = null;
 let activeWorkPrivate = false;
+let activeWorkAccessRole = "owner"; // "owner" | "editor"
+
+/* === Совместная работа в реальном времени === */
+function buildEditorCollabSnapshot() {
+  const pagesEls = getPages();
+  const { headersFooters, bibliography, bibStyle, comments } = collectPerDocMeta();
+  return {
+    title: (docTitleEl.value || "").trim() || "Без названия",
+    tag: (docTagEl.value || "").trim(),
+    payload: {
+      pages: pagesEls.map(p => p.innerHTML),
+      landscapeFlags: pagesEls.map(p => Boolean(p.closest(".page-frame")?.classList.contains("page-landscape"))),
+      footnotes: pagesEls.map(p => p.closest(".page-paper")?.querySelector(".page-footnotes")?.innerHTML || ""),
+      headersFooters,
+      bibliography,
+      bibStyle,
+      comments
+    }
+  };
+}
+
+function applyEditorCollabSnapshot(snap) {
+  if (!snap || typeof snap !== "object") return;
+  const payload = snap.payload && typeof snap.payload === "object" ? snap.payload : {};
+  docTitleEl.value = typeof snap.title === "string" ? snap.title : (docTitleEl.value || "");
+  docTagEl.value = typeof snap.tag === "string" ? snap.tag : (docTagEl.value || "");
+
+  pagesStackEl.innerHTML = "";
+  const pages = Array.isArray(payload.pages) && payload.pages.length ? payload.pages : [""];
+  const flags = Array.isArray(payload.landscapeFlags) ? payload.landscapeFlags : [];
+  const notes = Array.isArray(payload.footnotes) ? payload.footnotes : [];
+  pages.forEach((html, i) => {
+    activePageEl = createPageElement(html);
+    if (flags[i]) activePageEl.closest(".page-frame")?.classList.add("page-landscape");
+    if (notes[i]) restorePageFootnotes(activePageEl, notes[i]);
+  });
+  activePageEl = getPages()[0] || null;
+  applyPerDocMeta(payload, true);
+  if (typeof window.syncHeadersFooters === "function") window.syncHeadersFooters();
+  updateStats();
+  updateWorkPrivacyButton();
+  saveDocumentDraft(true);
+  const saveStateEl = document.getElementById("save-state");
+  if (saveStateEl) saveStateEl.textContent = "Синхронизировано с соавторами";
+}
+
+function startEditorCollab(workId) {
+  if (!workId || !window.SCSCollab || !window.SCSApi || !window.SCSApi.isLoggedIn()) return;
+  if (window.SCSCollab.isActive() && window.SCSCollab.getWorkId() === workId) return;
+  window.SCSCollab.setupShareButton(workId, "collab-share-btn", "collab-online");
+  window.SCSCollab.connect({
+    workId,
+    getSnapshot: buildEditorCollabSnapshot,
+    applySnapshot: applyEditorCollabSnapshot,
+    onForbidden: () => {
+      activeWorkAccessRole = "editor";
+      updateWorkPrivacyButton();
+    },
+    onDeleted: () => {
+      activeWorkId = null;
+      window.SCSCollab.setupShareButton(null, "collab-share-btn", "collab-online");
+    },
+    onRevoked: () => {
+      activeWorkId = null;
+      window.SCSCollab.setupShareButton(null, "collab-share-btn", "collab-online");
+    },
+    onError: (msg) => {
+      if (msg && msg.message) showToast(msg.message);
+    }
+  });
+}
+
+function stopEditorCollab() {
+  if (window.SCSCollab) {
+    window.SCSCollab.disconnect();
+    window.SCSCollab.setupShareButton(null, "collab-share-btn", "collab-online");
+  }
+}
 
 /* === Авторизация === */
 function ensureAuthenticated() {
@@ -206,6 +284,12 @@ function saveProfileWorksList(list) {
 function updateWorkPrivacyButton() {
   const btn = document.getElementById("doc-privacy-btn");
   if (!btn) return;
+  if (activeWorkAccessRole !== "owner") {
+    btn.textContent = "Общая";
+    btn.classList.remove("is-active");
+    btn.title = "Вы соавтор этой работы: менять приватность и удалять её может только владелец";
+    return;
+  }
   btn.textContent = activeWorkPrivate ? "Приватная" : "Публичная";
   btn.classList.toggle("is-active", activeWorkPrivate);
   btn.title = activeWorkPrivate
@@ -214,6 +298,10 @@ function updateWorkPrivacyButton() {
 }
 
 async function toggleCurrentWorkPrivacy() {
+  if (activeWorkAccessRole !== "owner") {
+    showToast("Менять приватность работы может только её владелец");
+    return;
+  }
   const nextPrivate = !activeWorkPrivate;
   if (activeWorkId && window.SCSApi && window.SCSApi.isLoggedIn()) {
     try {
@@ -354,13 +442,19 @@ async function saveToLocalProfile(forcePrivate = null, createNew = false, silent
   }
 
   if (record && window.SCSApi && window.SCSApi.isLoggedIn()) {
-    try {
-      await window.SCSApi.saveWork(window.SCSApi.toApiWork(record));
-    } catch (err) {
-      if (err && err.status === 401) {
-        handleEditorAuthError(err);
-      } else if (!silent) {
-        showToast("Не удалось сохранить работу в облако: " + ((err && err.message) || "ошибка сети") + ". Работа сохранена локально.");
+    const collabLive = window.SCSCollab && window.SCSCollab.isConnected() && window.SCSCollab.getWorkId() === record.id;
+    if (collabLive) {
+      window.SCSCollab.notifyLocalChange(true);
+    } else {
+      try {
+        await window.SCSApi.saveWork(window.SCSApi.toApiWork(record));
+        if (activeWorkId === record.id) startEditorCollab(record.id);
+      } catch (err) {
+        if (err && err.status === 401) {
+          handleEditorAuthError(err);
+        } else if (!silent) {
+          showToast("Не удалось сохранить работу в облако: " + ((err && err.message) || "ошибка сети") + ". Работа сохранена локально.");
+        }
       }
     }
   }
@@ -4539,6 +4633,9 @@ function saveDocumentDraft(silent = false) {
         : "Не удалось сохранить документ в localStorage"
     );
   }
+  if (window.SCSCollab && window.SCSCollab.isActive()) {
+    window.SCSCollab.notifyLocalChange();
+  }
 }
 
 window.exportDocumentBackup = function () {
@@ -4687,6 +4784,8 @@ async function loadState() {
     if (found) {
       activeWorkId = found.id;
       activeWorkPrivate = Boolean(found.isPrivate);
+      const cachedUserId = window.SCSApi && window.SCSApi.getCachedUser && window.SCSApi.getCachedUser()?.id;
+      activeWorkAccessRole = found.accessRole || (found.authorId && cachedUserId && found.authorId !== cachedUserId ? "editor" : "owner");
       docTitleEl.value = found.title || "";
       docTagEl.value = found.tag || "";
       loadedPages = Array.isArray(found.pages) && found.pages.length ? found.pages : [""];
@@ -4756,6 +4855,10 @@ function showToast(message) {
 }
 
 applyTheme();
+docTitleEl?.addEventListener("input", () => saveDocumentDraft(true));
+docTagEl?.addEventListener("input", () => saveDocumentDraft(true));
 if (ensureAuthenticated()) {
-  loadState();
+  loadState().then(() => {
+    if (activeWorkId) startEditorCollab(activeWorkId);
+  });
 }
