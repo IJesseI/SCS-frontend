@@ -226,6 +226,7 @@
         if (ch === "≥") { tokens.push({ type: "OP", value: ">=", line: lineNo }); pos++; continue; }
         if (ch === "≤") { tokens.push({ type: "OP", value: "<=", line: lineNo }); pos++; continue; }
         if (ch === "≠" || ch === "≢") { tokens.push({ type: "OP", value: "!=", line: lineNo }); pos++; continue; }
+        if (ch === "≈") { tokens.push({ type: "OP", value: "≈", line: lineNo }); pos++; continue; }
         if (ch === "≡") { tokens.push({ type: "OP", value: "==", line: lineNo }); pos++; continue; }
         if (ch === "−" || ch === "–") { tokens.push({ type: "OP", value: "-", line: lineNo }); pos++; continue; }
         if (ch === "×" || ch === "·") { tokens.push({ type: "OP", value: "*", line: lineNo }); pos++; continue; }
@@ -599,7 +600,7 @@
       const comparators = [];
       while (true) {
         const t = peek();
-        if (t.type === "OP" && (["==", "!=", "<", "<=", ">", ">=", "⊆", "⊇"].includes(t.value) || (t.value === "=" && mathExprDepth > 0))) {
+        if (t.type === "OP" && (["==", "!=", "≈", "<", "<=", ">", ">=", "⊆", "⊇"].includes(t.value) || (t.value === "=" && mathExprDepth > 0))) {
           ops.push(t.value === "=" ? "==" : t.value); idx++; comparators.push(parseAdd()); continue;
         }
         if (matchKw("in")) { ops.push("in"); idx++; comparators.push(parseAdd()); continue; }
@@ -1067,6 +1068,13 @@
     if (Array.isArray(v)) return v.length > 0;
     if (typeof v === "object" && v.__scsDict) return Object.keys(v.map).length > 0;
     return true;
+  }
+
+  function approxEqual(a, b, tol = 1e-3) {
+    const x = Number(a), y = Number(b);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+    const scale = Math.max(1, Math.abs(x), Math.abs(y));
+    return Math.abs(x - y) <= tol * scale;
   }
 
   function makeDict(entries = []) {
@@ -1718,6 +1726,62 @@
       return ok;
     });
 
+    // Для непрерывного множества и условия вида f(x) ≈ g(x) ищем корень численно:
+    // это позволяет ε-квантору Гильберта находить недискретное значение, а не только пробную точку сетки.
+    function solveApproxEqualityWitness(dom, predNode, line) {
+      try {
+        if (!dom || dom.__scsType !== "MathSet" || !dom.isContinuous) return undefined;
+        if (!predNode) return undefined;
+        const isLambdaAst = predNode.type === "Lambda";
+        const isCallableObj = Boolean(predNode.__scsFunc);
+        if (!isLambdaAst && !isCallableObj) return undefined;
+        const params = predNode.params || [];
+        const body = isCallableObj ? predNode.exprBody : predNode.body;
+        if (!params.length || !body) return undefined;
+        if (body.type !== "Compare" || !Array.isArray(body.ops) || body.ops.length !== 1 || body.ops[0] !== "≈") return undefined;
+        const varName = params[0].name;
+        const parentScope = isCallableObj ? (predNode.closure || globalScope) : globalScope;
+        const evalSide = (node, x) => {
+          tick(line);
+          const childScope = { vars: Object.create(null), parent: parentScope };
+          childScope.vars[varName] = x;
+          return Number(evalExpr(node, childScope));
+        };
+        const diff = (x) => evalSide(body.left, x) - evalSide(body.comparators[0], x);
+        const rawPts = typeof dom.toArray === "function" ? dom.toArray() : [];
+        const pts = rawPts.map(Number).filter(Number.isFinite).sort((a, b) => a - b);
+        if (!pts.length) return null;
+        const tightZero = (v) => Number.isFinite(v) && Math.abs(v) <= 1e-12 * Math.max(1, Math.abs(v));
+        let prevX = pts[0], prevH = diff(prevX);
+        let bestX = prevX, bestAbs = Math.abs(prevH);
+        if (tightZero(prevH)) return prevX;
+        for (let i = 1; i < pts.length; i++) {
+          const curX = pts[i], curH = diff(curX);
+          const absH = Math.abs(curH);
+          if (Number.isFinite(curH) && absH < bestAbs) { bestAbs = absH; bestX = curX; }
+          if (tightZero(curH)) return curX;
+          if (Number.isFinite(prevH) && Number.isFinite(curH) && prevH !== 0 && curH !== 0 && (prevH < 0) !== (curH < 0)) {
+            let l = prevX, r = curX, hl = prevH;
+            for (let k = 0; k < 80; k++) {
+              const mid = 0.5 * (l + r);
+              const hm = diff(mid);
+              if (!Number.isFinite(hm)) break;
+              if ((hl < 0) !== (hm < 0)) r = mid;
+              else { l = mid; hl = hm; }
+            }
+            const root = 0.5 * (l + r);
+            if (typeof dom.has !== "function" || dom.has(root)) return root;
+          }
+          prevX = curX;
+          prevH = curH;
+        }
+        if (approxEqual(bestAbs, 0) && (typeof dom.has !== "function" || dom.has(bestX))) return bestX;
+        return null;
+      } catch {
+        return undefined;
+      }
+    }
+
     // 2. Классические кванторы (логика 1-го порядка)
     quantorsMod.forall = makeNative(([dom, pred], _kw, line) => requireQuantors(line).forall(dom, toJsPred(pred, line)));
     quantorsMod.exists = makeNative(([dom, pred], _kw, line) => requireQuantors(line).exists(dom, toJsPred(pred, line)));
@@ -1727,7 +1791,11 @@
     quantorsMod.forall_impl = makeNative(([dom, pA, pB], _kw, line) => requireQuantors(line).forall_impl(dom, toJsPred(pA, line), toJsPred(pB, line)));
     quantorsMod.exists_and = makeNative(([dom, pA, pB], _kw, line) => requireQuantors(line).exists_and(dom, toJsPred(pA, line), toJsPred(pB, line)));
     quantorsMod.iota = makeNative(([dom, pred], _kw, line) => requireQuantors(line).iota(dom, toJsPred(pred, line)));
-    quantorsMod.hilbert_eps = makeNative(([dom, pred], _kw, line) => requireQuantors(line).hilbert_eps(dom, toJsPred(pred, line)));
+    quantorsMod.hilbert_eps = makeNative(([dom, pred], _kw, line) => {
+      const solved = solveApproxEqualityWitness(dom, pred, line);
+      if (solved !== undefined && solved !== null) return solved;
+      return requireQuantors(line).hilbert_eps(dom, toJsPred(pred, line));
+    });
     quantorsMod.epsilon = quantorsMod.hilbert_eps;
     quantorsMod.eps = quantorsMod.hilbert_eps;
     quantorsMod.hilbert_epsilon = quantorsMod.hilbert_eps;
@@ -2569,6 +2637,7 @@
             let ok = false;
             if (op === "==") ok = equalVals(left, right);
             else if (op === "!=") ok = !equalVals(left, right);
+            else if (op === "≈") ok = approxEqual(left, right);
             else if (op === "<") ok = left < right;
             else if (op === "<=") ok = left <= right;
             else if (op === ">") ok = left > right;

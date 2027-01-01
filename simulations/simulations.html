@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../shared/latex.css?v=1" />
-  <link rel="stylesheet" href="simulations.css?v=7" />
+  <link rel="stylesheet" href="simulations.css?v=8" />
 </head>
 <body>
   <!-- Верхняя панель -->
@@ -24,6 +24,7 @@
 
     <div class="topbar-right">
       <button type="button" class="flat-btn quantor-outline" id="btn-toggle-quantors-win" title="Открыть или скрыть отдельное окно палитры кванторов и логики">Окно кванторов</button>
+      <button type="button" class="flat-btn accent-outline" id="btn-toggle-ops-win" title="Окно операторов, сравнений и греческого алфавита для вставки в поля блоков">Операторы</button>
       <button type="button" class="flat-btn accent-outline" id="btn-open-templates" title="Загрузить готовый пример из блоков">Шаблоны</button>
       <button type="button" class="flat-btn accent-outline" id="btn-run-chain" title="Запустить все связанные симуляции от входов к выходам">Цепочка</button>
       <button type="button" class="flat-btn primary" id="btn-run-active" title="Выполнить симуляцию в безопасной песочнице (Ctrl+Enter)">Запустить</button>
@@ -335,6 +336,22 @@
     <div class="qwin-footer muted">Наведите на любой квантор для пояснения и примера; перетащите на холст или нажмите +.</div>
   </aside>
 
+  <!-- Плавающее окно операторов и символов: вставка в активное поле блока в позицию курсора -->
+  <aside class="ops-window hidden" id="ops-window" aria-label="Окно операторов и символов">
+    <div class="ops-win-header" id="ops-window-drag">
+      <div class="ops-win-title-group">
+        <span class="ops-win-title">Операторы и символы</span>
+        <span class="ops-win-hint">клик — вставка в поле</span>
+      </div>
+      <div class="ops-win-actions">
+        <button type="button" class="flat-btn xs" id="btn-pin-ops-win" title="Зафиксировать окно" aria-pressed="false">Закрепить</button>
+        <button type="button" class="icon-close" id="btn-close-ops-win" title="Закрыть окно">&times;</button>
+      </div>
+    </div>
+    <div class="ops-win-body" id="ops-win-body"></div>
+    <div class="ops-win-resize" id="ops-window-resize" title="Изменить размер окна"></div>
+  </aside>
+
   <!-- Всплывающее пояснение и пример при наведении на квантор -->
   <div class="q-tooltip hidden" id="quantor-tooltip" role="tooltip"></div>
 
@@ -346,10 +363,10 @@
   <script src="quantors/quantor-sets.js?v=2"></script>
   <script src="quantors/quantor-solvers.js?v=3"></script>
   <script src="quantors/quantor-spatial.js?v=3"></script>
-  <script src="quantors/quantor-catalog.js?v=7"></script>
+  <script src="quantors/quantor-catalog.js?v=8"></script>
   <script src="sims-engine.js?v=3"></script>
-  <script src="sims-sandbox.js?v=8"></script>
-  <script src="sims-blocks.js?v=9"></script>
-  <script src="sims-ui.js?v=8"></script>
+  <script src="sims-sandbox.js?v=9"></script>
+  <script src="sims-blocks.js?v=10"></script>
+  <script src="sims-ui.js?v=9"></script>
 </body>
 </html>

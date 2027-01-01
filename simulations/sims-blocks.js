@@ -404,9 +404,7 @@
         code = code.split(`{${pName}}`).join(String(f[pName] ?? "0"));
       }
       for (const ln of code.split("\n")) lines.push(pad + ln);
-      return lines;
-    }
-
+    } else {
     switch (blk.type) {
       case "var_set":
         lines.push(`${pad}${f.name || "x"} = ${f.expr || "0"}`);
@@ -588,6 +586,21 @@
           lines.push(`${pad}${f.code || "pass"}`);
         }
         break;
+      }
+    }
+    }
+
+    // Любой блок может содержать вложенные блоки: для C-контейнеров они уже
+    // обработаны внутри switch выше, для остальных выполняются после родителя.
+    const defForNest = BLOCK_DEFS[blk.type];
+    const handledContainer = (
+      blk.type === "repeat_n" || blk.type === "for_range" || blk.type === "while_cond" ||
+      blk.type === "if_block" || blk.type === "if_else_block" ||
+      Boolean(defForNest && defForNest.isContainer) || Boolean(cDef && cDef.isContainer)
+    );
+    if (!handledContainer && Array.isArray(blk.children) && blk.children.length) {
+      for (const ch of blk.children) {
+        lines.push(...blockToLines(ch, indent, customDefs));
       }
     }
     return lines;
@@ -1152,7 +1165,7 @@
 - Язык кванторов, множеств и логики Q (quantors, 88 операторов): произвольные множества A = Q.math_set("{x | x >= π}") (поддерживает {x | P(x)}, {x ∈ ℤ | P(x)}, [π, ∞), {1, 2, 3}, ∅), Q.set_builder(ℝ, lambda x: ...), Q.universe("R"|"R+"|"Z"|"N"|"N0"|"Q"|"empty"), Q.math_interval(lo, hi, lo_closed, hi_closed), Q.is_in, Q.not_in, Q.is_subset, Q.set_eq, Q.set_complement, Q.set_symdiff, Q.cartesian, Q.powerset, Q.cardinality; предзаданы универсумы ℝ, ℝ⁺, ℤ, ℕ, ℕ₀, ℚ, ∅ и константы π, ∞ (oo), а также Unicode-операторы ≥, ≤, ≠, ∧, ∨, ¬, ∈, ∉; логика Q.neg, Q.conj, Q.disj, Q.impl, Q.equiv, Q.xor, Q.nand, Q.nor, Q.nimpl, Q.conv_impl, Q.big_and, Q.big_or; классические Q.forall, Q.exists, Q.not_exists, Q.exists_unique, Q.at_most_one, Q.forall_impl, Q.exists_and, Q.iota, Q.hilbert_eps (алиасы Q.epsilon, Q.eps, Q.hilbert_epsilon, ε), Q.forall2, Q.forall_exists; кардинальные Q.count_where, Q.at_least, Q.at_most, Q.exactly, Q.between_count, Q.most, Q.majority, Q.parity_mod, Q.hartig, Q.more_than; множества Q.filter, Q.sum, Q.prod, Q.subset_pred, Q.disjoint_pred, Q.map_set, Q.set_union, Q.set_inter, Q.set_diff; вероятность Q.prob, Q.cond_prob, Q.almost_all, Q.expect, Q.variance, Q.stddev, Q.quantile, Q.entropy, Q.sample; оптимизация interval(lo, hi, steps), Q.argmax, Q.argmin, Q.max_of, Q.min_of, Q.best_response, Q.fix(...)["state"], Q.pareto, Q.is_monotone, Q.integrate; темпоральные Q.globally, Q.eventually, Q.next, Q.until, Q.weak_until, Q.release, Q.eventually_always, Q.always_eventually; пространственные Q.neighbors, Q.nearest, Q.ball, Q.grad, Q.laplacian, Q.diameter.
 - get_upstream() — получить данные из связанной симуляции.
 - Математика: sin, cos, sqrt, exp, log, pi, random.uniform(a, b), random.randint(a, b), random.gauss(mu, s), abs, min, max, round, sum, len, all, any, lambda.
-- В формулах и условиях блоков можно писать математические операторы: = (равно), ≠, ≥, ≤, >, <, +, −, ×, ÷, ^ (степень), ∧, ∨, ¬, ∈, ∉, ⇒ (импликация), ←, ↔, ⊆, ⊇ — песочница нормализует их в Python.
+- В формулах и условиях блоков можно писать математические операторы: = (равно), ≠, ≈ (приближённое равенство), ≥, ≤, >, <, +, −, ×, ÷, ^ (степень), ∧, ∨, ¬, ∈, ∉, ⇒ (импликация), ←, ↔, ⊆, ⊇ — песочница нормализует их в Python.
 
 ВАЖНО:
 - НЕ используй запрещённые импорты (os, sys, subprocess, open, eval, exec).

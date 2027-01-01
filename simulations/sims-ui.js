@@ -19,6 +19,10 @@
   let activeQuantorSubcat = "logic";
   let quantorsQuery = "";
   let quantorsWinOpen = false;
+  let opsWinOpen = false;
+  let opsWinPinned = false;
+  let opsWinManuallyClosed = false;
+  let lastEditTarget = null;
   let leftTab = "palette";       // "palette" | "quantors" | "chain"
   let centerMode = "blocks";     // "blocks" | "ai"
   let outputMode = "visual";     // "visual" | "text" | "split"
@@ -1090,6 +1094,73 @@
     else hideQuantorTooltip();
   }
 
+  /* === Плавающее окно операторов, сравнений и греческого алфавита === */
+  const OPS_WIN_GROUPS = [
+    { title: "Арифметика", items: ["+", "−", "×", "÷", "·", "^", "**", "//", "%", "(", ")"] },
+    { title: "Сравнения и отношения", items: ["=", "==", "≠", "≈", ">", "<", "≥", "≤", "∈", "∉", "⊆", "⊇", "≡"] },
+    { title: "Логика", items: ["∧", "∨", "¬", "⇒", "←", "↔"] },
+    { title: "Греческий алфавит", items: ["α", "β", "γ", "δ", "ε", "ζ", "η", "θ", "ι", "κ", "λ", "μ", "ν", "ξ", "π", "ρ", "σ", "τ", "υ", "φ", "χ", "ψ", "ω", "Γ", "Δ", "Θ", "Λ", "Ξ", "Π", "Σ", "Φ", "Ψ", "Ω", "∞"] }
+  ];
+
+  function setOpsWindowOpen(open) {
+    opsWinOpen = Boolean(open);
+    const win = document.getElementById("ops-window");
+    const btn = document.getElementById("btn-toggle-ops-win");
+    win?.classList.toggle("hidden", !opsWinOpen);
+    btn?.classList.toggle("active", opsWinOpen);
+  }
+
+  function setOpsWindowPinned(pinned) {
+    opsWinPinned = Boolean(pinned);
+    const win = document.getElementById("ops-window");
+    const btn = document.getElementById("btn-pin-ops-win");
+    win?.classList.toggle("is-pinned", opsWinPinned);
+    if (btn) {
+      btn.classList.toggle("active", opsWinPinned);
+      btn.textContent = opsWinPinned ? "Закреплено" : "Закрепить";
+      btn.title = opsWinPinned ? "Открепить окно (разрешить перемещение и изменение размера)" : "Зафиксировать окно";
+      btn.setAttribute("aria-pressed", opsWinPinned ? "true" : "false");
+    }
+    try { localStorage.setItem("scs-ops-win-pinned", opsWinPinned ? "1" : "0"); } catch {}
+  }
+
+  function renderOpsWindowContent() {
+    const body = document.getElementById("ops-win-body");
+    if (!body || body.dataset.ready === "1") return;
+    body.innerHTML = OPS_WIN_GROUPS.map(group => `
+      <div class="ops-group">
+        <div class="ops-group-title">${esc(group.title)}</div>
+        <div class="ops-grid">
+          ${group.items.map(sym => `<button type="button" class="ops-sym-btn" data-sym="${esc(sym)}" title="Вставить ${esc(sym)}">${esc(sym)}</button>`).join("")}
+        </div>
+      </div>
+    `).join("");
+    body.dataset.ready = "1";
+    body.querySelectorAll(".ops-sym-btn").forEach(btn => {
+      // Не забираем фокус у поля блока — курсор остаётся на месте вставки
+      btn.addEventListener("mousedown", (e) => e.preventDefault());
+      btn.addEventListener("click", () => insertAtCursor(btn.dataset.sym || ""));
+    });
+  }
+
+  function insertAtCursor(text) {
+    const isEditable = (el) => Boolean(el && el.isConnected && (
+      (el.matches && el.matches(".ws-pill-input")) || el.id === "sim-code-editor"
+    ));
+    let target = isEditable(document.activeElement) ? document.activeElement : (isEditable(lastEditTarget) ? lastEditTarget : null);
+    if (!target) {
+      showToast("Кликните в поле блока, чтобы вставить символ");
+      return;
+    }
+    const val = String(target.value ?? "");
+    const start = typeof target.selectionStart === "number" ? target.selectionStart : val.length;
+    const end = typeof target.selectionEnd === "number" ? target.selectionEnd : start;
+    target.value = val.slice(0, start) + text + val.slice(end);
+    const pos = start + text.length;
+    try { target.focus(); target.setSelectionRange(pos, pos); } catch {}
+    target.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
   function renderPalette() {
     const catWrap = document.getElementById("palette-categories");
     const listWrap = document.getElementById("palette-blocks");
@@ -1366,7 +1437,7 @@
       clearDropHighlights();
     });
 
-    // Внутренний слот C-блока (циклы / если)
+    // Внутренний слот C-блока (циклы / если) или вложенные блоки для любого другого блока
     if (isContainer) {
       wrap.appendChild(buildSlotElement(blk, "children", sim, "Перетащите блоки внутрь..."));
       if (hasElse) {
@@ -1379,6 +1450,11 @@
       const cap = document.createElement("div");
       cap.className = "ws-c-cap";
       wrap.appendChild(cap);
+    } else {
+      const nestSlot = buildSlotElement(blk, "children", sim, "＋ вложить блок");
+      nestSlot.classList.add("ws-nest-body");
+      wrap.appendChild(nestSlot);
+      wrap.classList.add("has-nest");
     }
 
     return wrap;
@@ -1888,6 +1964,76 @@
         qWin.style.top = `${Math.round(nextT)}px`;
       });
       window.addEventListener("mouseup", () => { dragWin = null; });
+    }
+
+    // Запоминаем последнее активное поле блока / редактора кода для вставки символов
+    document.addEventListener("focusin", (e) => {
+      const t = e.target;
+      if (!t || !t.matches) return;
+      if (t.matches(".ws-pill-input") || t.id === "sim-code-editor") {
+        lastEditTarget = t;
+        if (t.matches(".ws-pill-input") && !opsWinManuallyClosed && !opsWinOpen) {
+          setOpsWindowOpen(true);
+        }
+      }
+    });
+
+    // Отдельное окно операторов и символов (открыть/закрыть, закрепить, переместить, изменить размер)
+    renderOpsWindowContent();
+    try {
+      if (localStorage.getItem("scs-ops-win-pinned") === "1") setOpsWindowPinned(true);
+    } catch {}
+    document.getElementById("btn-toggle-ops-win")?.addEventListener("click", () => {
+      setOpsWindowOpen(!opsWinOpen);
+      opsWinManuallyClosed = !opsWinOpen;
+    });
+    document.getElementById("btn-close-ops-win")?.addEventListener("click", () => {
+      setOpsWindowOpen(false);
+      opsWinManuallyClosed = true;
+    });
+    document.getElementById("btn-pin-ops-win")?.addEventListener("click", () => {
+      setOpsWindowPinned(!opsWinPinned);
+    });
+
+    const oWin = document.getElementById("ops-window");
+    const oDrag = document.getElementById("ops-window-drag");
+    const oResize = document.getElementById("ops-window-resize");
+    if (oWin && oDrag) {
+      let dragOps = null;
+      oDrag.addEventListener("mousedown", (e) => {
+        if (opsWinPinned || e.target.closest("button")) return;
+        const rect = oWin.getBoundingClientRect();
+        dragOps = { dx: e.clientX - rect.left, dy: e.clientY - rect.top };
+        e.preventDefault();
+      });
+      let resizeOps = null;
+      oResize?.addEventListener("mousedown", (e) => {
+        if (opsWinPinned) return;
+        const rect = oWin.getBoundingClientRect();
+        resizeOps = { x: e.clientX, y: e.clientY, w: rect.width, h: rect.height, left: rect.left, top: rect.top };
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      window.addEventListener("mousemove", (e) => {
+        if (dragOps) {
+          const maxL = Math.max(8, window.innerWidth - oWin.offsetWidth - 8);
+          const maxT = Math.max(48, window.innerHeight - 50);
+          const nextL = Math.max(8, Math.min(maxL, e.clientX - dragOps.dx));
+          const nextT = Math.max(48, Math.min(maxT, e.clientY - dragOps.dy));
+          oWin.style.left = `${Math.round(nextL)}px`;
+          oWin.style.top = `${Math.round(nextT)}px`;
+          oWin.style.right = "auto";
+        }
+        if (resizeOps) {
+          const maxW = Math.max(250, window.innerWidth - resizeOps.left - 8);
+          const maxH = Math.max(180, window.innerHeight - resizeOps.top - 8);
+          const w = Math.max(250, Math.min(maxW, resizeOps.w + (e.clientX - resizeOps.x)));
+          const h = Math.max(180, Math.min(maxH, resizeOps.h + (e.clientY - resizeOps.y)));
+          oWin.style.width = `${Math.round(w)}px`;
+          oWin.style.height = `${Math.round(h)}px`;
+        }
+      });
+      window.addEventListener("mouseup", () => { dragOps = null; resizeOps = null; });
     }
 
     // Переключатели левой / центральной / правой панелей
