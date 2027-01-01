@@ -3640,8 +3640,38 @@
     });
     Core.on("error", (err) => showToast(err.message || "Ошибка"));
 
+    // === Совместная работа в реальном времени ===
+    Core.on("change", (payload) => {
+      if (payload && payload.reason === "slide-select") return;
+      if (global.SCSCollab && global.SCSCollab.isActive()) global.SCSCollab.notifyLocalChange();
+    });
+    Core.on("meta", () => {
+      if (global.SCSCollab && global.SCSCollab.isActive()) global.SCSCollab.notifyLocalChange();
+    });
+    Core.on("work-saved", (info) => {
+      if (info && info.id) startSlidesCollab(info.id);
+    });
+
     bindKeyboardShortcuts();
-    Core.initFromStorageOrUrl();
+    Promise.resolve(Core.initFromStorageOrUrl()).then(() => {
+      const st = Core.getState();
+      if (st && st.activeWorkId) startSlidesCollab(st.activeWorkId);
+    });
+  }
+
+  function startSlidesCollab(workId) {
+    if (!workId || !global.SCSCollab || !global.SCSApi || !global.SCSApi.isLoggedIn()) return;
+    if (global.SCSCollab.isActive() && global.SCSCollab.getWorkId() === workId) return;
+    global.SCSCollab.setupShareButton(workId, "collab-share-btn", "collab-online");
+    global.SCSCollab.connect({
+      workId,
+      getSnapshot: () => Core.buildCollabSnapshot(),
+      applySnapshot: (snap) => Core.applyCollabSnapshot(snap),
+      onForbidden: () => { Core.setAccessRole("editor"); },
+      onDeleted: () => { global.SCSCollab.setupShareButton(null, "collab-share-btn", "collab-online"); },
+      onRevoked: () => { global.SCSCollab.setupShareButton(null, "collab-share-btn", "collab-online"); },
+      onError: (msg) => { if (msg && msg.message) showToast(msg.message); }
+    });
   }
 
   document.addEventListener("DOMContentLoaded", initUI);

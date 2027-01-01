@@ -11,6 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Fira+Code:wght@400;600&family=IBM+Plex+Mono:wght@400;600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Lato:ital,wght@0,400;0,700;1,400&family=Lora:ital,wght@0,400;0,600;1,400&family=Marck+Script&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;600;700&family=Nunito:wght@400;600;700&family=Open+Sans:ital,wght@0,400;0,600;1,400&family=Oswald:wght@400;600&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Raleway:wght@400;600;700&family=Roboto:ital,wght@0,400;0,700;1,400&family=Source+Code+Pro:wght@400;600&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&family=Ubuntu:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="../shared/latex.css?v=1" />
+  <link rel="stylesheet" href="../shared/collab.css?v=1" />
   <link rel="stylesheet" href="slides.css?v=13" />
 </head>
 <body>
@@ -27,6 +28,7 @@
     </div>
 
     <div class="topbar-right">
+      <button type="button" class="flat-btn ghost" id="collab-share-btn" title="Пригласить соавторов и работать вместе в реальном времени">Соавторы <span id="collab-online" class="scs-collab-topbar-count"></span></button>
       <button type="button" class="flat-btn ghost" id="deck-privacy-btn" title="Переключить видимость в профиле">Публичная</button>
       <button type="button" class="flat-btn ghost" id="toggle-ai-btn" title="Показать или скрыть AI-ассистента">AI</button>
       <button type="button" class="flat-btn ghost" id="toggle-presets-btn" title="Показать или скрыть общую панель пресетов">Пресеты</button>
@@ -829,7 +831,8 @@
 
   <!-- Общие скрипты из корня и shared/ -->
   <script src="../config.js?v=2"></script>
-  <script src="../shared/api-auth.js?v=3"></script>
+  <script src="../shared/api-auth.js?v=4"></script>
+  <script src="../shared/collab.js?v=1"></script>
   <script src="../math-eval.js?v=1"></script>
   <script src="../latex.js?v=11"></script>
   <script src="../shared/symbols.js?v=4"></script>
@@ -839,10 +842,10 @@
 
   <!-- Модули презентаций -->
   <script src="slides-themes.js?v=9"></script>
-  <script src="slides-core.js?v=9"></script>
+  <script src="slides-core.js?v=10"></script>
   <script src="slides-tools.js?v=6"></script>
   <script src="slides-charts.js?v=2"></script>
-  <script src="slides-canvas.js?v=15"></script>
+  <script src="slides-canvas.js?v=16"></script>
   <script src="slides-io.js?v=6"></script>
   <script src="slides-present.js?v=6"></script>
 </body>

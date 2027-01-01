@@ -14,6 +14,9 @@
   let sims = [];
   let customBlocks = [];
   let activeSimId = null;
+  let activeWorkId = null;
+  let activeWorkPrivate = false;
+  let activeWorkAccessRole = "owner";
   let activeCategory = "vars";
   let paletteQuery = "";
   let activeQuantorSubcat = "logic";
@@ -96,6 +99,9 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ activeSimId, sims }));
       localStorage.setItem(CUSTOM_BLOCKS_KEY, JSON.stringify(customBlocks));
     } catch {}
+    if (window.SCSCollab && window.SCSCollab.isActive()) {
+      window.SCSCollab.notifyLocalChange();
+    }
   }
 
   function loadState() {
@@ -2917,16 +2923,161 @@
     window.addEventListener("resize", () => renderCurrentFrame());
   }
 
-  /* === Старт === */
-  function init() {
-    try {
-      if (localStorage.getItem(THEME_KEY) === "light") document.documentElement.classList.add("theme-light");
-    } catch {}
-    loadState();
-    bindEvents();
+  /* === Облако и совместная работа === */
+  function normalizeSimsFromPayload(payload) {
+    const nextSims = Array.isArray(payload.sims) && payload.sims.length
+      ? payload.sims
+      : [createEmptySim("Пустая симуляция #1")];
+    sims = nextSims.map(s => ({
+      id: s.id || makeSimId(),
+      name: s.name || "Симуляция",
+      blocks: Array.isArray(s.blocks) ? s.blocks : [],
+      code: typeof s.code === "string" ? s.code : B.blocksToPython(s.blocks || [], customBlocks),
+      codeSynced: s.codeSynced !== false,
+      inputSource: s.inputSource || { mode: "none", sourceSimId: null }
+    }));
+    activeSimId = sims.some(s => s.id === payload.activeSimId) ? payload.activeSimId : sims[0].id;
+    if (Array.isArray(payload.customBlocks)) customBlocks = payload.customBlocks;
+  }
+
+  function buildSimCollabSnapshot() {
+    const title = String((sims[0] && sims[0].name) || "Симуляция").trim() || "Симуляция";
+    return {
+      title,
+      tag: "",
+      payload: {
+        sims: JSON.parse(JSON.stringify(sims)),
+        activeSimId,
+        customBlocks: JSON.parse(JSON.stringify(customBlocks))
+      }
+    };
+  }
+
+  function applySimCollabSnapshot(snap, silent) {
+    if (!snap || typeof snap !== "object" || !snap.payload || typeof snap.payload !== "object") return;
+    normalizeSimsFromPayload(snap.payload);
+    outputs.clear();
+    stopPlayback();
+    currentFrameIdx = 0;
     renderPalette();
     renderAllQuantorViews();
     selectSimulation(activeSimId);
+    if (!silent) showToast("Синхронизировано с соавторами");
+  }
+
+  function startSimCollab(workId) {
+    if (!workId || !window.SCSCollab || !window.SCSApi || !window.SCSApi.isLoggedIn()) return;
+    if (window.SCSCollab.isActive() && window.SCSCollab.getWorkId() === workId) return;
+    window.SCSCollab.setupShareButton(workId, "collab-share-btn", "collab-online");
+    window.SCSCollab.connect({
+      workId,
+      getSnapshot: buildSimCollabSnapshot,
+      applySnapshot: (snap) => applySimCollabSnapshot(snap, true),
+      onForbidden: () => { activeWorkAccessRole = "editor"; },
+      onDeleted: () => {
+        activeWorkId = null;
+        window.SCSCollab.setupShareButton(null, "collab-share-btn", "collab-online");
+      },
+      onRevoked: () => {
+        activeWorkId = null;
+        window.SCSCollab.setupShareButton(null, "collab-share-btn", "collab-online");
+      },
+      onError: (msg) => { if (msg && msg.message) showToast(msg.message); }
+    });
+  }
+
+  async function saveSimulationToCloud() {
+    if (!window.SCSApi || !window.SCSApi.isLoggedIn()) {
+      showToast("Войдите в аккаунт, чтобы сохранить симуляцию в облако");
+      return null;
+    }
+    const snap = buildSimCollabSnapshot();
+    const workId = activeWorkId || ("sim_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+    const record = {
+      id: workId,
+      type: "simulation",
+      title: snap.title,
+      tag: "",
+      excerpt: `Симуляций: ${sims.length} · ${snap.title}`.slice(0, 250),
+      payload: snap.payload,
+      isPrivate: Boolean(activeWorkPrivate)
+    };
+
+    if (window.SCSCollab && window.SCSCollab.isConnected() && window.SCSCollab.getWorkId() === workId) {
+      window.SCSCollab.notifyLocalChange(true);
+      showToast("Сохранено в облако");
+      return record;
+    }
+
+    try {
+      await window.SCSApi.saveWork(record);
+      activeWorkId = workId;
+      if (activeWorkAccessRole !== "editor") activeWorkAccessRole = "owner";
+      startSimCollab(workId);
+      showToast("Симуляция сохранена в облако");
+      return record;
+    } catch (err) {
+      if (err && err.status === 401) {
+        try { window.SCSApi.logout(); } catch {}
+        showToast("Сессия истекла — войдите снова");
+        setTimeout(() => {
+          const next = encodeURIComponent("simulations/simulations.html" + (window.location.search || ""));
+          window.location.href = "../index.html?next=" + next;
+        }, 900);
+      } else {
+        showToast((err && err.message) || "Не удалось сохранить симуляцию в облако");
+      }
+      return null;
+    }
+  }
+
+  async function loadWorkFromUrl() {
+    let workId = null;
+    try { workId = new URLSearchParams(window.location.search).get("work"); } catch {}
+    if (!workId || !window.SCSApi || !window.SCSApi.isLoggedIn()) return;
+    try {
+      const work = await window.SCSApi.getWork(workId);
+      if (!work || !Array.isArray(work.sims) || !work.sims.length) {
+        showToast("Симуляция не найдена");
+        return;
+      }
+      activeWorkId = work.id;
+      activeWorkPrivate = Boolean(work.isPrivate);
+      activeWorkAccessRole = work.accessRole || "editor";
+      applySimCollabSnapshot({
+        title: work.title || "Симуляция",
+        tag: work.tag || "",
+        payload: { sims: work.sims, activeSimId: work.activeSimId, customBlocks: work.customBlocks }
+      }, true);
+    } catch (err) {
+      if (err && err.status === 401) {
+        try { window.SCSApi.logout(); } catch {}
+        window.location.replace("../index.html?next=" + encodeURIComponent("simulations/simulations.html" + (window.location.search || "")));
+        return;
+      }
+      showToast((err && err.message) || "Не удалось загрузить симуляцию из облака");
+    }
+  }
+
+  /* === Старт === */
+  async function init() {
+    try {
+      if (localStorage.getItem(THEME_KEY) === "light") document.documentElement.classList.add("theme-light");
+    } catch {}
+    if (!(window.SCSApi && window.SCSApi.isLoggedIn())) {
+      const next = encodeURIComponent("simulations/simulations.html" + (window.location.search || ""));
+      window.location.replace("../index.html?next=" + next);
+      return;
+    }
+    loadState();
+    await loadWorkFromUrl();
+    bindEvents();
+    document.getElementById("btn-cloud-save")?.addEventListener("click", () => saveSimulationToCloud());
+    renderPalette();
+    renderAllQuantorViews();
+    selectSimulation(activeSimId);
+    if (activeWorkId) startSimCollab(activeWorkId);
+    else window.SCSCollab?.setupShareButton(null, "collab-share-btn", "collab-online");
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
