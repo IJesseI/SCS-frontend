@@ -1699,8 +1699,25 @@
     cfg.appendChild(mkField("t от", "tMin", 42));
     cfg.appendChild(mkField("до", "tMax", 54));
     cfg.appendChild(mkField("шагов", "steps", 42));
-    cfg.appendChild(mkField("Параметры:", "params", 215));
+    cfg.appendChild(mkField("Параметры:", "params", 205));
+    cfg.appendChild(mkField("Доп. измерения:", "extraDims", 168));
     panel.appendChild(cfg);
+
+    const extraNote = document.createElement("div");
+    extraNote.className = "ws-param-note";
+    const updateExtraNote = () => {
+      const extras = B.parseExtraDims(blk.fields?.extraDims);
+      if (extras.length) {
+        extraNote.textContent = `Доп. измерения (${extras.map(e => e.name).join(", ")}) вычисляются, но не отображаются на графике — график использует X, Y, Z.`;
+        extraNote.style.display = "";
+      } else {
+        extraNote.style.display = "none";
+      }
+    };
+    updateExtraNote();
+    panel.appendChild(extraNote);
+    const extraInput = cfg.querySelector('[data-param-field="extraDims"]');
+    extraInput?.addEventListener("input", updateExtraNote);
 
     const sliders = document.createElement("div");
     sliders.className = "ws-param-sliders";

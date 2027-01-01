@@ -102,6 +102,30 @@
     )).join("; ");
   }
 
+  // Дополнительные измерения сверх X, Y, Z: "w = cos(t); v = t"
+  // Если имя не указано, используется d4, d5, ... Измерения вычисляются, но не рисуются на графике.
+  function parseExtraDims(text) {
+    const out = [];
+    let autoIdx = 4;
+    for (const part of splitParamSpecs(text)) {
+      const raw = part.trim();
+      if (!raw) continue;
+      const m = raw.match(/^([^\s=]+)\s*=\s*(.+)$/);
+      let name, expr;
+      if (m) {
+        name = m[1].trim();
+        expr = m[2].trim();
+      } else {
+        name = `d${autoIdx++}`;
+        expr = raw;
+      }
+      if (!/^[A-Za-z_$\u0370-\u03FF\u0400-\u04FF][\w$\u0370-\u03FF\u0400-\u04FF]*$/u.test(name)) continue;
+      if (!expr) continue;
+      out.push({ name, expr });
+    }
+    return out;
+  }
+
   /* === 2. Каталог встроенных визуальных блоков === */
   // Формат parts: строки (текст) или объекты { f: "fieldName", w: pxWidth, kind?: "text"|"number"|"select"|"color", opts?: [...] }
   const BLOCK_DEFS = {
@@ -207,6 +231,7 @@
         xExpr: "a * cos(t)",
         yExpr: "b * sin(t)",
         zExpr: "",
+        extraDims: "",
         params: "a=2 [0, 5, 0.1]; b=1 [0, 5, 0.1]",
         tMin: "0",
         tMax: "2 * pi",
@@ -220,6 +245,7 @@
         const xExpr = String(f.xExpr ?? "a * cos(t)").trim() || "a * cos(t)";
         const yExpr = String(f.yExpr ?? "b * sin(t)").trim() || "b * sin(t)";
         const zExpr = String(f.zExpr ?? "").trim();
+        const extraDims = parseExtraDims(f.extraDims);
         const has3D = Boolean(zExpr);
         const lines = [];
         for (const p of specs) lines.push(`${pad}${p.name} = ${formatParamNumber(p.value)}`);
@@ -241,6 +267,10 @@
         } else {
           lines.push(`${pad}    _param_sx = _param_x`);
           lines.push(`${pad}    _param_sy = _param_y`);
+        }
+        // Дополнительные измерения (4-е и далее) вычисляются, но на график не выводятся
+        for (const dim of extraDims) {
+          lines.push(`${pad}    ${dim.name} = ${dim.expr}`);
         }
         lines.push(`${pad}    if _param_prev_x is not None:`);
         lines.push(`${pad}        draw_line(_param_prev_x, _param_prev_y, _param_sx, _param_sy, "#38bdf8", 2.5)`);
@@ -1378,6 +1408,7 @@
     createBlock,
     cloneBlockDeep,
     parseParamSpecs,
+    parseExtraDims,
     formatParamSpecs,
     formatParamNumber,
     blocksToPython,

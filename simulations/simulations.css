@@ -635,6 +635,7 @@ html.theme-light .flat-btn.quantor-outline { color: #be123c; background: rgba(22
 }
 .ws-param-num:focus { outline: none; border-color: var(--accent); }
 .ws-param-empty { font-size: 10px; color: var(--text-muted); font-style: italic; padding: 2px 0; }
+.ws-param-note { font-size: 9.5px; line-height: 1.3; color: var(--text-muted); padding: 1px 0; }
 
 /* Универсальный слот вложенных блоков для любого блока */
 .ws-nest-body {
