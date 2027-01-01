@@ -1493,9 +1493,9 @@
     head.appendChild(tools);
     wrap.appendChild(head);
 
-    // Панель параметров и живых слайдеров для параметрических уравнений
+    // Панель параметров и живых слайдеров для параметрических уравнений и слайдеров переменных
     if (def?.hasParamPanel) {
-      wrap.appendChild(buildParamPanel(blk, sim));
+      wrap.appendChild(buildParamPanel(blk, sim, wrap));
     }
 
     // Drag start для перетаскивания уже существующего блока
@@ -1556,7 +1556,104 @@
     return wrap;
   }
 
-  function buildParamPanel(blk, sim) {
+  function buildVarSliderPanel(blk, sim, wrap) {
+    const panel = document.createElement("div");
+    panel.className = "ws-param-panel";
+
+    const cfg = document.createElement("div");
+    cfg.className = "ws-param-config";
+    const mkCfg = (caption, field, width) => {
+      const lab = document.createElement("label");
+      lab.className = "ws-param-cfg-item";
+      const cap = document.createElement("span");
+      cap.textContent = caption;
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.className = "ws-param-input";
+      inp.dataset.paramField = field;
+      inp.value = String(blk.fields?.[field] ?? "");
+      inp.style.width = `${width}px`;
+      inp.addEventListener("input", () => {
+        blk.fields[field] = inp.value;
+        syncBlocksToCode(sim);
+        refreshSlider();
+      });
+      lab.appendChild(cap);
+      lab.appendChild(inp);
+      return lab;
+    };
+    cfg.appendChild(mkCfg("от", "min", 48));
+    cfg.appendChild(mkCfg("до", "max", 48));
+    cfg.appendChild(mkCfg("шаг", "step", 46));
+    panel.appendChild(cfg);
+
+    const sliders = document.createElement("div");
+    sliders.className = "ws-param-sliders";
+    panel.appendChild(sliders);
+
+    function refreshSlider() {
+      const min = Number(blk.fields?.min);
+      const max = Number(blk.fields?.max);
+      const step = Number(blk.fields?.step);
+      const lo = Number.isFinite(min) ? min : -5;
+      const hi = Number.isFinite(max) && max > lo ? max : lo + 10;
+      const st = Number.isFinite(step) && step > 0 ? step : Math.max(1e-4, (hi - lo) / 200);
+      const rawVal = Number(blk.fields?.value);
+      const val = Number.isFinite(rawVal) ? Math.max(lo, Math.min(hi, rawVal)) : lo;
+      blk.fields.value = B.formatParamNumber(val);
+      sliders.innerHTML = "";
+      const row = document.createElement("div");
+      row.className = "ws-param-row";
+      const nameEl = document.createElement("span");
+      nameEl.className = "ws-param-name";
+      nameEl.textContent = blk.fields?.name || "x";
+      nameEl.title = nameEl.textContent;
+      const range = document.createElement("input");
+      range.type = "range";
+      range.className = "ws-param-range";
+      range.min = String(lo);
+      range.max = String(hi);
+      range.step = String(st);
+      range.value = String(val);
+      const num = document.createElement("input");
+      num.type = "number";
+      num.className = "ws-param-num";
+      num.step = String(st);
+      num.value = B.formatParamNumber(val);
+      const apply = (raw, mode) => {
+        const n = Number(raw);
+        if (!Number.isFinite(n)) return;
+        const clamped = Math.max(lo, Math.min(hi, n));
+        blk.fields.value = B.formatParamNumber(clamped);
+        range.value = String(clamped);
+        num.value = blk.fields.value;
+        syncBlocksToCode(sim);
+        if (mode === "always" || (mode === "if-run" && outputs.has(sim.id))) runSimulation(sim.id, false);
+      };
+      range.addEventListener("input", () => apply(range.value, "if-run"));
+      range.addEventListener("change", () => apply(range.value, "always"));
+      num.addEventListener("input", () => apply(num.value, "if-run"));
+      num.addEventListener("change", () => apply(num.value, "always"));
+      row.appendChild(nameEl);
+      row.appendChild(range);
+      row.appendChild(num);
+      sliders.appendChild(row);
+    }
+    refreshSlider();
+
+    // Имя переменной редактируется в заголовке блока — обновляем подпись слайдера
+    const nameInput = wrap?.querySelector('.ws-pill-input[data-field="name"]');
+    if (nameInput) {
+      nameInput.addEventListener("input", () => {
+        const nameEl = sliders.querySelector(".ws-param-name");
+        if (nameEl) { nameEl.textContent = nameInput.value || "x"; nameEl.title = nameEl.textContent; }
+      });
+    }
+    return panel;
+  }
+
+  function buildParamPanel(blk, sim, wrap) {
+    if (blk.type === "var_slider") return buildVarSliderPanel(blk, sim, wrap);
     const panel = document.createElement("div");
     panel.className = "ws-param-panel";
 

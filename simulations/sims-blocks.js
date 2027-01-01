@@ -194,17 +194,19 @@
       defaults: { var: "y", formula: "sin(t * 0.2) * 10" }
     },
     param_eq: {
-      cat: "math", color: "#16a34a", symbol: "x(t),y(t)", title: "Параметрическое уравнение (с параметрами)",
-      desc: "Строит параметрическую кривую x(t), y(t). Параметры задаются в формате: a=2 [0, 5, 0.1]; b=1 [0, 5, 0.1] — для них автоматически появляются слайдеры. Поддерживаются любые выражения от t и параметров: sin, cos, sqrt, ^, π и т.д.",
-      example: "x(t)=a*cos(t), y(t)=b*sin(t), a=2 [0,5,0.1], b=1 [0,5,0.1]",
+      cat: "math", color: "#16a34a", symbol: "x,y,z(t)", title: "Параметрическое уравнение (с параметрами)",
+      desc: "Строит параметрическую кривую x(t), y(t); поле z(t) добавляет третье измерение (3D-проекция). Параметры задаются в формате: a=2 [0, 5, 0.1]; b=1 [0, 5, 0.1] — для них автоматически появляются слайдеры. Поддерживаются любые выражения от t и параметров: sin, cos, sqrt, ^, π и т.д.",
+      example: "x(t)=a*cos(t), y(t)=b*sin(t), z(t)=t, a=2 [0,5,0.1], b=1 [0,5,0.1]",
       hasParamPanel: true,
       parts: [
-        "x(t)=", { f: "xExpr", w: 96 },
-        "y(t)=", { f: "yExpr", w: 96 }
+        "x(t)=", { f: "xExpr", w: 88 },
+        "y(t)=", { f: "yExpr", w: 88 },
+        "z(t)=", { f: "zExpr", w: 70 }
       ],
       defaults: {
         xExpr: "a * cos(t)",
         yExpr: "b * sin(t)",
+        zExpr: "",
         params: "a=2 [0, 5, 0.1]; b=1 [0, 5, 0.1]",
         tMin: "0",
         tMax: "2 * pi",
@@ -217,21 +219,46 @@
         const tMax = String(f.tMax ?? "2 * pi").trim() || "2 * pi";
         const xExpr = String(f.xExpr ?? "a * cos(t)").trim() || "a * cos(t)";
         const yExpr = String(f.yExpr ?? "b * sin(t)").trim() || "b * sin(t)";
+        const zExpr = String(f.zExpr ?? "").trim();
+        const has3D = Boolean(zExpr);
         const lines = [];
         for (const p of specs) lines.push(`${pad}${p.name} = ${formatParamNumber(p.value)}`);
         lines.push(`${pad}clear_scene()`);
+        if (has3D) {
+          lines.push(`${pad}_param_cos = cos(0.55)`);
+          lines.push(`${pad}_param_sin = sin(0.55)`);
+        }
         lines.push(`${pad}_param_prev_x = None`);
         lines.push(`${pad}_param_prev_y = None`);
         lines.push(`${pad}for _param_i in range(${steps} + 1):`);
         lines.push(`${pad}    t = (${tMin}) + ((${tMax}) - (${tMin})) * _param_i / ${steps}`);
         lines.push(`${pad}    _param_x = ${xExpr}`);
         lines.push(`${pad}    _param_y = ${yExpr}`);
+        if (has3D) {
+          lines.push(`${pad}    _param_z = ${zExpr}`);
+          lines.push(`${pad}    _param_sx = _param_x * _param_cos - _param_y * _param_sin`);
+          lines.push(`${pad}    _param_sy = _param_z * 0.85 + (_param_x * _param_sin + _param_y * _param_cos) * 0.35`);
+        } else {
+          lines.push(`${pad}    _param_sx = _param_x`);
+          lines.push(`${pad}    _param_sy = _param_y`);
+        }
         lines.push(`${pad}    if _param_prev_x is not None:`);
-        lines.push(`${pad}        draw_line(_param_prev_x, _param_prev_y, _param_x, _param_y, "#38bdf8", 2.5)`);
-        lines.push(`${pad}    _param_prev_x = _param_x`);
-        lines.push(`${pad}    _param_prev_y = _param_y`);
+        lines.push(`${pad}        draw_line(_param_prev_x, _param_prev_y, _param_sx, _param_sy, "#38bdf8", 2.5)`);
+        lines.push(`${pad}    _param_prev_x = _param_sx`);
+        lines.push(`${pad}    _param_prev_y = _param_sy`);
         lines.push(`${pad}commit_frame()`);
         return lines;
+      }
+    },
+    var_slider: {
+      cat: "math", color: "#16a34a", symbol: "◐", title: "Слайдер переменной",
+      desc: "Задаёт или перезаписывает существующую переменную и добавляет под блоком живой слайдер с диапазоном min…max и шагом. Удобно, чтобы менять параметр формулы, графика или квантора без ручного перезапуска.",
+      example: "Слайдер x от -5 до 5, шаг 0.1, значение 1",
+      hasParamPanel: true,
+      parts: ["Слайдер переменной", { f: "name", w: 66 }],
+      defaults: { name: "x", value: "1", min: "-5", max: "5", step: "0.1" },
+      toPython(f, pad) {
+        return `${pad}${f.name || "x"} = ${String(f.value ?? "0").trim() || "0"}`;
       }
     },
     rand_uniform: {
