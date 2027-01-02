@@ -4890,6 +4890,28 @@ function showToast(message) {
   toastTimer = setTimeout(() => toast.classList.remove("show"), 2300);
 }
 
+/* Приём формулы LaTeX из внешнего окна (вкладка «Текст → Презентация» → Пресеты) */
+window.addEventListener("message", (event) => {
+  if (event.origin !== window.location.origin) return;
+  const data = event.data;
+  if (!data || data.type !== "scs-tts-insert-latex") return;
+  let ok = false;
+  try {
+    const latex = String(data.latex || "").trim();
+    if (latex && typeof insertMathIntoDocument === "function") {
+      insertMathIntoDocument(latex);
+      ok = true;
+    }
+  } catch (err) {
+    console.error("[SCS editor] insert latex error", err);
+  }
+  try {
+    if (event.source && event.source.postMessage) {
+      event.source.postMessage({ type: "scs-tts-latex-inserted", ok, target: "text" }, event.origin);
+    }
+  } catch {}
+});
+
 applyTheme();
 docTitleEl?.addEventListener("input", () => saveDocumentDraft(true));
 docTagEl?.addEventListener("input", () => saveDocumentDraft(true));
