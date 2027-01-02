@@ -3682,47 +3682,63 @@
     };
   }
 
-  function addTextSlideFromExternal(text) {
+  function addTextBlockFromExternal(text) {
     const raw = String(text || "").trim();
     if (!raw) return false;
+    let st = null;
     try {
-      const state = Core.getState();
-      if (!state || !state.deck) Core.createNewDeck();
+      st = Core.getState();
+      if (!st || !st.deck) {
+        Core.createNewDeck();
+        st = Core.getState();
+      }
     } catch {
-      try { Core.createNewDeck(); } catch { return false; }
+      try { Core.createNewDeck(); st = Core.getState(); } catch { return false; }
     }
-    const slide = Core.addSlide("title-body");
+    if (!st || !st.deck) return false;
+    const slide = st.activeSlide || Core.getActiveSlide();
     if (!slide) return false;
-    const active = Core.getActiveSlide();
-    const els = active && Array.isArray(active.elements) ? active.elements : [];
-    const titleEl = els.find(e => e && e.type === "text" && e.data && e.data.role === "title");
-    const bodyEl = els.find(e => e && e.type === "text" && e.data && e.data.role === "body");
+    const size = st.slideSize || { width: st.deck.width || 1280, height: st.deck.height || 720 };
+    const sw = Math.max(320, Number(size.width) || 1280);
+    const sh = Math.max(240, Number(size.height) || 720);
+    const elements = Array.isArray(slide.elements) ? slide.elements : [];
 
-    const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-    let title = lines[0] || "Слайд";
-    let body = lines.slice(1).join("\n");
-    if (!body && title.length > 80) {
-      let cut = 80;
-      const m = title.slice(0, 120).match(/^(.{20,}?[.!?])\s+/);
-      if (m) cut = m[1].length;
-      body = title.slice(cut).trim();
-      title = title.slice(0, cut).trim();
-    }
-    if (title.length > 160) {
-      body = title.slice(160).trim() + (body ? "\n" + body : "");
-      title = title.slice(0, 160).trim() + "…";
-    }
-    if (titleEl) Core.updateElement(titleEl.id, { data: { text: title } });
-    if (bodyEl) Core.updateElement(bodyEl.id, { data: { text: body || "" } });
-    try { Core.selectSlide(slide.id); } catch {}
-    return true;
+    const w = Math.max(240, Math.min(sw - 80, Math.round(sw * 0.62)));
+    const approxCharsPerLine = Math.max(20, Math.floor(w / 12));
+    const approxLines = Math.max(raw.split(/\r?\n/).length, Math.ceil(raw.length / approxCharsPerLine));
+    const h = Math.max(90, Math.min(Math.max(120, sh - 80), Math.round(50 + approxLines * 24)));
+
+    const maxBottom = elements.reduce((m, e) => {
+      const bottom = (Number(e.y) || 0) + (Number(e.h) || 0);
+      return Math.max(m, bottom);
+    }, 0);
+    let x = Math.round((sw - w) / 2) + ((elements.length % 3) - 1) * 18;
+    let y = maxBottom + 18;
+    if (y + h > sh - 24) y = Math.max(24, sh - h - 40);
+    x = Math.max(24, Math.min(sw - w - 24, x));
+    y = Math.max(24, Math.min(sh - h - 24, y));
+
+    const fontSize = raw.length > 500 ? 18 : (raw.length > 260 ? 22 : (raw.length > 120 ? 26 : 30));
+    const created = Core.addElement("text", {
+      x, y, w, h,
+      style: {
+        fontSize,
+        lineHeight: 1.4,
+        padding: 14,
+        bgColor: "surface",
+        borderColor: "accent",
+        borderWidth: 1
+      },
+      data: { text: raw, role: "body" }
+    });
+    return Boolean(created);
   }
 
   function onTtsMessage(event) {
     if (event.origin !== window.location.origin) return;
     const data = event.data;
     if (!data || data.type !== "scs-tts-add-slide") return;
-    const ok = addTextSlideFromExternal(data.text);
+    const ok = addTextBlockFromExternal(data.text);
     try {
       if (event.source && event.source.postMessage) {
         event.source.postMessage({ type: "scs-tts-slide-added", ok }, event.origin);

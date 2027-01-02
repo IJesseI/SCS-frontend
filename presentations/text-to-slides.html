@@ -22,7 +22,7 @@
       <button type="button" class="tts-btn" id="tts-start-text" onclick="setConverterView('text')" title="Развернуть текстовый редактор SCS на всю вкладку">Начать работу с текстом</button>
       <button type="button" class="tts-btn" id="tts-start-slides" onclick="setConverterView('slides')" title="Развернуть редактор презентаций SCS на всю вкладку">Начать работу с презентацией</button>
       <button type="button" class="tts-btn primary hidden" id="tts-send-to-slides" onclick="sendSelectedTextToPresentation()"
-              title="Выделите текст в редакторе и нажмите — он будет добавлен новым слайдом в презентацию">
+              title="Выделите текст в редакторе и нажмите — он будет добавлен новым блоком на текущий слайд">
         → В презентацию
       </button>
       <button type="button" class="tts-btn hidden" id="tts-back-to-split" onclick="setConverterView('split')" title="Вернуться к разделённому окну">← Разделённое окно</button>
@@ -31,7 +31,7 @@
 
   <div class="tts-split-toolbar" id="tts-split-toolbar">
     <button type="button" class="tts-btn primary" id="tts-split-convert" onclick="convertSelectedTextToSlidesSplit()"
-            title="Выделите текст в документе слева и нажмите — он появится новым слайдом в презентации справа">
+            title="Выделите текст в документе слева и нажмите — он появится новым блоком на текущем слайде справа">
       ← Из текста в презентацию
     </button>
     <span class="tts-hint" id="tts-hint">
@@ -54,6 +54,6 @@
 
   <script src="../config.js?v=2"></script>
   <script src="../shared/api-auth.js?v=7"></script>
-  <script src="text-to-slides.js?v=5"></script>
+  <script src="text-to-slides.js?v=6"></script>
 </body>
 </html>
