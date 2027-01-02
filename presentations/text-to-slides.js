@@ -137,7 +137,7 @@
     pendingFromSplit = false;
     try {
       frame.contentWindow.postMessage({ type: "scs-tts-add-slide", text: String(text || "") }, window.location.origin);
-      showToast("Выделенный текст добавлен новым слайдом в презентацию");
+      showToast("Выделенный текст добавлен новым блоком на слайд");
     } catch {
       showToast("Не удалось передать текст в презентацию");
     }
@@ -153,7 +153,7 @@
       if (!fromSplit) setConverterView("slides");
       try {
         $("tts-slides-frame")?.contentWindow?.postMessage({ type: "scs-tts-add-slide", text: String(text || "") }, window.location.origin);
-        showToast("Выделенный текст добавлен новым слайдом в презентацию");
+        showToast("Выделенный текст добавлен новым блоком на слайд");
       } catch {
         showToast("Не удалось передать текст в презентацию");
       }
@@ -280,7 +280,7 @@
     updateHint();
     loadIframes();
 
-    // Ctrl+Enter в родительском окне (когда фокус на кнопке/вкладке) — добавить выделенный текст на слайд
+    // Ctrl+Enter в родительском окне (когда фокус на кнопке/вкладке) — добавить выделенный текст блоком на слайд
     window.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         if (e.target && e.target.closest && e.target.closest(".tts-topbar")) {
@@ -295,7 +295,7 @@
     window.addEventListener("message", (e) => {
       if (e.origin !== window.location.origin) return;
       if (e.data && e.data.type === "scs-tts-slide-added" && e.data.ok === false) {
-        showToast("Не удалось добавить слайд с текстом");
+        showToast("Не удалось добавить блок с текстом на слайд");
       }
     });
   }
