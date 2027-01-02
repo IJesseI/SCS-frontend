@@ -1322,9 +1322,9 @@
     return record;
   }
 
-  async function ensureCloudSaved() {
+  async function ensureCloudSaved(forcePrivate = null) {
     if (!global.SCSApi || !global.SCSApi.isLoggedIn()) return null;
-    const record = saveToProfile(false, false, true, true);
+    const record = saveToProfile(forcePrivate, false, true, true);
     if (!record) return null;
     try {
       await global.SCSApi.saveWork(global.SCSApi.toApiWork(record));

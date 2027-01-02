@@ -2973,7 +2973,8 @@
         window.SCSCollab.openShareModal(activeWorkId);
         return;
       }
-      const rec = await saveSimulationToCloud();
+      const wasUnsaved = !activeWorkId;
+      const rec = await saveSimulationToCloudCore(wasUnsaved ? true : null);
       if (rec && activeWorkId && window.SCSCollab) {
         window.SCSCollab.openShareModal(activeWorkId);
       }
@@ -3001,13 +3002,15 @@
     });
   }
 
-  async function saveSimulationToCloud() {
+  async function saveSimulationToCloudCore(forcePrivate = null) {
     if (!window.SCSApi || !window.SCSApi.isLoggedIn()) {
       showToast("Войдите в аккаунт, чтобы сохранить симуляцию в облако");
       return null;
     }
+    const wasUnsaved = !activeWorkId;
     const snap = buildSimCollabSnapshot();
     const workId = activeWorkId || ("sim_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+    const isPrivate = typeof forcePrivate === "boolean" ? forcePrivate : Boolean(activeWorkPrivate);
     const record = {
       id: workId,
       type: "simulation",
@@ -3015,21 +3018,26 @@
       tag: "",
       excerpt: `Симуляций: ${sims.length} · ${snap.title}`.slice(0, 250),
       payload: snap.payload,
-      isPrivate: Boolean(activeWorkPrivate)
+      isPrivate
     };
 
     if (window.SCSCollab && window.SCSCollab.isConnected() && window.SCSCollab.getWorkId() === workId) {
       window.SCSCollab.notifyLocalChange(true);
-      showToast("Сохранено в облако");
+      showToast(isPrivate ? "Черновик сохранён в облаке" : "Сохранено в облако");
       return record;
     }
 
     try {
       await window.SCSApi.saveWork(record);
       activeWorkId = workId;
+      activeWorkPrivate = isPrivate;
       if (activeWorkAccessRole !== "editor") activeWorkAccessRole = "owner";
       startSimCollab(workId);
-      showToast("Симуляция сохранена в облако");
+      showToast(
+        wasUnsaved && isPrivate
+          ? "Симуляция сохранена как черновик в облаке — теперь пригласите соавтора по email"
+          : (isPrivate ? "Черновик сохранён в облаке" : "Симуляция сохранена в облако")
+      );
       return record;
     } catch (err) {
       if (err && err.status === 401) {
@@ -3072,6 +3080,10 @@
       }
       showToast((err && err.message) || "Не удалось загрузить симуляцию из облака");
     }
+  }
+
+  async function saveSimulationToCloud() {
+    return saveSimulationToCloudCore(null);
   }
 
   /* === Старт === */

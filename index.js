@@ -14,6 +14,7 @@ let myWorks = [];
 let sharedWorks = [];
 let publicWorks = [];
 let invites = [];
+let friendsData = { friends: [], incoming: [], outgoing: [] };
 let captchaId = "";
 let invitesTimer = null;
 
@@ -178,6 +179,7 @@ function forceLogout(message) {
   sharedWorks = [];
   publicWorks = [];
   invites = [];
+  friendsData = { friends: [], incoming: [], outgoing: [] };
   editingProfile = false;
   showAuthScreen(message || "");
 }
@@ -191,6 +193,7 @@ function logout() {
   sharedWorks = [];
   publicWorks = [];
   invites = [];
+  friendsData = { friends: [], incoming: [], outgoing: [] };
   editingProfile = false;
   authMode = "login";
   showAuthScreen();
@@ -318,9 +321,20 @@ async function refreshInvitesOnly(options = {}) {
   } catch {}
 }
 
+function isFriendsInteractionActive() {
+  const el = document.activeElement;
+  return Boolean(el && el.closest && el.closest(".friends-panel"));
+}
+
 function startInvitesPolling() {
   stopInvitesPolling();
-  invitesTimer = setInterval(() => refreshInvitesOnly(), 20000);
+  invitesTimer = setInterval(async () => {
+    refreshInvitesOnly();
+    const friendsChanged = await refreshFriendsOnly();
+    if (friendsChanged && currentView === "profile" && !editingProfile && !isFriendsInteractionActive()) {
+      renderCurrentView();
+    }
+  }, 20000);
 }
 
 function stopInvitesPolling() {
@@ -401,7 +415,8 @@ async function refreshWorks() {
     window.SCSApi.listWorks({ scope: "mine" }),
     window.SCSApi.listWorks({ scope: "shared", sort: "newest" }),
     window.SCSApi.listWorks({ scope: "archive", sort: "newest" }),
-    window.SCSApi.listInvites()
+    window.SCSApi.listInvites(),
+    window.SCSApi.listFriends()
   ]);
   let missingEndpoint = null;
   const take = (res, fallback) => {
@@ -415,7 +430,33 @@ async function refreshWorks() {
   sharedWorks = take(results[1], sharedWorks);
   publicWorks = take(results[2], publicWorks);
   invites = take(results[3], invites);
+  const fr = results[4];
+  if (fr.status === "fulfilled" && fr.value) {
+    friendsData = {
+      friends: Array.isArray(fr.value.friends) ? fr.value.friends : [],
+      incoming: Array.isArray(fr.value.incoming) ? fr.value.incoming : [],
+      outgoing: Array.isArray(fr.value.outgoing) ? fr.value.outgoing : []
+    };
+  } else if (fr.status === "rejected" && fr.reason && fr.reason.code === "ENDPOINT_NOT_FOUND") {
+    missingEndpoint = missingEndpoint || fr.reason;
+  }
   if (missingEndpoint) throw missingEndpoint;
+}
+
+async function refreshFriendsOnly() {
+  if (!currentUser || !window.SCSApi || !window.SCSApi.isLoggedIn()) return false;
+  const prev = JSON.stringify(friendsData);
+  try {
+    const data = await window.SCSApi.listFriends();
+    friendsData = {
+      friends: Array.isArray(data && data.friends) ? data.friends : [],
+      incoming: Array.isArray(data && data.incoming) ? data.incoming : [],
+      outgoing: Array.isArray(data && data.outgoing) ? data.outgoing : []
+    };
+    return JSON.stringify(friendsData) !== prev;
+  } catch {
+    return false;
+  }
 }
 
 function findCachedWork(id) {
@@ -661,6 +702,133 @@ function buildInviteCardHtml(inv) {
   `;
 }
 
+function buildFriendRowHtml(person, meta, actionsHtml) {
+  const p = person || {};
+  const uname = p.username ? `@${p.username}` : "";
+  return `
+    <div class="friend-row">
+      <div class="friend-row-main">
+        <div class="friend-row-name">${esc(p.name || "Пользователь")}</div>
+        <div class="friend-row-meta">${uname ? esc(uname) + " · " : ""}${esc(meta || "")}</div>
+      </div>
+      <div class="friend-row-actions">${actionsHtml || ""}</div>
+    </div>
+  `;
+}
+
+function buildFriendsSectionHtml() {
+  const friends = friendsData.friends || [];
+  const incoming = friendsData.incoming || [];
+  const outgoing = friendsData.outgoing || [];
+
+  const incomingHtml = incoming.length
+    ? incoming.map(r => buildFriendRowHtml(
+        r.from,
+        "хочет добавить вас в друзья",
+        `<button type="button" class="btn sm primary" onclick="respondFriendRequest('${esc(r.id)}', true)">Принять</button>
+         <button type="button" class="btn sm danger" onclick="respondFriendRequest('${esc(r.id)}', false)">Отклонить</button>`
+      )).join("")
+    : `<div class="friends-empty">Входящих заявок нет</div>`;
+
+  const outgoingHtml = outgoing.length
+    ? outgoing.map(r => buildFriendRowHtml(
+        r.to,
+        "заявка отправлена, ожидает ответа",
+        `<button type="button" class="btn sm" onclick="cancelFriendRequestUi('${esc(r.id)}')">Отменить</button>`
+      )).join("")
+    : `<div class="friends-empty">Исходящих заявок нет</div>`;
+
+  const friendsHtml = friends.length
+    ? friends.map(f => buildFriendRowHtml(
+        f,
+        "в друзьях",
+        `<button type="button" class="btn sm danger" onclick="removeFriendUi('${esc(f.id)}')">Удалить</button>`
+      )).join("")
+    : `<div class="friends-empty">Пока нет друзей. Добавьте пользователя по email.</div>`;
+
+  return `
+    <section class="profile-hero friends-panel">
+      <div class="friends-title">Друзья</div>
+      <div class="friends-subtitle">Добавляйте пользователей в друзья по email. Заявка появится у них в разделе «Друзья» в профиле.</div>
+      <form class="friends-add-form" onsubmit="submitFriendRequest(event)" novalidate>
+        <input type="email" id="friend-email-input" class="text-input" placeholder="Email пользователя" maxlength="160" autocomplete="off" required />
+        <button type="submit" class="btn primary">Добавить в друзья</button>
+      </form>
+      <div class="friends-grid">
+        <div>
+          <div class="friends-col-title">Входящие заявки (${incoming.length})</div>
+          ${incomingHtml}
+        </div>
+        <div>
+          <div class="friends-col-title">Исходящие заявки (${outgoing.length})</div>
+          ${outgoingHtml}
+        </div>
+        <div style="grid-column:1 / -1;">
+          <div class="friends-col-title">Мои друзья (${friends.length})</div>
+          ${friendsHtml}
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+async function submitFriendRequest(e) {
+  if (e) e.preventDefault();
+  if (!window.SCSApi) return;
+  const input = document.getElementById("friend-email-input");
+  const email = (input?.value || "").trim().toLowerCase();
+  if (!email || email.indexOf("@") < 1) {
+    showToast("Введите корректный email пользователя");
+    return;
+  }
+  try {
+    const res = await window.SCSApi.requestFriend(email);
+    showToast(res && res.status === "accepted" ? "Теперь вы друзья" : "Заявка в друзья отправлена");
+    await refreshFriendsOnly();
+    renderCurrentView();
+  } catch (err) {
+    handleApiError(err, "Не удалось отправить заявку в друзья");
+  }
+}
+
+async function respondFriendRequest(requestId, accept) {
+  if (!window.SCSApi) return;
+  try {
+    if (accept) await window.SCSApi.acceptFriendRequest(requestId);
+    else await window.SCSApi.declineFriendRequest(requestId);
+    await refreshFriendsOnly();
+    renderCurrentView();
+    showToast(accept ? "Заявка принята — теперь вы друзья" : "Заявка отклонена");
+  } catch (err) {
+    handleApiError(err, "Не удалось обработать заявку в друзья");
+  }
+}
+
+async function cancelFriendRequestUi(requestId) {
+  if (!window.SCSApi) return;
+  try {
+    await window.SCSApi.cancelFriendRequest(requestId);
+    await refreshFriendsOnly();
+    renderCurrentView();
+    showToast("Заявка отменена");
+  } catch (err) {
+    handleApiError(err, "Не удалось отменить заявку");
+  }
+}
+
+async function removeFriendUi(friendId) {
+  if (!window.SCSApi) return;
+  if (!confirm("Удалить пользователя из друзей?")) return;
+  try {
+    await window.SCSApi.removeFriend(friendId);
+    await refreshFriendsOnly();
+    renderCurrentView();
+    showToast("Пользователь удалён из друзей");
+  } catch (err) {
+    handleApiError(err, "Не удалось удалить пользователя из друзей");
+  }
+}
+
 function getFilteredWorksForView() {
   const source = currentView === "profile" ? myWorks : (currentView === "shared" ? sharedWorks : publicWorks);
   const q = searchQuery.trim().toLowerCase();
@@ -712,7 +880,7 @@ function renderWorksListOnly() {
       desc = "Попробуйте изменить поисковый запрос или сбросить фильтр по тегу.";
     } else if (currentView === "shared") {
       title = "Общих работ пока нет";
-      desc = "Чтобы пригласить соавторов, откройте свою работу (документ, презентацию или симуляцию) и нажмите кнопку «Совместная работа» в верхней панели редактора. Входящие приглашения от других пользователей появятся здесь.";
+      desc = "Чтобы работать вместе, сначала сохраните работу как черновик в облаке: откройте документ, презентацию или симуляцию и нажмите «Совместная работа» в верхней панели редактора — работа сохранится как черновик, после чего можно пригласить соавтора по email. Входящие приглашения появятся здесь.";
     } else if (inProfile && profileFilter === "private") {
       title = "Приватных работ пока нет";
       desc = "Вы можете скрыть любую работу кнопкой «Сделать приватной» или сразу сохранить её приватно в редакторе.";
@@ -812,6 +980,8 @@ function renderCurrentView() {
         </div>
         ${editFormHtml}
       </section>
+
+      ${buildFriendsSectionHtml()}
 
       <div class="filter-bar">
         <div class="filter-tabs">
@@ -919,7 +1089,13 @@ function syncViewFromHash() {
 }
 
 window.addEventListener("hashchange", syncViewFromHash);
-window.addEventListener("focus", () => { refreshInvitesOnly(); });
+window.addEventListener("focus", async () => {
+  refreshInvitesOnly();
+  const friendsChanged = await refreshFriendsOnly();
+  if (friendsChanged && currentView === "profile" && !editingProfile && !isFriendsInteractionActive()) {
+    renderCurrentView();
+  }
+});
 
 /* === Настройки и тема === */
 function toggleSettings(e) {
@@ -935,13 +1111,72 @@ document.addEventListener("click", (e) => {
 
 function applyTheme(isLight) {
   document.body.classList.toggle("light", isLight);
-  document.getElementById("theme-label").textContent = isLight ? "Светлая" : "Тёмная";
+  const label = document.getElementById("theme-label");
+  if (label) label.textContent = isLight ? "Светлая" : "Тёмная";
+  if (window.SCSTheme) window.SCSTheme.apply();
+  renderSettingsUI();
 }
 
 function toggleTheme() {
   const isLight = !document.body.classList.contains("light");
   localStorage.setItem("scs-theme", isLight ? "light" : "dark");
   applyTheme(isLight);
+}
+
+/* === Настройки оформления === */
+function renderSettingsUI() {
+  const themeLabel = document.getElementById("theme-label");
+  if (themeLabel) themeLabel.textContent = document.body.classList.contains("light") ? "Светлая" : "Тёмная";
+  if (!window.SCSTheme) return;
+  const settings = window.SCSTheme.getSettings();
+  const reading = Boolean(settings.reading);
+  const customOn = Boolean(settings.custom && settings.custom.enabled);
+
+  const setBadge = (id, on, onText, offText) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = on ? onText : offText;
+    el.classList.toggle("off", !on);
+  };
+  setBadge("reading-mode-label", reading, "Вкл", "Выкл");
+  setBadge("custom-theme-label", customOn, "Вкл", "Выкл");
+  document.getElementById("custom-theme-panel")?.classList.toggle("hidden", !customOn);
+
+  if (customOn) {
+    const defaults = window.SCSTheme.defaultColorsForCurrentTheme();
+    const colors = Object.assign({}, defaults, settings.custom.colors || {});
+    ["bg", "surface", "surface2", "text", "muted", "accent"].forEach(key => {
+      const input = document.getElementById("theme-color-" + key);
+      if (input && /^#[0-9a-f]{6}$/i.test(colors[key] || "")) input.value = colors[key];
+    });
+  }
+}
+
+function toggleReadingMode() {
+  if (!window.SCSTheme) return;
+  const s = window.SCSTheme.getSettings();
+  window.SCSTheme.setReading(!s.reading);
+  renderSettingsUI();
+}
+
+function toggleCustomTheme() {
+  if (!window.SCSTheme) return;
+  const s = window.SCSTheme.getSettings();
+  const next = !(s.custom && s.custom.enabled);
+  if (next && s.reading) window.SCSTheme.setReading(false);
+  window.SCSTheme.setCustomEnabled(next);
+  renderSettingsUI();
+}
+
+function onCustomColor(key, value) {
+  if (!window.SCSTheme) return;
+  window.SCSTheme.setColor(key, value);
+}
+
+function resetCustomColors() {
+  if (!window.SCSTheme) return;
+  window.SCSTheme.resetCustomColors();
+  renderSettingsUI();
 }
 
 async function checkBackend() {
@@ -967,6 +1202,7 @@ async function checkBackend() {
 /* === Запуск === */
 async function init() {
   applyTheme(localStorage.getItem("scs-theme") === "light");
+  renderSettingsUI();
   document.getElementById("auth-captcha-img")?.addEventListener("click", loadCaptcha);
 
   if (!window.SCSApi) {
