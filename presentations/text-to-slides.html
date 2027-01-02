@@ -6,9 +6,8 @@
   <title>SCS Platform — Текст → Презентация</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../shared/latex.css?v=1" />
-  <link rel="stylesheet" href="text-to-slides.css?v=4" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="text-to-slides.css?v=5" />
   <script src="../shared/theme.js?v=2"></script>
 </head>
 <body>
@@ -20,144 +19,41 @@
       </button>
     </div>
     <div class="tts-topbar-right">
-      <button type="button" class="tts-btn" id="tts-start-text" onclick="setConverterView('text')" title="Открыть полный текстовый редактор SCS">Начать работу с текстом</button>
-      <button type="button" class="tts-btn" id="tts-start-slides" onclick="setConverterView('slides')" title="Открыть полный редактор презентаций SCS">Начать работу с презентацией</button>
+      <button type="button" class="tts-btn" id="tts-start-text" onclick="setConverterView('text')" title="Развернуть текстовый редактор SCS на всю вкладку">Начать работу с текстом</button>
+      <button type="button" class="tts-btn" id="tts-start-slides" onclick="setConverterView('slides')" title="Развернуть редактор презентаций SCS на всю вкладку">Начать работу с презентацией</button>
       <button type="button" class="tts-btn primary hidden" id="tts-send-to-slides" onclick="sendSelectedTextToPresentation()"
-              title="Выделите текст в полном редакторе и нажмите — он будет добавлен новым слайдом в презентацию">
+              title="Выделите текст в редакторе и нажмите — он будет добавлен новым слайдом в презентацию">
         → В презентацию
       </button>
       <button type="button" class="tts-btn hidden" id="tts-back-to-split" onclick="setConverterView('split')" title="Вернуться к разделённому окну">← Разделённое окно</button>
     </div>
   </header>
 
-  <div class="tts-toolbar">
-    <button type="button" class="tts-btn primary" id="tts-convert-btn" onclick="convertSelectedTextToSlide()"
-            title="Выделите текст в поле слева и нажмите, чтобы создать блок с этим текстом на презентации">
+  <div class="tts-split-toolbar" id="tts-split-toolbar">
+    <button type="button" class="tts-btn primary" id="tts-split-convert" onclick="convertSelectedTextToSlidesSplit()"
+            title="Выделите текст в документе слева и нажмите — он появится новым слайдом в презентации справа">
       ← Из текста в презентацию
     </button>
-    <button type="button" class="tts-btn" id="tts-toggle-ai" onclick="toggleFloatWindow('ai')" title="Открыть или скрыть окно AI-ассистента">AI</button>
-    <button type="button" class="tts-btn" id="tts-toggle-presets" onclick="toggleFloatWindow('presets')" title="Открыть или скрыть окно пресетов формул">Пресеты</button>
-    <span class="tts-hint" id="tts-hint">Выделите текст слева и нажмите «Из текста в презентацию»</span>
+    <span class="tts-hint" id="tts-hint">
+      Слева — полный текстовый редактор, справа — полный редактор презентаций (без панелей AI и пресетов).
+      Выделите текст слева и нажмите «Из текста в презентацию» или Ctrl+Enter.
+    </span>
   </div>
 
-  <!-- Панель инструментов текста (открывается кнопкой «Только текст») -->
-  <div class="tts-ribbon hidden" id="tts-text-toolbar">
-    <span class="tts-ribbon-label">Инструменты текста</span>
-    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('bold')" title="Жирный"><b>Ж</b></button>
-    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('italic')" title="Курсив"><i>К</i></button>
-    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('underline')" title="Подчёркнутый"><u>Ч</u></button>
-    <span class="tts-ribbon-sep"></span>
-    <select class="tts-tool-select" id="tts-block-select" onchange="execTextBlock(this.value); this.selectedIndex = 0;" title="Стиль абзаца">
-      <option value="" selected>Стиль абзаца...</option>
-      <option value="p">Обычный текст</option>
-      <option value="h1">Заголовок 1</option>
-      <option value="h2">Заголовок 2</option>
-      <option value="h3">Заголовок 3</option>
-    </select>
-    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('insertUnorderedList')" title="Маркированный список">• Список</button>
-    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('insertOrderedList')" title="Нумерованный список">1. Список</button>
-    <span class="tts-ribbon-sep"></span>
-    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('justifyLeft')" title="По левому краю">⟸</button>
-    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('justifyCenter')" title="По центру">≡</button>
-    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('justifyRight')" title="По правому краю">⟹</button>
-    <span class="tts-ribbon-sep"></span>
-    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('undo')" title="Отменить (Ctrl+Z)">↶</button>
-    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('redo')" title="Повторить (Ctrl+Y)">↷</button>
-    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('removeFormat')" title="Очистить форматирование">Очистить</button>
-    <span class="tts-ribbon-sep"></span>
-    <button type="button" class="tts-tool-btn accent" onmousedown="event.preventDefault()" onclick="openFormulaForText()" title="Вставить формулу LaTeX из пресетов">∑ Формула</button>
-    <span class="tts-ribbon-hint">LaTeX: пишите формулы как <code>$...$</code> или <code>$$...$$</code> — они отобразятся после пробела или при потере фокуса</span>
-  </div>
-
-  <!-- Панель инструментов презентации (открывается кнопкой «Только презентация») -->
-  <div class="tts-ribbon hidden" id="tts-slides-toolbar">
-    <span class="tts-ribbon-label">Инструменты презентации</span>
-    <button type="button" class="tts-tool-btn accent" onclick="addEmptySlide()" title="Добавить новый слайд">+ Слайд</button>
-    <button type="button" class="tts-tool-btn danger" id="tts-del-slide-btn" onclick="deleteSelectedSlide()" title="Удалить выбранный слайд (кликните по слайду, чтобы выбрать)">Удалить слайд</button>
-    <span class="tts-ribbon-sep"></span>
-    <button type="button" class="tts-tool-btn" id="tts-font-minus" onclick="changeSelectedSlideFont(-2)" title="Уменьшить шрифт слайда">A−</button>
-    <button type="button" class="tts-tool-btn" id="tts-font-plus" onclick="changeSelectedSlideFont(2)" title="Увеличить шрифт слайда">A+</button>
-    <span class="tts-ribbon-sep"></span>
-    <button type="button" class="tts-tool-btn" id="tts-slide-align-left" onclick="setSelectedSlideAlign('left')" title="Текст по левому краю">По левому</button>
-    <button type="button" class="tts-tool-btn" id="tts-slide-align-center" onclick="setSelectedSlideAlign('center')" title="Текст по центру">По центру</button>
-    <button type="button" class="tts-tool-btn" id="tts-slide-align-right" onclick="setSelectedSlideAlign('right')" title="Текст по правому краю">По правому</button>
-    <span class="tts-ribbon-hint" id="tts-slide-toolbar-info">Кликните по слайду справа, чтобы выбрать его для форматирования. Формулы LaTeX в тексте слайда отображаются автоматически.</span>
-  </div>
-
-  <main class="tts-workspace" id="tts-workspace" data-mode="split">
-    <section class="tts-pane tts-text-pane" id="tts-text-pane">
-      <div class="tts-pane-header">
-        <span class="tts-pane-title">Текст</span>
-        <span class="tts-pane-meta" id="tts-text-stats">Слов: 0 · Символов: 0</span>
-      </div>
-      <div id="tts-text" class="tts-text-editor" contenteditable="true" spellcheck="false"
-        data-placeholder="Вставьте или напишите здесь текст. Поддерживаются формулы LaTeX ($...$ или $$...$$), жирный, курсив, заголовки и списки. Выделите фрагмент и нажмите «Из текста в презентацию» — он появится на слайде справа."></div>
+  <main class="tts-split" id="tts-split" data-view="split">
+    <section class="tts-pane tts-pane-text" id="tts-pane-text">
+      <iframe id="tts-text-frame" class="tts-frame" title="Текстовый редактор SCS" src="about:blank"></iframe>
     </section>
-
-    <div class="tts-main-resizer" id="tts-main-resizer" title="Перетащите, чтобы изменить ширину панелей"></div>
-
-    <section class="tts-pane tts-slides-pane" id="tts-slides-pane">
-      <div class="tts-pane-header">
-        <span class="tts-pane-title">Презентация</span>
-        <span class="tts-pane-meta" id="tts-slide-count">Слайдов: 0</span>
-      </div>
-      <div class="tts-slides-canvas" id="tts-slides-canvas"></div>
+    <div class="tts-divider" id="tts-divider" title="Перетащите, чтобы изменить ширину панелей"></div>
+    <section class="tts-pane tts-pane-slides" id="tts-pane-slides">
+      <iframe id="tts-slides-frame" class="tts-frame" title="Редактор презентаций SCS" src="about:blank"></iframe>
     </section>
   </main>
-
-  <!-- Плавающее окно AI -->
-  <div class="tts-float-window hidden" id="tts-float-ai">
-    <div class="tts-float-header" data-drag-handle="ai">
-      <span class="tts-float-title">AI-ассистент</span>
-      <button type="button" class="tts-icon-btn" onclick="toggleFloatWindow('ai')" title="Скрыть окно" aria-label="Скрыть окно">&times;</button>
-    </div>
-    <div class="tts-float-body tts-ai-body">
-      <div class="tts-ai-messages" id="tts-ai-messages">
-        <div class="tts-ai-empty">Спросите AI: «Сократи этот текст», «Придумай заголовок», «Разбей на тезисы» и т.п.</div>
-      </div>
-      <form class="tts-ai-form" id="tts-ai-form">
-        <textarea id="tts-ai-input" rows="2" placeholder="Сообщение для AI..."></textarea>
-        <button type="submit" class="tts-btn primary" id="tts-ai-send">Отправить</button>
-      </form>
-    </div>
-    <div class="tts-float-resize" data-resize-handle="ai" title="Изменить размер окна"></div>
-  </div>
-
-  <!-- Плавающее окно пресетов -->
-  <div class="tts-float-window hidden" id="tts-float-presets">
-    <div class="tts-float-header" data-drag-handle="presets">
-      <span class="tts-float-title">Пресеты формул</span>
-      <button type="button" class="tts-icon-btn" onclick="toggleFloatWindow('presets')" title="Скрыть окно" aria-label="Скрыть окно">&times;</button>
-    </div>
-    <div class="tts-float-body" id="tts-presets-body"></div>
-    <div class="tts-float-resize" data-resize-handle="presets" title="Изменить размер окна"></div>
-  </div>
-
-  <!-- Полный текстовый редактор SCS (открывается кнопкой «Начать работу с текстом») -->
-  <section class="tts-fullview hidden" id="tts-full-text">
-    <div class="tts-fullview-bar">
-      <button type="button" class="tts-btn" onclick="setConverterView('split')">← Разделённое окно</button>
-      <span class="tts-fullview-title">Полный текстовый редактор SCS</span>
-      <button type="button" class="tts-btn primary" onclick="sendSelectedTextToPresentation()" title="Выделите текст в документе и добавьте его новым слайдом в презентацию">→ В презентацию</button>
-    </div>
-    <iframe id="tts-text-frame" class="tts-frame" title="Текстовый редактор SCS" src="about:blank"></iframe>
-  </section>
-
-  <!-- Полный редактор презентаций SCS (открывается кнопкой «Начать работу с презентацией») -->
-  <section class="tts-fullview hidden" id="tts-full-slides">
-    <div class="tts-fullview-bar">
-      <button type="button" class="tts-btn" onclick="setConverterView('split')">← Разделённое окно</button>
-      <span class="tts-fullview-title">Полный редактор презентаций SCS</span>
-    </div>
-    <iframe id="tts-slides-frame" class="tts-frame" title="Редактор презентаций SCS" src="about:blank"></iframe>
-  </section>
 
   <div class="tts-toast" id="tts-toast"></div>
 
   <script src="../config.js?v=2"></script>
   <script src="../shared/api-auth.js?v=7"></script>
-  <script src="../shared/ai-chat.js?v=3"></script>
-  <script src="../latex.js?v=11"></script>
-  <script src="text-to-slides.js?v=4"></script>
+  <script src="text-to-slides.js?v=5"></script>
 </body>
 </html>
