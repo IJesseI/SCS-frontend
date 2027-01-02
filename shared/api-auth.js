@@ -264,6 +264,56 @@
     return request(`/friends/${encodeURIComponent(userId)}`, { method: "DELETE" });
   }
 
+  /* === Экспорты работ в архив (Яндекс.Диск / БД) === */
+  async function uploadWorkExport(workId, filename, blob, contentType) {
+    const token = getToken();
+    if (!workId || !token) return null;
+    const ctype = contentType || (blob && blob.type) || "application/octet-stream";
+    const params = new URLSearchParams({ filename: String(filename || "export"), contentType: ctype });
+    let res;
+    try {
+      res = await fetch(`${apiUrl()}/works/${encodeURIComponent(workId)}/exports?${params.toString()}`, {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${token}`,
+          "Content-Type": ctype
+        },
+        body: blob
+      });
+    } catch (cause) {
+      const err = new Error("Не удалось подключиться к серверу для отправки экспорта в архив");
+      err.isNetworkError = true;
+      err.cause = cause;
+      throw err;
+    }
+    const raw = await res.text();
+    let data = null;
+    try { data = raw ? JSON.parse(raw) : null; } catch {}
+    if (!res.ok) {
+      const detail = data && data.detail;
+      let message = detail || `Ошибка сервера (${res.status})`;
+      let code = "";
+      if (res.status === 404 && (!detail || detail === "Not Found")) {
+        message = "На сервере установлен старый бэкенд: нужный метод API не найден. Обновите и перезапустите бэкенд SCS.";
+        code = "ENDPOINT_NOT_FOUND";
+      }
+      const err = new Error(message);
+      err.status = res.status;
+      if (code) err.code = code;
+      throw err;
+    }
+    return data && data.export ? data.export : data;
+  }
+
+  async function listWorkExports(workId) {
+    const data = await request(`/works/${encodeURIComponent(workId)}/exports`);
+    return data.exports || [];
+  }
+
+  function exportDownloadUrl(exportId) {
+    return `${apiUrl()}/exports/${encodeURIComponent(exportId)}?token=${encodeURIComponent(getToken())}`;
+  }
+
   global.SCSApi = {
     getToken,
     getCachedUser,
@@ -294,6 +344,9 @@
     acceptFriendRequest,
     declineFriendRequest,
     cancelFriendRequest,
-    removeFriend
+    removeFriend,
+    uploadWorkExport,
+    listWorkExports,
+    exportDownloadUrl
   };
 })(window);

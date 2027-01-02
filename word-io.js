@@ -1468,11 +1468,20 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     const safeName = title.replace(/[^a-zA-Zа-яА-ЯёЁ0-9_-]+/g, "_").slice(0, 50) || "scs-document";
+    const docxName = `${safeName}.docx`;
     a.href = url;
-    a.download = `${safeName}.docx`;
+    a.download = docxName;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    if (typeof showToast === "function") showToast(`Экспортирован ${safeName}.docx (колонтитулы, таблицы, рисунки, OMML, сноски)`);
+    if (typeof showToast === "function") showToast(`Экспортирован ${docxName} (колонтитулы, таблицы, рисунки, OMML, сноски)`);
+    try {
+      const editorWorkId = (typeof activeWorkId !== "undefined") ? activeWorkId : null;
+      if (editorWorkId && global.SCSApi && global.SCSApi.isLoggedIn()) {
+        global.SCSApi.uploadWorkExport(editorWorkId, docxName, blob, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+          .then(() => { if (typeof showToast === "function") showToast(`Файл ${docxName} отправлен в архив`); })
+          .catch((err) => { if (typeof showToast === "function") showToast(`DOCX скачан, но не отправлен в архив: ${(err && err.message) || "ошибка"}`); });
+      }
+    } catch {}
   };
 
   /* === 4. Импорт .docx (Word -> SCS Platform) === */
