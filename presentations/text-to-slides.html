@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../shared/latex.css?v=1" />
-  <link rel="stylesheet" href="text-to-slides.css?v=1" />
-  <script src="../shared/theme.js?v=1"></script>
+  <link rel="stylesheet" href="text-to-slides.css?v=2" />
+  <script src="../shared/theme.js?v=2"></script>
 </head>
 <body>
   <header class="tts-topbar">
@@ -36,14 +36,58 @@
     <span class="tts-hint" id="tts-hint">Выделите текст слева и нажмите «Из текста в презентацию»</span>
   </div>
 
+  <!-- Панель инструментов текста (открывается кнопкой «Только текст») -->
+  <div class="tts-ribbon hidden" id="tts-text-toolbar">
+    <span class="tts-ribbon-label">Инструменты текста</span>
+    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('bold')" title="Жирный"><b>Ж</b></button>
+    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('italic')" title="Курсив"><i>К</i></button>
+    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('underline')" title="Подчёркнутый"><u>Ч</u></button>
+    <span class="tts-ribbon-sep"></span>
+    <select class="tts-tool-select" id="tts-block-select" onchange="execTextBlock(this.value); this.selectedIndex = 0;" title="Стиль абзаца">
+      <option value="" selected>Стиль абзаца...</option>
+      <option value="p">Обычный текст</option>
+      <option value="h1">Заголовок 1</option>
+      <option value="h2">Заголовок 2</option>
+      <option value="h3">Заголовок 3</option>
+    </select>
+    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('insertUnorderedList')" title="Маркированный список">• Список</button>
+    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('insertOrderedList')" title="Нумерованный список">1. Список</button>
+    <span class="tts-ribbon-sep"></span>
+    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('justifyLeft')" title="По левому краю">⟸</button>
+    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('justifyCenter')" title="По центру">≡</button>
+    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('justifyRight')" title="По правому краю">⟹</button>
+    <span class="tts-ribbon-sep"></span>
+    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('undo')" title="Отменить (Ctrl+Z)">↶</button>
+    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('redo')" title="Повторить (Ctrl+Y)">↷</button>
+    <button type="button" class="tts-tool-btn" onmousedown="event.preventDefault()" onclick="execTextCmd('removeFormat')" title="Очистить форматирование">Очистить</button>
+    <span class="tts-ribbon-sep"></span>
+    <button type="button" class="tts-tool-btn accent" onmousedown="event.preventDefault()" onclick="openFormulaForText()" title="Вставить формулу LaTeX из пресетов">∑ Формула</button>
+    <span class="tts-ribbon-hint">LaTeX: пишите формулы как <code>$...$</code> или <code>$$...$$</code> — они отобразятся после пробела или при потере фокуса</span>
+  </div>
+
+  <!-- Панель инструментов презентации (открывается кнопкой «Только презентация») -->
+  <div class="tts-ribbon hidden" id="tts-slides-toolbar">
+    <span class="tts-ribbon-label">Инструменты презентации</span>
+    <button type="button" class="tts-tool-btn accent" onclick="addEmptySlide()" title="Добавить новый слайд">+ Слайд</button>
+    <button type="button" class="tts-tool-btn danger" id="tts-del-slide-btn" onclick="deleteSelectedSlide()" title="Удалить выбранный слайд (кликните по слайду, чтобы выбрать)">Удалить слайд</button>
+    <span class="tts-ribbon-sep"></span>
+    <button type="button" class="tts-tool-btn" id="tts-font-minus" onclick="changeSelectedSlideFont(-2)" title="Уменьшить шрифт слайда">A−</button>
+    <button type="button" class="tts-tool-btn" id="tts-font-plus" onclick="changeSelectedSlideFont(2)" title="Увеличить шрифт слайда">A+</button>
+    <span class="tts-ribbon-sep"></span>
+    <button type="button" class="tts-tool-btn" id="tts-slide-align-left" onclick="setSelectedSlideAlign('left')" title="Текст по левому краю">По левому</button>
+    <button type="button" class="tts-tool-btn" id="tts-slide-align-center" onclick="setSelectedSlideAlign('center')" title="Текст по центру">По центру</button>
+    <button type="button" class="tts-tool-btn" id="tts-slide-align-right" onclick="setSelectedSlideAlign('right')" title="Текст по правому краю">По правому</button>
+    <span class="tts-ribbon-hint" id="tts-slide-toolbar-info">Кликните по слайду справа, чтобы выбрать его для форматирования. Формулы LaTeX в тексте слайда отображаются автоматически.</span>
+  </div>
+
   <main class="tts-workspace" id="tts-workspace" data-mode="split">
     <section class="tts-pane tts-text-pane" id="tts-text-pane">
       <div class="tts-pane-header">
         <span class="tts-pane-title">Текст</span>
         <span class="tts-pane-meta" id="tts-text-stats">Слов: 0 · Символов: 0</span>
       </div>
-      <textarea id="tts-text" class="tts-textarea" spellcheck="false"
-        placeholder="Вставьте или напишите здесь текст. Затем выделите фрагмент и нажмите «Из текста в презентацию» — он появится на слайде справа."></textarea>
+      <div id="tts-text" class="tts-text-editor" contenteditable="true" spellcheck="false"
+        data-placeholder="Вставьте или напишите здесь текст. Поддерживаются формулы LaTeX ($...$ или $$...$$), жирный, курсив, заголовки и списки. Выделите фрагмент и нажмите «Из текста в презентацию» — он появится на слайде справа."></div>
     </section>
 
     <div class="tts-main-resizer" id="tts-main-resizer" title="Перетащите, чтобы изменить ширину панелей"></div>
@@ -90,6 +134,7 @@
   <script src="../config.js?v=2"></script>
   <script src="../shared/api-auth.js?v=7"></script>
   <script src="../shared/ai-chat.js?v=3"></script>
-  <script src="text-to-slides.js?v=1"></script>
+  <script src="../latex.js?v=11"></script>
+  <script src="text-to-slides.js?v=2"></script>
 </body>
 </html>

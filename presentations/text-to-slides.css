@@ -141,11 +141,11 @@ body.light .tts-btn.primary { color: #ffffff; }
 .tts-pane-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
 .tts-pane-meta { font-size: 11.5px; color: var(--text-muted); }
 
-.tts-textarea {
+.tts-text-editor {
   flex: 1;
   width: 100%;
-  resize: none;
-  border: none;
+  min-height: 0;
+  overflow-y: auto;
   outline: none;
   background: var(--surface);
   color: var(--text);
@@ -153,9 +153,85 @@ body.light .tts-btn.primary { color: #ffffff; }
   font-family: "Inter", system-ui, sans-serif;
   font-size: 15px;
   line-height: 1.65;
+  word-break: break-word;
+  white-space: pre-wrap;
+  caret-color: var(--accent);
 }
-.tts-textarea::placeholder { color: var(--text-muted); opacity: 0.85; }
-body.light .tts-textarea { background: var(--surface); }
+.tts-text-editor:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-muted);
+  opacity: 0.85;
+  pointer-events: none;
+}
+.tts-text-editor h1 { font-size: 24px; font-weight: 700; margin: 8px 0; }
+.tts-text-editor h2 { font-size: 20px; font-weight: 700; margin: 8px 0; }
+.tts-text-editor h3 { font-size: 17px; font-weight: 700; margin: 6px 0; }
+.tts-text-editor ul, .tts-text-editor ol { padding-left: 24px; margin: 6px 0; }
+.tts-text-editor p { margin: 0 0 6px; }
+.tts-text-editor .scs-math[data-latex] {
+  background: var(--accent-soft);
+  padding: 0 3px;
+  border-radius: 2px;
+  cursor: default;
+}
+body.light .tts-text-editor { background: var(--surface); }
+
+/* Панели инструментов текста и презентации */
+.tts-ribbon {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 7px 16px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.tts-ribbon-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin-right: 4px;
+}
+.tts-ribbon-sep { width: 1px; height: 20px; background: var(--border-strong); margin: 0 4px; flex-shrink: 0; }
+.tts-tool-btn {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 5px 9px;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.tts-tool-btn:hover { background: var(--surface-hover); border-color: var(--accent); }
+.tts-tool-btn.accent { border-color: var(--accent); color: var(--accent-text); background: var(--accent-soft); }
+.tts-tool-btn.danger:hover { border-color: var(--err); color: var(--err); background: var(--err-soft); }
+.tts-tool-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+.tts-tool-btn:disabled { opacity: 0.45; cursor: default; }
+.tts-tool-select {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 5px 8px;
+  font-size: 12px;
+  font-family: inherit;
+  outline: none;
+  cursor: pointer;
+}
+.tts-tool-select:focus { border-color: var(--accent); }
+.tts-ribbon-hint {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.4;
+  margin-left: 4px;
+}
+.tts-ribbon-hint code { font-family: "JetBrains Mono", Consolas, monospace; color: var(--accent-text); }
 
 .tts-main-resizer {
   width: 6px;
@@ -206,6 +282,20 @@ body.light .tts-textarea { background: var(--surface); }
   flex-shrink: 0;
 }
 .tts-slide-card:hover { border-color: var(--accent); }
+.tts-slide-card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow); }
+.tts-slide-actions { display: flex; gap: 4px; align-items: center; }
+.tts-slide-edit-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.tts-slide-edit-btn:hover { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
 .tts-slide-top {
   display: flex;
   display: flex;
@@ -239,6 +329,22 @@ body.light .tts-textarea { background: var(--surface); }
   padding-right: 4px;
 }
 .tts-slide-text:focus { background: var(--accent-soft); }
+.tts-slide-text .scs-math-display { display: block; text-align: center; margin: 8px 0; }
+.tts-slide-text ul, .tts-slide-text ol { padding-left: 22px; }
+.tts-slide-editor {
+  flex: 1;
+  width: 100%;
+  resize: none;
+  outline: none;
+  border: 1px solid var(--accent);
+  background: var(--bg);
+  color: var(--text);
+  padding: 12px 14px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.tts-slide-editor-hint { font-size: 11px; color: var(--text-muted); margin-top: 6px; flex-shrink: 0; }
 .tts-slide-deco {
   position: absolute;
   left: 0;
