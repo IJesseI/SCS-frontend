@@ -3440,3 +3440,22 @@ body.light .scs-rich-tooltip {
     display: table-header-group;
   }
 }
+
+/* Узкие панели (например, в разделённом окне «Текст → Презентация»): кнопки переносятся на следующую строку, а не налезают друг на друга */
+.topbar {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.topbar-left,
+.topbar-right {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  max-width: 100%;
+}
+.topbar-left > *,
+.topbar-right > * {
+  flex-shrink: 0;
+}
+.tabs-bar-inline {
+  max-width: 100%;
+}
