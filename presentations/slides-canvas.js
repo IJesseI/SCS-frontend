@@ -3669,11 +3669,13 @@
         global.SCSCollab.openShareModal(st.activeWorkId);
         return;
       }
-      const id = await Core.ensureCloudSaved();
+      const wasUnsaved = !st.activeWorkId;
+      const id = await Core.ensureCloudSaved(wasUnsaved ? true : null);
       if (!id || !global.SCSCollab) {
-        showToast("Не удалось сохранить презентацию в облако");
+        showToast("Не удалось сохранить черновик презентации в облако");
         return;
       }
+      if (wasUnsaved) showToast("Презентация сохранена как черновик в облаке — теперь пригласите соавтора по email");
       startSlidesCollab(id);
       global.SCSCollab.openShareModal(id);
     };

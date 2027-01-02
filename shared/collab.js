@@ -563,7 +563,8 @@
         <div>
           <h2 class="scs-collab-title">Соавторы</h2>
           <div class="scs-collab-subtitle">
-            Пригласите пользователя по нику или email. Приняв приглашение, он сможет редактировать работу вместе с вами в реальном времени.
+            Пригласите пользователя по email. Приняв приглашение, он сможет редактировать работу вместе с вами в реальном времени.
+            Работа должна быть сохранена как черновик в облаке — если она ещё не сохранена, она сохранится автоматически при первом открытии этого окна.
           </div>
         </div>
         <button type="button" class="scs-collab-close" id="scs-collab-close" aria-label="Закрыть">&times;</button>
@@ -583,9 +584,9 @@
 
       ${isOwner ? `
         <div class="scs-collab-section-title">Пригласить</div>
-        <form class="scs-collab-form" id="scs-collab-invite-form">
-          <input type="text" class="scs-collab-input" id="scs-collab-invite-input" maxlength="160"
-                 placeholder="Ник или email пользователя" autocomplete="off" />
+        <form class="scs-collab-form" id="scs-collab-invite-form" novalidate>
+          <input type="email" class="scs-collab-input" id="scs-collab-invite-input" maxlength="160"
+                 placeholder="Email пользователя" autocomplete="off" />
           <button type="submit" class="scs-collab-btn primary" id="scs-collab-invite-submit">Пригласить</button>
         </form>
         <div class="scs-collab-hint">Пользователь увидит приглашение в разделе «Совместная работа» на главной странице.</div>
@@ -639,7 +640,7 @@
           msgEl.textContent = text;
           msgEl.className = "scs-collab-message " + (type || "");
         };
-        if (!query) { setMsg("Введите ник или email пользователя", "error"); return; }
+        if (!query || query.indexOf("@") < 1) { setMsg("Введите email пользователя", "error"); return; }
         btn.disabled = true;
         setMsg("Отправляем приглашение...", "");
         try {

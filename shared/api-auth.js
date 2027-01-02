@@ -236,6 +236,34 @@
     });
   }
 
+  /* === Друзья (по email) === */
+  async function listFriends() {
+    return request("/friends");
+  }
+
+  async function requestFriend(email) {
+    return request("/friends/request", {
+      method: "POST",
+      body: JSON.stringify({ email })
+    });
+  }
+
+  async function acceptFriendRequest(requestId) {
+    return request(`/friends/requests/${encodeURIComponent(requestId)}/accept`, { method: "POST" });
+  }
+
+  async function declineFriendRequest(requestId) {
+    return request(`/friends/requests/${encodeURIComponent(requestId)}/decline`, { method: "POST" });
+  }
+
+  async function cancelFriendRequest(requestId) {
+    return request(`/friends/requests/${encodeURIComponent(requestId)}`, { method: "DELETE" });
+  }
+
+  async function removeFriend(userId) {
+    return request(`/friends/${encodeURIComponent(userId)}`, { method: "DELETE" });
+  }
+
   global.SCSApi = {
     getToken,
     getCachedUser,
@@ -260,6 +288,12 @@
     declineInvite,
     listCollaborators,
     inviteToWork,
-    removeCollaborator
+    removeCollaborator,
+    listFriends,
+    requestFriend,
+    acceptFriendRequest,
+    declineFriendRequest,
+    cancelFriendRequest,
+    removeFriend
   };
 })(window);

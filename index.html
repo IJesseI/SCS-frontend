@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="shared/collab.css?v=2" />
+  <link rel="stylesheet" href="shared/collab.css?v=3" />
   <style>
     :root {
       --bg: #1d222c;
@@ -220,10 +220,12 @@
       position: absolute;
       top: 44px;
       right: 0;
-      width: 220px;
+      width: 330px;
+      max-height: calc(100vh - 84px);
+      overflow-y: auto;
       background: var(--surface);
       border: 1px solid var(--border-strong);
-      padding: 12px;
+      padding: 14px;
       box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
       display: none;
     }
@@ -241,6 +243,16 @@
       margin-bottom: 10px;
     }
 
+    .settings-section-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 0 4px;
+      margin: 14px 0 8px;
+    }
+
     .theme-toggle {
       width: 100%;
       background: var(--bg);
@@ -248,14 +260,67 @@
       color: var(--text);
       padding: 8px 12px;
       font-size: 13px;
+      font-family: inherit;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 10px;
     }
 
+    .theme-toggle + .theme-toggle { margin-top: 6px; }
     .theme-toggle:hover { border-color: var(--accent); }
-    .theme-badge { font-size: 11px; color: var(--accent-text); background: var(--accent-soft); padding: 2px 8px; border: 1px solid var(--accent); }
+    .theme-badge { font-size: 11px; color: var(--accent-text); background: var(--accent-soft); padding: 2px 8px; border: 1px solid var(--accent); white-space: nowrap; }
+    .theme-badge.off { color: var(--text-muted); background: transparent; border-color: var(--border); }
+
+    .settings-colors {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .settings-color-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 6px 8px;
+    }
+    .settings-color-item input[type="color"] {
+      width: 30px;
+      height: 24px;
+      padding: 0;
+      border: 1px solid var(--border);
+      background: transparent;
+      cursor: pointer;
+    }
+    .settings-reset-btn {
+      width: 100%;
+      margin-top: 8px;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 7px 10px;
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .settings-reset-btn:hover { border-color: var(--accent); color: var(--text); }
+    .settings-hint { font-size: 11.5px; color: var(--text-muted); line-height: 1.45; margin: 6px 2px 0; }
+    .settings-divider { border: 0; border-top: 1px solid var(--border); margin: 14px 0 10px; }
+    .settings-user { font-size: 12px; color: var(--text-muted); padding: 0 2px; word-break: break-word; }
+    .settings-logout {
+      background: var(--err-soft);
+      border-color: rgba(248, 113, 113, 0.55);
+      color: var(--err);
+      font-weight: 600;
+      margin-top: 10px;
+    }
+    .settings-logout:hover { background: rgba(239, 68, 68, 0.22); border-color: var(--err); color: var(--err); }
 
     .main {
       margin-left: 268px;
@@ -619,6 +684,30 @@
     .auth-remember input { accent-color: var(--accent); }
     .invite-card { border-left: 3px solid var(--accent); }
 
+    .friends-panel { margin-bottom: 20px; }
+    .friends-title { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
+    .friends-subtitle { font-size: 12.5px; color: var(--text-muted); margin-bottom: 12px; line-height: 1.45; }
+    .friends-add-form { display: flex; gap: 8px; flex-wrap: wrap; }
+    .friends-add-form .text-input { flex: 1; min-width: 200px; }
+    .friends-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+    .friends-col-title { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
+    .friend-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      margin-bottom: 6px;
+      font-size: 13px;
+    }
+    .friend-row-main { min-width: 0; }
+    .friend-row-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .friend-row-meta { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+    .friend-row-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .friends-empty { font-size: 12.5px; color: var(--text-muted); padding: 4px 2px; }
+
     .auth-hint {
       margin-top: 16px;
       font-size: 12.5px;
@@ -674,14 +763,38 @@
     </button>
     <div class="settings-menu" id="settings-menu">
       <div class="settings-title">Настройки</div>
-      <button class="theme-toggle" onclick="toggleTheme()">
+
+      <div class="settings-section-title" style="margin-top:0;">Оформление</div>
+      <button type="button" class="theme-toggle" onclick="toggleTheme()">
         <span>Тема</span>
         <span class="theme-badge" id="theme-label">Тёмная</span>
       </button>
-      <div class="settings-user" id="settings-user" style="font-size:12px;color:var(--text-muted);padding:10px 4px 0;word-break:break-word;"></div>
-      <button class="theme-toggle hidden" id="logout-btn" style="margin-top:10px;" onclick="logout()">
+      <button type="button" class="theme-toggle" id="reading-mode-btn" onclick="toggleReadingMode()">
+        <span>Режим чтения</span>
+        <span class="theme-badge off" id="reading-mode-label">Выкл</span>
+      </button>
+      <button type="button" class="theme-toggle" id="custom-theme-btn" onclick="toggleCustomTheme()">
+        <span>Кастомная тема</span>
+        <span class="theme-badge off" id="custom-theme-label">Выкл</span>
+      </button>
+      <div id="custom-theme-panel" class="hidden">
+        <div class="settings-colors">
+          <label class="settings-color-item"><span>Фон</span><input type="color" id="theme-color-bg" oninput="onCustomColor('bg', this.value)" /></label>
+          <label class="settings-color-item"><span>Панели</span><input type="color" id="theme-color-surface" oninput="onCustomColor('surface', this.value)" /></label>
+          <label class="settings-color-item"><span>Вложенные панели</span><input type="color" id="theme-color-surface2" oninput="onCustomColor('surface2', this.value)" /></label>
+          <label class="settings-color-item"><span>Текст</span><input type="color" id="theme-color-text" oninput="onCustomColor('text', this.value)" /></label>
+          <label class="settings-color-item"><span>Приглушённый текст</span><input type="color" id="theme-color-muted" oninput="onCustomColor('muted', this.value)" /></label>
+          <label class="settings-color-item"><span>Акцент</span><input type="color" id="theme-color-accent" oninput="onCustomColor('accent', this.value)" /></label>
+        </div>
+        <button type="button" class="settings-reset-btn" onclick="resetCustomColors()">Сбросить цвета</button>
+        <div class="settings-hint">Цвета применяются на всех страницах платформы и сохраняются в этом браузере. Режим чтения использует тёплую палитру и имеет приоритет над кастомной темой.</div>
+      </div>
+
+      <hr class="settings-divider" />
+      <div class="settings-user" id="settings-user"></div>
+      <button type="button" class="theme-toggle settings-logout hidden" id="logout-btn" onclick="logout()">
         <span>Выйти из аккаунта</span>
-        <span class="theme-badge">→</span>
+        <span>→</span>
       </button>
     </div>
   </div>
@@ -836,9 +949,6 @@
       <span class="dot" id="db-dot"></span>
       <span id="db-text">Проверка базы...</span>
     </div>
-    <div class="sidebar-footer">
-      <button type="button" class="sidebar-logout" onclick="logout()">Выйти из аккаунта</button>
-    </div>
   </aside>
 
   <main class="main hidden" id="app-main">
@@ -848,8 +958,9 @@
   <div class="toast" id="toast"></div>
 
   <script src="config.js?v=2"></script>
-  <script src="shared/api-auth.js?v=5"></script>
-  <script src="shared/collab.js?v=2"></script>
-  <script src="index.js?v=6"></script>
+  <script src="shared/theme.js?v=1"></script>
+  <script src="shared/api-auth.js?v=6"></script>
+  <script src="shared/collab.js?v=3"></script>
+  <script src="index.js?v=7"></script>
 </body>
 </html>

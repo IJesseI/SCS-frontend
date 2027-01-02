@@ -174,9 +174,17 @@ async function openEditorShareFlow() {
     window.SCSCollab.openShareModal(activeWorkId);
     return;
   }
-  const record = await saveToLocalProfile(false, false, false);
+  const wasUnsaved = !activeWorkId;
+  const res = await saveToLocalProfile(wasUnsaved ? true : null, false, true, true);
+  const record = res && res.record;
   if (!record || !window.SCSCollab) return;
-  if (window.SCSCollab.isConnected() && window.SCSCollab.getWorkId() === record.id) {
+  if (res.cloudOk === false) {
+    showToast("Не удалось сохранить черновик в облаке — проверьте соединение и попробуйте ещё раз");
+    return;
+  }
+  if (wasUnsaved) {
+    showToast("Работа сохранена как черновик в облаке — теперь пригласите соавтора по email");
+  } else if (window.SCSCollab.isConnected() && window.SCSCollab.getWorkId() === record.id) {
     window.SCSCollab.notifyLocalChange(true);
   }
   window.SCSCollab.openShareModal(record.id);
@@ -425,9 +433,10 @@ function buildCurrentWorkRecord(existingWork = null, forcePrivate = null) {
   };
 }
 
-async function saveToLocalProfile(forcePrivate = null, createNew = false, silent = false) {
+async function saveToLocalProfile(forcePrivate = null, createNew = false, silent = false, awaitCloud = false) {
   if (activeInlineBlock && !silent) closeInlineEditor(activeInlineBlock);
   let record = null;
+  let cloudOk = true;
   try {
     const works = loadProfileWorksList();
     let idx = !createNew && activeWorkId ? works.findIndex(w => w.id === activeWorkId) : -1;
@@ -456,7 +465,7 @@ async function saveToLocalProfile(forcePrivate = null, createNew = false, silent
   } catch (err) {
     const isQuota = err && (err.name === "QuotaExceededError" || err.code === 22 || err.code === 1014);
     showToast(isQuota ? "Память localStorage переполнена — удалите старые работы или скачайте бэкап .json" : "Не удалось сохранить работу в профиль");
-    return null;
+    return awaitCloud ? { record: null, cloudOk: false } : null;
   }
 
   if (record && window.SCSApi && window.SCSApi.isLoggedIn()) {
@@ -468,6 +477,7 @@ async function saveToLocalProfile(forcePrivate = null, createNew = false, silent
         await window.SCSApi.saveWork(window.SCSApi.toApiWork(record));
         if (activeWorkId === record.id) startEditorCollab(record.id);
       } catch (err) {
+        cloudOk = false;
         if (err && err.status === 401) {
           handleEditorAuthError(err);
         } else if (!silent) {
@@ -476,6 +486,7 @@ async function saveToLocalProfile(forcePrivate = null, createNew = false, silent
       }
     }
   }
+  if (awaitCloud) return { record, cloudOk };
   return record;
 }
 
