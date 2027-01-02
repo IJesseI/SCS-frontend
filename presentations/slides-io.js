@@ -36,12 +36,33 @@
     setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 300);
   }
 
+  function archiveExportBlob(blob, filename, contentType) {
+    try {
+      const st = Core.getState();
+      const workId = st && st.activeWorkId;
+      if (!workId || !global.SCSApi || !global.SCSApi.isLoggedIn()) return Promise.resolve(null);
+      return global.SCSApi.uploadWorkExport(workId, filename, blob, contentType)
+        .then((exp) => {
+          toast(`Файл «${filename}» отправлен в архив`);
+          return exp;
+        })
+        .catch((err) => {
+          toast(`Файл скачан, но не отправлен в архив: ${(err && err.message) || "ошибка сети"}`);
+          return null;
+        });
+    } catch {
+      return Promise.resolve(null);
+    }
+  }
+
   /* === 1. JSON === */
   function exportJSON() {
     const deck = Core.exportDeckJSON();
     const blob = new Blob([JSON.stringify(deck, null, 2)], { type: "application/json;charset=utf-8" });
-    downloadBlob(blob, safeFilename(deck.title, "scs-slides.json"));
+    const filename = safeFilename(deck.title, "scs-slides.json");
+    downloadBlob(blob, filename);
     toast("Презентация сохранена в JSON");
+    archiveExportBlob(blob, filename, "application/json");
   }
 
   function importJSONFile(file) {
@@ -260,8 +281,10 @@
       const res = await fetch(pngDataUrl);
       const blob = await res.blob();
       const slideIdx = Core.getActiveSlideIndex() + 1;
-      downloadBlob(blob, safeFilename(`${deck.title || "slide"}_s${slideIdx}`, "png"));
+      const pngName = safeFilename(`${deck.title || "slide"}_s${slideIdx}`, "png");
+      downloadBlob(blob, pngName);
       toast(`Слайд #${slideIdx} экспортирован в PNG`);
+      archiveExportBlob(blob, pngName, "image/png");
     } catch {
       toast("Не удалось экспортировать PNG (используйте экспорт в PDF или PPTX)");
     }
@@ -576,8 +599,14 @@
         }
       }
 
-      await pptx.writeFile({ fileName: safeFilename(deck.title, "pptx") });
+      const pptxFilename = safeFilename(deck.title, "pptx");
+      const pptxOut = await pptx.write({ outputType: "blob" });
+      const pptxBlob = pptxOut instanceof Blob
+        ? pptxOut
+        : new Blob([pptxOut], { type: "application/vnd.openxmlformats-officedocument.presentationml.presentation" });
+      downloadBlob(pptxBlob, pptxFilename);
       toast("PowerPoint (.pptx) успешно экспортирован");
+      archiveExportBlob(pptxBlob, pptxFilename, "application/vnd.openxmlformats-officedocument.presentationml.presentation");
     } catch (err) {
       console.error("[SCSSlidesIO] PPTX error:", err);
       toast(`Ошибка экспорта PPTX: ${err.message}`);

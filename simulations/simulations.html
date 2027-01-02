@@ -33,8 +33,8 @@
       <button type="button" class="flat-btn accent-outline" id="btn-run-chain" title="Запустить все связанные симуляции от входов к выходам">Цепочка</button>
       <button type="button" class="flat-btn primary" id="btn-run-active" title="Выполнить симуляцию в безопасной песочнице (Ctrl+Enter)">Запустить</button>
       <button type="button" class="flat-btn ghost" id="btn-python-contract" title="Контракт изолированной песочницы Docker + AST">Sandbox API</button>
-      <button type="button" class="flat-btn ghost" id="btn-export-workspace" title="Экспорт всех симуляций в JSON">Экспорт</button>
-      <button type="button" class="flat-btn ghost" id="btn-import-workspace" title="Импорт проекта симуляций из JSON">Импорт</button>
+      <button type="button" class="flat-btn ghost" id="btn-export-workspace" title="Экспорт всех симуляций в JSON (файл также отправляется в архив, если работа сохранена в облаке)">Экспорт</button>
+      <button type="button" class="flat-btn ghost" id="btn-import-workspace" title="Импорт симуляций из JSON (проект целиком или одна симуляция)">Импорт</button>
       <button type="button" class="flat-btn ghost" id="btn-theme-toggle" title="Переключить тему">Тема</button>
     </div>
   </header>
@@ -371,7 +371,7 @@
   <div class="toast" id="toast"></div>
 
   <script src="../config.js?v=2"></script>
-  <script src="../shared/api-auth.js?v=6"></script>
+  <script src="../shared/api-auth.js?v=7"></script>
   <script src="../shared/collab.js?v=3"></script>
   <script src="../shared/ai-chat.js?v=3"></script>
   <script src="quantors/quantor-core.js?v=7"></script>
@@ -382,6 +382,6 @@
   <script src="sims-engine.js?v=3"></script>
   <script src="sims-sandbox.js?v=11"></script>
   <script src="sims-blocks.js?v=18"></script>
-  <script src="sims-ui.js?v=21"></script>
+  <script src="sims-ui.js?v=22"></script>
 </body>
 </html>

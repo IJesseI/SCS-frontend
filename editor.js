@@ -4694,6 +4694,13 @@ window.exportDocumentBackup = function () {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   showToast("Резервная копия .json скачана");
+  try {
+    if (activeWorkId && window.SCSApi && window.SCSApi.isLoggedIn()) {
+      window.SCSApi.uploadWorkExport(activeWorkId, `${safeName}.json`, blob, "application/json")
+        .then(() => showToast(`Файл ${safeName}.json отправлен в архив`))
+        .catch((err) => showToast(`JSON скачан, но не отправлен в архив: ${(err && err.message) || "ошибка"}`));
+    }
+  } catch {}
 };
 
 window.importDocumentBackup = function () {

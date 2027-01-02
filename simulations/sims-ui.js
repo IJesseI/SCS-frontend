@@ -2873,13 +2873,22 @@
 
     // Экспорт / Импорт проекта JSON
     document.getElementById("btn-export-workspace")?.addEventListener("click", () => {
-      const blob = new Blob([JSON.stringify({ version: 3, exportedAt: new Date().toISOString(), customBlocks, sims }, null, 2)], { type: "application/json" });
+      const payload = { version: 3, exportedAt: new Date().toISOString(), customBlocks, sims };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const filename = "scs-simulations.json";
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = "scs-simulations.json";
+      a.download = filename;
       a.click();
       URL.revokeObjectURL(a.href);
       showToast("Проект экспортирован в JSON");
+      try {
+        if (activeWorkId && window.SCSApi && window.SCSApi.isLoggedIn()) {
+          window.SCSApi.uploadWorkExport(activeWorkId, filename, blob, "application/json")
+            .then(() => showToast(`Файл ${filename} отправлен в архив`))
+            .catch((err) => showToast(`JSON скачан, но не отправлен в архив: ${(err && err.message) || "ошибка"}`));
+        }
+      } catch {}
     });
     const impIn = document.getElementById("sim-import-input");
     document.getElementById("btn-import-workspace")?.addEventListener("click", () => impIn?.click());
@@ -2888,14 +2897,33 @@
       if (!f) return;
       try {
         const data = JSON.parse(await f.text());
-        if (Array.isArray(data.customBlocks)) customBlocks = data.customBlocks;
-        if (Array.isArray(data.sims) && data.sims.length) {
-          sims = data.sims;
+        let incomingSims = [];
+        let incomingBlocks = null;
+        if (data && Array.isArray(data.sims)) incomingSims = data.sims;
+        else if (data && data.payload && Array.isArray(data.payload.sims)) incomingSims = data.payload.sims;
+        else if (data && data.sims === undefined && data.id && data.name) incomingSims = [data];
+
+        if (data && Array.isArray(data.customBlocks)) incomingBlocks = data.customBlocks;
+        else if (data && data.payload && Array.isArray(data.payload.customBlocks)) incomingBlocks = data.payload.customBlocks;
+        if (incomingBlocks) customBlocks = incomingBlocks;
+
+        if (incomingSims.length) {
+          sims = incomingSims.map(s => ({
+            id: s.id || makeSimId(),
+            name: s.name || "Симуляция",
+            blocks: Array.isArray(s.blocks) ? s.blocks : [],
+            code: typeof s.code === "string" ? s.code : B.blocksToPython(s.blocks || [], customBlocks),
+            codeSynced: s.codeSynced !== false,
+            inputSource: s.inputSource || { mode: "none", sourceSimId: null }
+          }));
           activeSimId = sims[0].id;
           outputs.clear();
           renderPalette();
+          renderAllQuantorViews();
           selectSimulation(activeSimId);
           showToast(`Импортировано симуляций: ${sims.length}`);
+        } else {
+          showToast("Файл не содержит корректных симуляций");
         }
       } catch { showToast("Не удалось прочитать JSON-файл"); }
       impIn.value = "";
