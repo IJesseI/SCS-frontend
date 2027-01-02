@@ -269,6 +269,341 @@
     });
   }
 
+  /* === Плавающие окна: AI и пресеты формул === */
+  const FLOAT_IDS = { ai: "tts-float-ai", presets: "tts-float-presets" };
+  const FLOAT_BUTTONS = { ai: "tts-toggle-ai", presets: "tts-toggle-presets" };
+  const PRESETS_KEY = "scs-editor-presets-v1";
+  const EXAMPLE_FORMULAS = [
+    { latex: "\\frac{a}{b}" },
+    { latex: "\\sqrt{x}" },
+    { latex: "x^{2} + y^{2} = z^{2}" },
+    { latex: "\\int_{a}^{b} f(x)\\,dx" },
+    { latex: "\\sum_{i=1}^{n} x_i" },
+    { latex: "e^{i\\pi} + 1 = 0" }
+  ];
+  let aiHistory = [];
+  let aiBusy = false;
+
+  function escHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function clampFloatWindow(win) {
+    if (!win) return;
+    const rect = win.getBoundingClientRect();
+    const maxLeft = Math.max(0, window.innerWidth - 60);
+    const maxTop = Math.max(0, window.innerHeight - 42);
+    let left = parseFloat(win.style.left);
+    let top = parseFloat(win.style.top);
+    if (!Number.isFinite(left)) left = Math.max(8, window.innerWidth - rect.width - 24);
+    if (!Number.isFinite(top)) top = 110;
+    win.style.left = Math.max(0, Math.min(maxLeft, left)) + "px";
+    win.style.top = Math.max(0, Math.min(maxTop, top)) + "px";
+  }
+
+  function positionFloatWindow(name, win) {
+    if (win.style.left && win.style.top) return;
+    if (name === "ai") {
+      win.style.left = Math.max(8, window.innerWidth - 400) + "px";
+      win.style.top = "120px";
+    } else {
+      win.style.left = "24px";
+      win.style.top = "130px";
+    }
+  }
+
+  function toggleFloatWindow(name) {
+    const win = $(FLOAT_IDS[name]);
+    const btn = $(FLOAT_BUTTONS[name]);
+    if (!win) return;
+    const opening = win.classList.contains("hidden");
+    if (opening) {
+      positionFloatWindow(name, win);
+      win.classList.remove("hidden");
+      clampFloatWindow(win);
+      if (name === "presets") renderPresets();
+      if (name === "ai") setTimeout(() => $("tts-ai-input")?.focus(), 0);
+    } else {
+      win.classList.add("hidden");
+    }
+    if (btn) btn.classList.toggle("active", opening);
+  }
+
+  function initFloatWindowInteractions() {
+    document.querySelectorAll(".tts-float-window").forEach(win => {
+      const handle = win.querySelector("[data-drag-handle]");
+      if (handle) {
+        handle.addEventListener("pointerdown", (e) => {
+          if (e.target.closest("button")) return;
+          e.preventDefault();
+          const rect = win.getBoundingClientRect();
+          const startX = e.clientX, startY = e.clientY;
+          const startLeft = rect.left, startTop = rect.top;
+          try { handle.setPointerCapture?.(e.pointerId); } catch {}
+          const move = (ev) => {
+            const maxLeft = Math.max(0, window.innerWidth - 60);
+            const maxTop = Math.max(0, window.innerHeight - 42);
+            win.style.left = Math.max(0, Math.min(maxLeft, startLeft + (ev.clientX - startX))) + "px";
+            win.style.top = Math.max(0, Math.min(maxTop, startTop + (ev.clientY - startY))) + "px";
+          };
+          const up = (ev) => {
+            handle.removeEventListener("pointermove", move);
+            handle.removeEventListener("pointerup", up);
+            try { handle.releasePointerCapture?.(ev.pointerId); } catch {}
+          };
+          handle.addEventListener("pointermove", move);
+          handle.addEventListener("pointerup", up);
+        });
+      }
+      const resize = win.querySelector("[data-resize-handle]");
+      if (resize) {
+        resize.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const rect = win.getBoundingClientRect();
+          const startX = e.clientX, startY = e.clientY;
+          const startW = rect.width, startH = rect.height;
+          try { resize.setPointerCapture?.(e.pointerId); } catch {}
+          const move = (ev) => {
+            const maxW = Math.max(280, window.innerWidth - rect.left - 8);
+            const maxH = Math.max(220, window.innerHeight - rect.top - 8);
+            const width = Math.max(280, Math.min(maxW, startW + (ev.clientX - startX)));
+            const height = Math.max(220, Math.min(maxH, startH + (ev.clientY - startY)));
+            win.style.width = Math.round(width) + "px";
+            win.style.height = Math.round(height) + "px";
+          };
+          const up = (ev) => {
+            resize.removeEventListener("pointermove", move);
+            resize.removeEventListener("pointerup", up);
+            try { resize.releasePointerCapture?.(ev.pointerId); } catch {}
+          };
+          resize.addEventListener("pointermove", move);
+          resize.addEventListener("pointerup", up);
+        });
+      }
+    });
+  }
+
+  /* === Отправка сообщений во встроенные редакторы с ожиданием загрузки === */
+  function postToFrameWhenReady(kind, message) {
+    const frame = kind === "text" ? $("tts-text-frame") : $("tts-slides-frame");
+    const isReady = () => (kind === "text" ? textFrameReady : slidesFrameReady);
+    const trySend = () => {
+      if (!frame || !frame.contentWindow || !isReady()) return false;
+      try {
+        frame.contentWindow.postMessage(message, window.location.origin);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    if (trySend()) return Promise.resolve(true);
+    return new Promise(resolve => {
+      let attempts = 0;
+      const timer = setInterval(() => {
+        attempts++;
+        if (trySend()) {
+          clearInterval(timer);
+          resolve(true);
+        } else if (attempts >= 60) {
+          clearInterval(timer);
+          resolve(false);
+        }
+      }, 250);
+    });
+  }
+
+  /* === AI-ассистент === */
+  function renderAiMessages() {
+    const box = $("tts-ai-messages");
+    if (!box) return;
+    if (!aiHistory.length) {
+      box.innerHTML = `<div class="tts-ai-empty">Спросите AI: «Сократи этот текст», «Придумай заголовок», «Разбей на тезисы» и т.п.</div>`;
+      return;
+    }
+    box.innerHTML = aiHistory.map((m, idx) => {
+      if (m.role === "user") {
+        return `<div class="tts-ai-msg user">${escHtml(m.text)}</div>`;
+      }
+      return `
+        <div class="tts-ai-msg" data-ai-msg="${idx}">${escHtml(m.text)}
+          <div class="tts-ai-msg-actions">
+            <button type="button" data-ai-copy="${idx}">Копировать</button>
+            <button type="button" data-ai-to-slide="${idx}">→ На слайд</button>
+          </div>
+        </div>`;
+    }).join("");
+
+    box.querySelectorAll("[data-ai-copy]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const msg = aiHistory[Number(btn.dataset.aiCopy)];
+        if (!msg) return;
+        try { await navigator.clipboard.writeText(msg.text); showToast("Ответ AI скопирован"); }
+        catch { showToast("Не удалось скопировать"); }
+      });
+    });
+    box.querySelectorAll("[data-ai-to-slide]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const msg = aiHistory[Number(btn.dataset.aiToSlide)];
+        if (!msg || !msg.text) return;
+        pendingFromSplit = true;
+        deliverToSlidesFrame(msg.text);
+      });
+    });
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function getAiContext() {
+    const parts = [];
+    try {
+      const win = $("tts-text-frame")?.contentWindow;
+      const doc = $("tts-text-frame")?.contentDocument;
+      const selected = win ? (win.getSelection()?.toString() || "").trim() : "";
+      if (selected) parts.push("Выделенный фрагмент текста:\n" + selected);
+      if (doc) {
+        const text = Array.from(doc.querySelectorAll(".word-sheet")).map(p => p.innerText || "").join("\n").trim();
+        if (text) parts.push("Текстовый документ:\n" + text);
+      }
+    } catch {}
+    try {
+      const swin = $("tts-slides-frame")?.contentWindow;
+      const st = swin && swin.SCSSlidesCore && swin.SCSSlidesCore.getState ? swin.SCSSlidesCore.getState() : null;
+      if (st && st.deck && Array.isArray(st.deck.slides)) {
+        const slidesText = st.deck.slides.map((sl, i) => {
+          const texts = (sl.elements || []).filter(e => e.type === "text").map(e => (e.data && e.data.text) || "").filter(Boolean);
+          return `Слайд ${i + 1}: ${texts.join(" ")}`;
+        }).filter(Boolean).join("\n");
+        if (slidesText.trim()) parts.push("Презентация:\n" + slidesText);
+      }
+    } catch {}
+    return parts.join("\n\n").slice(0, 18000);
+  }
+
+  function initAi() {
+    const form = $("tts-ai-form");
+    const input = $("tts-ai-input");
+    if (!form || !input) return;
+
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        form.requestSubmit();
+      }
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const message = input.value.trim();
+      if (!message || aiBusy) return;
+      if (!window.SCSAiChat || typeof window.SCSAiChat.ask !== "function") {
+        showToast("Модуль AI-чата не подключён");
+        return;
+      }
+      aiBusy = true;
+      const sendBtn = $("tts-ai-send");
+      if (sendBtn) sendBtn.disabled = true;
+      const historyForRequest = aiHistory.map(m => ({ role: m.role === "assistant" ? "assistant" : "user", text: m.text }));
+      aiHistory.push({ role: "user", text: message });
+      input.value = "";
+      renderAiMessages();
+      try {
+        const reply = await window.SCSAiChat.ask({ message, context: getAiContext(), history: historyForRequest });
+        aiHistory.push({ role: "assistant", text: String(reply || "").trim() || "(пустой ответ)" });
+        renderAiMessages();
+      } catch (err) {
+        const box = $("tts-ai-messages");
+        if (box) {
+          const errEl = document.createElement("div");
+          errEl.className = "tts-ai-msg error";
+          errEl.textContent = (err && err.message) || "Не удалось получить ответ AI";
+          box.appendChild(errEl);
+          box.scrollTop = box.scrollHeight;
+        }
+      } finally {
+        aiBusy = false;
+        if (sendBtn) sendBtn.disabled = false;
+      }
+    });
+  }
+
+  /* === Пресеты формул === */
+  function loadPresetGroups() {
+    let presets = [];
+    try {
+      const raw = JSON.parse(localStorage.getItem(PRESETS_KEY) || "[]");
+      if (Array.isArray(raw)) presets = raw;
+    } catch {}
+    const groups = [];
+    presets.forEach(p => {
+      if (!p || typeof p !== "object") return;
+      const formulas = Array.isArray(p.formulas)
+        ? p.formulas.map(f => (f && typeof f.latex === "string" ? f.latex.trim() : "")).filter(Boolean)
+        : [];
+      if (formulas.length) groups.push({ name: p.name || "Пресет", formulas: formulas.map(latex => ({ latex })) });
+    });
+    return groups;
+  }
+
+  function renderPresets() {
+    const body = $("tts-presets-body");
+    if (!body) return;
+    let groups = loadPresetGroups();
+    let heading = "";
+    if (!groups.length) {
+      groups = [{ name: "Примеры формул", formulas: EXAMPLE_FORMULAS }];
+      heading = `<div class="tts-preset-empty">Свои пресеты из редактора документов появятся здесь. Пока доступны примеры — выберите, куда вставить формулу.</div>`;
+    } else {
+      heading = `<div class="tts-preset-empty">Выберите, куда вставить формулу: в текстовый документ, в презентацию или и туда, и туда.</div>`;
+    }
+    body.innerHTML = heading + groups.map(g => `
+      <div class="tts-preset-group">
+        <div class="tts-preset-name">${escHtml(g.name)}</div>
+        ${g.formulas.map(f => {
+          const preview = window.SCSLatex && typeof window.SCSLatex.renderToString === "function"
+            ? window.SCSLatex.renderToString(f.latex, false, false)
+            : escHtml(f.latex);
+          return `
+            <div class="tts-preset-item">
+              <div class="tts-preset-preview">${preview}</div>
+              <code class="tts-preset-code">${escHtml(f.latex)}</code>
+              <div class="tts-preset-actions">
+                <button type="button" data-preset-latex="${escHtml(f.latex)}" data-preset-target="text" title="Вставить формулу в текстовый документ слева">В текст</button>
+                <button type="button" data-preset-latex="${escHtml(f.latex)}" data-preset-target="slides" title="Добавить формулу на текущий слайд справа">На слайд</button>
+                <button type="button" class="primary" data-preset-latex="${escHtml(f.latex)}" data-preset-target="both" title="Вставить формулу и в текст, и на слайд">И туда, и туда</button>
+              </div>
+            </div>`;
+        }).join("")}
+      </div>
+    `).join("");
+
+    body.querySelectorAll("[data-preset-latex]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        insertPresetFormula(btn.dataset.presetLatex, btn.dataset.presetTarget);
+      });
+    });
+  }
+
+  function insertPresetFormula(latex, target) {
+    const value = String(latex || "").trim();
+    if (!value) return;
+    const tasks = [];
+    const msg = { type: "scs-tts-insert-latex", latex: value };
+    if (target === "text" || target === "both") tasks.push(postToFrameWhenReady("text", msg));
+    if (target === "slides" || target === "both") tasks.push(postToFrameWhenReady("slides", msg));
+    Promise.all(tasks).then(results => {
+      if (!results.length || !results.every(Boolean)) {
+        showToast("Не удалось вставить формулу: редактор ещё загружается");
+        return;
+      }
+      showToast(
+        target === "both" ? "Формула вставлена в текст и добавлена на слайд"
+          : (target === "text" ? "Формула вставлена в текстовый документ" : "Формула добавлена на слайд")
+      );
+    });
+  }
+
+  window.toggleFloatWindow = toggleFloatWindow;
   window.convertSelectedTextToSlidesSplit = convertSelectedTextToSlidesSplit;
   window.sendSelectedTextToPresentation = sendSelectedTextToPresentation;
   window.setConverterView = setConverterView;
@@ -276,9 +611,16 @@
   function init() {
     try { document.body.classList.toggle("light", localStorage.getItem("scs-theme") === "light"); } catch {}
     initSplitDivider();
+    initFloatWindowInteractions();
+    initAi();
+    renderPresets();
     setConverterView("split");
     updateHint();
     loadIframes();
+
+    window.addEventListener("resize", () => {
+      document.querySelectorAll(".tts-float-window:not(.hidden)").forEach(clampFloatWindow);
+    });
 
     // Ctrl+Enter в родительском окне (когда фокус на кнопке/вкладке) — добавить выделенный текст блоком на слайд
     window.addEventListener("keydown", (e) => {

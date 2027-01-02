@@ -3734,16 +3734,64 @@
     return Boolean(created);
   }
 
+  function addFormulaToActiveSlide(latex) {
+    const raw = String(latex || "").trim();
+    if (!raw) return false;
+    let st = null;
+    try {
+      st = Core.getState();
+      if (!st || !st.deck) {
+        Core.createNewDeck();
+        st = Core.getState();
+      }
+    } catch {
+      try { Core.createNewDeck(); st = Core.getState(); } catch { return false; }
+    }
+    if (!st || !st.deck) return false;
+    const slide = st.activeSlide || Core.getActiveSlide();
+    if (!slide) return false;
+    const size = st.slideSize || { width: st.deck.width || 1280, height: st.deck.height || 720 };
+    const sw = Math.max(320, Number(size.width) || 1280);
+    const sh = Math.max(240, Number(size.height) || 720);
+    const elements = Array.isArray(slide.elements) ? slide.elements : [];
+
+    const w = Math.max(220, Math.min(sw - 100, Math.round(sw * 0.5)));
+    const h = 150;
+    const maxBottom = elements.reduce((m, e) => Math.max(m, (Number(e.y) || 0) + (Number(e.h) || 0)), 0);
+    let x = Math.round((sw - w) / 2) + ((elements.length % 3) - 1) * 18;
+    let y = maxBottom + 18;
+    if (y + h > sh - 24) y = Math.max(24, Math.round((sh - h) / 2) + ((elements.length % 3) - 1) * 14);
+    x = Math.max(24, Math.min(sw - w - 24, x));
+    y = Math.max(24, Math.min(sh - h - 24, y));
+
+    const created = Core.addElement("formula", {
+      x, y, w, h,
+      data: { latex: raw }
+    });
+    return Boolean(created);
+  }
+
   function onTtsMessage(event) {
     if (event.origin !== window.location.origin) return;
     const data = event.data;
-    if (!data || data.type !== "scs-tts-add-slide") return;
-    const ok = addTextBlockFromExternal(data.text);
-    try {
-      if (event.source && event.source.postMessage) {
-        event.source.postMessage({ type: "scs-tts-slide-added", ok }, event.origin);
-      }
-    } catch {}
+    if (!data) return;
+    if (data.type === "scs-tts-add-slide") {
+      const ok = addTextBlockFromExternal(data.text);
+      try {
+        if (event.source && event.source.postMessage) {
+          event.source.postMessage({ type: "scs-tts-slide-added", ok }, event.origin);
+        }
+      } catch {}
+      return;
+    }
+    if (data.type === "scs-tts-insert-latex") {
+      const ok = addFormulaToActiveSlide(data.latex);
+      try {
+        if (event.source && event.source.postMessage) {
+          event.source.postMessage({ type: "scs-tts-latex-inserted", ok, target: "slides" }, event.origin);
+        }
+      } catch {}
+    }
   }
 
   function startSlidesCollab(workId) {
