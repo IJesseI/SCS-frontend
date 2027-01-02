@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SCS Platform — Текст → Презентация</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../shared/latex.css?v=1" />
+  <link rel="stylesheet" href="text-to-slides.css?v=1" />
+  <script src="../shared/theme.js?v=1"></script>
+</head>
+<body>
+  <header class="tts-topbar">
+    <div class="tts-topbar-left">
+      <a class="tts-btn ghost" href="../index.html">← Главная</a>
+      <span class="tts-brand">SCS <span>Текст → Презентация</span></span>
+    </div>
+    <div class="tts-topbar-right">
+      <div class="tts-view-switch" role="group" aria-label="Режим работы">
+        <button type="button" class="tts-btn view-btn active" data-mode="split" onclick="setConverterMode('split')">Текст + презентация</button>
+        <button type="button" class="tts-btn view-btn" data-mode="text" onclick="setConverterMode('text')">Только текст</button>
+        <button type="button" class="tts-btn view-btn" data-mode="slides" onclick="setConverterMode('slides')">Только презентация</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="tts-toolbar">
+    <button type="button" class="tts-btn primary" id="tts-convert-btn" onclick="convertSelectedTextToSlide()"
+            title="Выделите текст в поле слева и нажмите, чтобы создать блок с этим текстом на презентации">
+      ← Из текста в презентацию
+    </button>
+    <button type="button" class="tts-btn" id="tts-toggle-ai" onclick="toggleFloatWindow('ai')" title="Открыть или скрыть окно AI-ассистента">AI</button>
+    <button type="button" class="tts-btn" id="tts-toggle-presets" onclick="toggleFloatWindow('presets')" title="Открыть или скрыть окно пресетов формул">Пресеты</button>
+    <span class="tts-hint" id="tts-hint">Выделите текст слева и нажмите «Из текста в презентацию»</span>
+  </div>
+
+  <main class="tts-workspace" id="tts-workspace" data-mode="split">
+    <section class="tts-pane tts-text-pane" id="tts-text-pane">
+      <div class="tts-pane-header">
+        <span class="tts-pane-title">Текст</span>
+        <span class="tts-pane-meta" id="tts-text-stats">Слов: 0 · Символов: 0</span>
+      </div>
+      <textarea id="tts-text" class="tts-textarea" spellcheck="false"
+        placeholder="Вставьте или напишите здесь текст. Затем выделите фрагмент и нажмите «Из текста в презентацию» — он появится на слайде справа."></textarea>
+    </section>
+
+    <div class="tts-main-resizer" id="tts-main-resizer" title="Перетащите, чтобы изменить ширину панелей"></div>
+
+    <section class="tts-pane tts-slides-pane" id="tts-slides-pane">
+      <div class="tts-pane-header">
+        <span class="tts-pane-title">Презентация</span>
+        <span class="tts-pane-meta" id="tts-slide-count">Слайдов: 0</span>
+      </div>
+      <div class="tts-slides-canvas" id="tts-slides-canvas"></div>
+    </section>
+  </main>
+
+  <!-- Плавающее окно AI -->
+  <div class="tts-float-window hidden" id="tts-float-ai">
+    <div class="tts-float-header" data-drag-handle="ai">
+      <span class="tts-float-title">AI-ассистент</span>
+      <button type="button" class="tts-icon-btn" onclick="toggleFloatWindow('ai')" title="Скрыть окно" aria-label="Скрыть окно">&times;</button>
+    </div>
+    <div class="tts-float-body tts-ai-body">
+      <div class="tts-ai-messages" id="tts-ai-messages">
+        <div class="tts-ai-empty">Спросите AI: «Сократи этот текст», «Придумай заголовок», «Разбей на тезисы» и т.п.</div>
+      </div>
+      <form class="tts-ai-form" id="tts-ai-form">
+        <textarea id="tts-ai-input" rows="2" placeholder="Сообщение для AI..."></textarea>
+        <button type="submit" class="tts-btn primary" id="tts-ai-send">Отправить</button>
+      </form>
+    </div>
+    <div class="tts-float-resize" data-resize-handle="ai" title="Изменить размер окна"></div>
+  </div>
+
+  <!-- Плавающее окно пресетов -->
+  <div class="tts-float-window hidden" id="tts-float-presets">
+    <div class="tts-float-header" data-drag-handle="presets">
+      <span class="tts-float-title">Пресеты формул</span>
+      <button type="button" class="tts-icon-btn" onclick="toggleFloatWindow('presets')" title="Скрыть окно" aria-label="Скрыть окно">&times;</button>
+    </div>
+    <div class="tts-float-body" id="tts-presets-body"></div>
+    <div class="tts-float-resize" data-resize-handle="presets" title="Изменить размер окна"></div>
+  </div>
+
+  <div class="tts-toast" id="tts-toast"></div>
+
+  <script src="../config.js?v=2"></script>
+  <script src="../shared/api-auth.js?v=7"></script>
+  <script src="../shared/ai-chat.js?v=3"></script>
+  <script src="text-to-slides.js?v=1"></script>
+</body>
+</html>

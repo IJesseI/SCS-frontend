@@ -702,6 +702,19 @@ function buildInviteCardHtml(inv) {
   `;
 }
 
+function buildTextToSlidesPanelHtml() {
+  return `
+    <section class="tts-launch-panel">
+      <div class="tts-launch-info">
+        <div class="tts-launch-badge">Новое</div>
+        <h2 class="tts-launch-title">Текст → Презентация</h2>
+        <p class="tts-launch-desc">Вставьте текст, выделяйте фрагменты и превращайте их в блоки слайдов. С AI-ассистентом, пресетами формул и режимами «только текст» / «только презентация».</p>
+      </div>
+      <a class="btn primary tts-launch-btn" href="presentations/text-to-slides.html">Открыть преобразователь →</a>
+    </section>
+  `;
+}
+
 function buildFriendRowHtml(person, meta, actionsHtml) {
   const p = person || {};
   const uname = p.username ? `@${p.username}` : "";
@@ -1031,6 +1044,8 @@ function renderCurrentView() {
         </div>
       </div>
 
+      ${buildTextToSlidesPanelHtml()}
+
       <div class="filter-bar">
         <div class="search-controls" style="justify-content:flex-start;max-width:none;">
           <input type="search" class="text-input search-input" placeholder="Поиск по названию, тегу или тексту..." value="${esc(searchQuery)}" oninput="onSearchInput(this.value)" />
@@ -1062,6 +1077,7 @@ function renderCurrentView() {
           <a class="btn primary" href="editor.html?new=1">+ Новая работа</a>
         </div>
       </div>
+      ${buildTextToSlidesPanelHtml()}
       <div class="feed" id="works-list"></div>
     `;
   }
