@@ -3652,6 +3652,7 @@
       if (info && info.id) startSlidesCollab(info.id);
     });
 
+    window.addEventListener("message", onTtsMessage);
     bindKeyboardShortcuts();
     Promise.resolve(Core.initFromStorageOrUrl()).then(() => {
       const st = Core.getState();
@@ -3679,6 +3680,54 @@
       startSlidesCollab(id);
       global.SCSCollab.openShareModal(id);
     };
+  }
+
+  function addTextSlideFromExternal(text) {
+    const raw = String(text || "").trim();
+    if (!raw) return false;
+    try {
+      const state = Core.getState();
+      if (!state || !state.deck) Core.createNewDeck();
+    } catch {
+      try { Core.createNewDeck(); } catch { return false; }
+    }
+    const slide = Core.addSlide("title-body");
+    if (!slide) return false;
+    const active = Core.getActiveSlide();
+    const els = active && Array.isArray(active.elements) ? active.elements : [];
+    const titleEl = els.find(e => e && e.type === "text" && e.data && e.data.role === "title");
+    const bodyEl = els.find(e => e && e.type === "text" && e.data && e.data.role === "body");
+
+    const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    let title = lines[0] || "Слайд";
+    let body = lines.slice(1).join("\n");
+    if (!body && title.length > 80) {
+      let cut = 80;
+      const m = title.slice(0, 120).match(/^(.{20,}?[.!?])\s+/);
+      if (m) cut = m[1].length;
+      body = title.slice(cut).trim();
+      title = title.slice(0, cut).trim();
+    }
+    if (title.length > 160) {
+      body = title.slice(160).trim() + (body ? "\n" + body : "");
+      title = title.slice(0, 160).trim() + "…";
+    }
+    if (titleEl) Core.updateElement(titleEl.id, { data: { text: title } });
+    if (bodyEl) Core.updateElement(bodyEl.id, { data: { text: body || "" } });
+    try { Core.selectSlide(slide.id); } catch {}
+    return true;
+  }
+
+  function onTtsMessage(event) {
+    if (event.origin !== window.location.origin) return;
+    const data = event.data;
+    if (!data || data.type !== "scs-tts-add-slide") return;
+    const ok = addTextSlideFromExternal(data.text);
+    try {
+      if (event.source && event.source.postMessage) {
+        event.source.postMessage({ type: "scs-tts-slide-added", ok }, event.origin);
+      }
+    } catch {}
   }
 
   function startSlidesCollab(workId) {
